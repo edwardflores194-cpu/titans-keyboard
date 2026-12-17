@@ -1,0 +1,1039 @@
+package com.titanskeyboard.keyboard
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.animation.ValueAnimator
+import android.content.res.ColorStateList
+import android.database.ContentObserver
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.transition.Fade
+import android.transition.TransitionManager
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
+import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.Button
+import android.widget.Chronometer
+import android.widget.FrameLayout
+import android.widget.ImageButton
+import android.widget.LinearLayout
+import android.widget.PopupMenu
+import android.widget.TextView
+import kotlin.math.abs
+
+internal const val NEGRO = 0xFF14110D.toInt()
+internal const val DORADO = 0xFFD9B65E.toInt()
+internal const val BLANCO = 0xFFF9F7F2.toInt()
+private const val TECLA = 0xFF302B27.toInt()
+private const val TECLA_PULSADA = 0xFF493C29.toInt()
+/** v0.2.8: dorado un poco más oscuro mientras se pulsa una tecla dorada (Intro, mayúscula activa). */
+private const val DORADO_PULSADO = 0xFFB8963F.toInt()
+
+/**
+ * v0.2.8: fila de arriba de izquierda a derecha: Ajustes, Emoji, [estilo corto], IA, Traducir, Escuchar,
+ * Dictar. Pantalla grande y Privado pasaron a Ajustes (ver AjustesBarra).
+ */
+internal enum class AccionTeclado(val icono: Int, val etiqueta: Int) {
+    AJUSTES(R.drawable.tk_ic_ajustes, R.string.tk_ajustes),
+    EMOJI(R.drawable.tk_ic_emoji, R.string.tk_emojis),
+    IA(R.drawable.tk_ic_ia, R.string.tk_ia),
+    TRADUCIR(R.drawable.tk_ic_traducir, R.string.tk_traducir),
+    ESCUCHAR(R.drawable.tk_ic_escuchar, R.string.tk_escuchar),
+    DICTAR(R.drawable.tk_ic_dictar, R.string.tk_dictar),
+}
+
+@SuppressLint("ViewConstructor") // El IME crea la vista y es su único anfitrión.
+internal class TecladoVista(contexto: Context, private val ime: TitansInputMethodService) : FrameLayout(contexto) {
+    private val medidas = ProporcionesTeclado.para(resources.configuration.screenWidthDp, resources.configuration.screenHeightDp)
+    private val densidad = resources.displayMetrics.density
+    private val holguraTactil = ViewConfiguration.get(contexto).scaledTouchSlop.toFloat()
+    private val haptica = RespuestaTeclas(contexto)
+    private val letras = mutableListOf<Pair<String, Button>>()
+    private var menuVariantes: PopupMenu? = null
+    private val panel = LinearLayout(contexto).apply {
+        orientation = LinearLayout.VERTICAL
+        isMotionEventSplittingEnabled = true
+    }
+    val revision = PanelRevision(contexto, ime)
+    private val edicion = android.widget.HorizontalScrollView(contexto).apply {
+        val fila = LinearLayout(contexto)
+        val accionesCampo = listOf(
+            android.R.id.selectAll to R.string.tk_todo, android.R.id.copy to R.string.tk_copiar,
+            android.R.id.paste to R.string.tk_pegar, android.R.id.cut to R.string.tk_cortar,
+            android.R.id.undo to R.string.tk_deshacer, android.R.id.redo to R.string.tk_rehacer,
+        )
+        for ((idAccion, rotulo) in accionesCampo) {
+            fila.addView(boton(context.getString(rotulo), true) { ime.editarCampo(idAccion) }.apply {
+                setPadding(dp(12), 0, dp(12), 0)
+            }, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, dp(42)).apply { marginEnd = dp(4) })
+        }
+        addView(fila)
+        visibility = GONE
+    }
+    private var retorno: Button? = null
+    /** v0.2.8: tecla de mayúscula dibujada (apagada, una vez en dorado, o fijas con rayita). */
+    private var mayuscula: ImageButton? = null
+    // v0.2.2 · Punto 1: las sugerencias viven dentro de la fila de iconos (ver BarraSugerencias).
+    private val sugerencias = LinearLayout(contexto).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        visibility = GONE
+    }
+    private val candidatos = List(3) {
+        boton("", compacto = true) { ime.aceptarSugerencia(it) }.apply {
+            isEnabled = false
+            isSingleLine = true
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            background = null
+            setTextColor(DORADO)
+            textSize = 16f
+        }
+    }
+    private var sugerenciasPermitidas = false
+    private var enPalabra = false
+
+    /** [palabra]: hay una palabra en curso; la fila sigue en modo sugerencias aunque [lista] esté vacía. */
+    fun sugerir(lista: List<String>, palabra: Boolean) {
+        candidatos.forEachIndexed { indice, boton ->
+            boton.text = lista.getOrNull(indice).orEmpty()
+            boton.isEnabled = indice in lista.indices
+        }
+        enPalabra = palabra
+        ordenarBarra()
+    }
+
+    /** La fila de iconos mide siempre lo mismo: cambian sus piezas, no su altura. */
+    private fun ordenarBarra() {
+        val conSugerencias = BarraSugerencias.mostrar(sugerenciasPermitidas, enPalabra)
+        val visibilidad = if (conSugerencias) VISIBLE else GONE
+        if (sugerencias.visibility != visibilidad) sugerencias.visibility = visibilidad
+        for ((accion, vista) in herramientas) {
+            val ver = if (BarraSugerencias.herramientaVisible(accion, conSugerencias)) VISIBLE else GONE
+            if (vista.visibility != ver) vista.visibility = ver
+        }
+        // v0.2.7: el botón de estilo se aparta mientras hay sugerencias, como los demás iconos.
+        val verEstilo = if (conSugerencias) GONE else VISIBLE
+        if (botonEstilo.visibility != verEstilo) botonEstilo.visibility = verEstilo
+    }
+    private val barra = LinearLayout(contexto).apply { isBaselineAligned = false }
+    private val acciones = LinearLayout(contexto)
+    private val teclas = LinearLayout(contexto).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+        isMotionEventSplittingEnabled = true
+    }
+    private val estado = TextView(contexto).apply {
+        setTextColor(BLANCO)
+        textSize = 13f
+        accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        setPadding(dp(6), dp(3), dp(6), dp(3))
+    }
+    private val ondaDictado = OndaDictado(contexto)
+    private val tiempoDictado = Chronometer(contexto).apply {
+        setTextColor(BLANCO)
+        textSize = 13f
+        setPadding(dp(8), 0, dp(6), 0)
+        accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_NONE
+    }
+    private val medidor = LinearLayout(contexto).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        visibility = View.GONE
+        addView(ondaDictado, LinearLayout.LayoutParams(dp(74), dp(20)))
+        addView(tiempoDictado, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+    }
+    private var baseMedidor: Long? = null
+    private val vistaPrevia = TextView(contexto).apply {
+        setTextColor(BLANCO)
+        textSize = 15f
+        setPadding(dp(8), dp(4), dp(8), dp(4))
+    }
+    private val visorDictado = VisorDictado(contexto)
+    /** v0.2.3 · A y B: texto grande y animación en el lugar de las teclas mientras dictas. */
+    private val zonaVoz = ZonaVoz(contexto, { ime.cancelar() }, { ime.mostrarTeclas() }, { ime.microfono() }, { ime.pararLectura() })
+    /** v0.2.7 · Constructor 1: panel de emojis y frases rápidas (en el lugar de las teclas). */
+    val emojis = PanelEmojis(contexto, ime) { haptica.pulsar() }
+    /** v0.2.7 · Constructor 1: estilo en un toque (Natural, Inteligente, Profesional). */
+    private val botonEstilo = EstiloRapido.boton(contexto, densidad) {
+        ime.cambiarEstilo()
+        haptica.pulsar()
+    }
+    private var alturaTeclas = 0
+    /** v0.2.10 · Parte 2: teclado dividido dibujado ahora, y los botones del hueco central. */
+    private var dividido = false
+    private val centro = mutableMapOf<AccionTeclado, ImageButton>()
+    private var teclasVisibles = true
+    private val herramientas = AccionTeclado.entries.associateWith(::herramienta)
+    private val cancelar = boton(context.getString(R.string.tk_cancelar), compacto = true) { ime.cancelar() }
+    private val insertar = boton(context.getString(R.string.tk_insertar), compacto = true) { ime.insertarBorrador() }
+    private val handler = Handler(Looper.getMainLooper())
+    private val observarHaptica = object : ContentObserver(handler) {
+        override fun onChange(selfChange: Boolean) {
+            refrescarHaptica()
+        }
+    }
+    private var generacionBorrado = -1L
+    private val repetir = object : Runnable {
+        override fun run() {
+            if (generacionBorrado != ime.generacionGesto) return
+            ime.borrar()
+            if (generacionBorrado == ime.generacionGesto) handler.postDelayed(this, 55)
+        }
+    }
+
+    init {
+        layoutDirection = View.LAYOUT_DIRECTION_LTR
+        isMotionEventSplittingEnabled = true
+        setBackgroundColor(NEGRO)
+        setPadding(dp(medidas.margen), 0, dp(medidas.margen), dp(3))
+        addView(panel, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+        candidatos.forEach {
+            sugerencias.addView(it, LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
+        }
+        for ((accion, vista) in herramientas) {
+            // Las sugerencias entran justo antes del micrófono, que queda siempre a la derecha.
+            if (accion == AccionTeclado.DICTAR) {
+                barra.addView(sugerencias, LinearLayout.LayoutParams(0, dp(medidas.altoBarra), 6f))
+            }
+            barra.addView(vista, LinearLayout.LayoutParams(0, dp(medidas.altoBarra), 1f))
+        }
+        // v0.2.7: el estilo va justo antes de IA y siempre muestra la palabra del estilo activo.
+        barra.addView(botonEstilo, barra.indexOfChild(herramientas.getValue(AccionTeclado.IA)),
+            LinearLayout.LayoutParams(0, dp(medidas.altoBarra), PESO_ESTILO))
+        acciones.colocar(cancelar, altura = 36)
+        acciones.colocar(insertar, altura = 36)
+        panel.addView(barra)
+        panel.addView(estado)
+        panel.addView(medidor)
+        panel.addView(vistaPrevia)
+        panel.addView(visorDictado)
+        panel.addView(acciones)
+        panel.addView(edicion)
+        panel.addView(revision)
+        revision.alturaExterna = { if (estado.visibility == VISIBLE) estado.measuredHeight else 0 }
+        panel.addView(zonaVoz, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(ModoVoz.alturaEstimada(medidas))))
+        panel.addView(emojis, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(ModoVoz.alturaEstimada(medidas))))
+        panel.addView(teclas)
+        refrescarHaptica()
+        dibujarTeclas()
+    }
+
+    override fun onLayout(cambio: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(cambio, l, t, r, b)
+        // Se recuerda lo que miden las teclas para que la zona de voz ocupe exactamente lo mismo.
+        if (teclas.visibility == VISIBLE && teclas.height > 0) alturaTeclas = teclas.height
+    }
+
+    private fun alturaVoz(): Int = if (alturaTeclas > 0) alturaTeclas else dp(ModoVoz.alturaEstimada(medidas))
+
+    override fun onSizeChanged(ancho: Int, alto: Int, antes: Int, antesAlto: Int) {
+        super.onSizeChanged(ancho, alto, antes, antesAlto)
+        // v0.2.10 · Parte 2: al plegar o desplegar (o cambiar el tamaño de la ventana) se vuelve a decidir
+        // si va dividido. Solo se redibujan las teclas: el texto y el estado (idioma, mayúscula) no se tocan.
+        if (ancho != antes && TecladoDividido.activo(ime.modoDividido, anchoDp()) != dividido) {
+            post { dibujarTeclas() }
+        }
+        ajustarMargen(ancho)
+    }
+
+    fun refrescarHaptica() = haptica.refrescar()
+
+    fun dibujarTeclas() {
+        limpiarGestos()
+        teclas.removeAllViews()
+        letras.clear()
+        mayuscula = null
+        retorno = null
+        centro.clear()
+        // v0.2.10 · Parte 2: teclado dividido según Ajustes (Automático, Siempre, Nunca) y el ancho de pantalla.
+        dividido = TecladoDividido.activo(ime.modoDividido, anchoDp())
+        ajustarMargen(width)
+        if (dividido) {
+            dibujarDividido()
+            return
+        }
+        val estadoTeclas = ime.teclas
+        for ((indice, fila) in estadoTeclas.filasBase().withIndex()) {
+            val ancho = ProporcionesTeclado.anchoFila(indice, estadoTeclas.idioma, estadoTeclas.simbolos)
+            val renglon = FilaProporcional(context, ancho)
+            val altura = if (indice == 0) medidas.alturaNumeros else medidas.altura
+            if (indice == 3 && !estadoTeclas.simbolos) {
+                renglon.colocar(teclaMayuscula(), 1.42f, altura)
+            }
+            fila.forEach { letra -> renglon.colocar(teclaEscritura(letra), altura = altura) }
+            if (indice == 3) renglon.colocar(borrado(), 1.42f, altura)
+            agregarFila(renglon)
+        }
+        val inferior = FilaProporcional(context, 1f)
+        val controles = listOf(
+            teclaSimbolos(),
+            globo(),
+            boton(",") { ime.escribir(",") }.apply { responderEscritura() },
+            // v0.2.8: el emoji subió a la fila de arriba; el espacio gana su lugar.
+            espacio(estadoTeclas.idioma),
+            boton(".") { ime.escribir(".") }.apply { responderEscritura() },
+            teclaIntro(),
+        )
+        controles.zip(ProporcionesTeclado.barraInferior).forEach { (control, peso) -> inferior.colocar(control, peso) }
+        agregarFila(inferior)
+    }
+
+    /** Tecla de letra o símbolo: escribe, y con pulsación larga muestra los acentos (variantes). */
+    private fun teclaEscritura(letra: String): Button {
+        val estadoTeclas = ime.teclas
+        val pulsaciones = PulsacionesEscritura()
+        val control = boton(estadoTeclas.rotulo(letra)) { ime.escribir(estadoTeclas.rotulo(letra)) }
+        val tieneVariantes = estadoTeclas.variantes(letra).isNotEmpty()
+        control.responderEscritura(pulsaciones, tieneVariantes)
+        if (!estadoTeclas.simbolos && letra.first().isLetter()) letras.add(letra to control)
+        if (tieneVariantes) control.setOnLongClickListener {
+            pulsaciones.cancelarTodas()
+            control.isActivated = false
+            haptica.pulsar()
+            val editor = ime.generacionGesto
+            PopupMenu(context, control).apply {
+                menuVariantes = this
+                estadoTeclas.variantes(estadoTeclas.rotulo(letra)).forEach { menu.add(it) }
+                setOnMenuItemClickListener { item ->
+                    if (editor == ime.generacionGesto) ime.escribir(item.title.toString())
+                    true
+                }
+                setOnDismissListener { if (menuVariantes === it) menuVariantes = null }
+                show()
+            }
+            true
+        }
+        return control
+    }
+
+    private fun teclaSimbolos(): Button {
+        val simbolos = ime.teclas.simbolos
+        return tecla(if (simbolos) "ABC" else "!#1", if (simbolos) R.string.tk_letras else R.string.tk_simbolos) { ime.simbolos() }
+    }
+
+    private fun teclaIntro(): Button = tecla("", descripcionIntro(false)) { ime.intro() }.also {
+        retorno = it
+        prepararIntro(it)
+        ponerRotuloIntro(it, ime.decisionIntro(false))
+    }
+
+    /** Ancho útil en dp: el de la vista si ya se midió; si no, el de la pantalla. */
+    private fun anchoDp(): Int = if (width > 0) (width / densidad).toInt() else resources.configuration.screenWidthDp
+
+    /** El teclado normal se queda en 740 dp centrado; el dividido llega a los bordes para los pulgares. */
+    private fun ajustarMargen(ancho: Int) {
+        if (ancho <= 0) return
+        val maximo = dp(if (dividido) TecladoDividido.ANCHO_MAXIMO_DP else 740)
+        val margen = dp(medidas.margen) + ((ancho - maximo).coerceAtLeast(0) / 2)
+        if (paddingLeft != margen) setPadding(margen, paddingTop, margen, paddingBottom)
+    }
+
+    /**
+     * v0.2.10 · Parte 2 («Opción B»): dos mitades con el hueco central y, de arriba a abajo, ✨ IA, emoji,
+     * escuchar y micrófono (TecladoDividido.CENTRO). Las teclas son las mismas del teclado normal, con los
+     * mismos gestos; solo cambia dónde están. La fila de iconos y sugerencias sigue arriba a todo el ancho.
+     */
+    private fun dibujarDividido() {
+        val estadoTeclas = ime.teclas
+        val mitades = TecladoDividido.mitades(estadoTeclas.filasBase(), estadoTeclas.simbolos)
+        val cuerpo = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            isBaselineAligned = false
+            isMotionEventSplittingEnabled = true
+        }
+        cuerpo.addView(mitad(mitades.izquierda), LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        val columna = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            isMotionEventSplittingEnabled = true
+        }
+        val vertical = dp(medidas.separacionVertical) / 2
+        val lado = dp(medidas.separacion)
+        for (accion in TecladoDividido.CENTRO) {
+            val boton = herramienta(accion).apply {
+                prepararTecla()
+                background = android.graphics.drawable.InsetDrawable(background, lado, vertical, lado, vertical)
+                setPadding(lado, vertical, lado, vertical)
+                minimumHeight = dp(TecladoDividido.ALTO_MINIMO_BOTON_DP) + 2 * vertical
+            }
+            copiarEstado(herramientas.getValue(accion), boton)
+            centro[accion] = boton
+            columna.addView(boton, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
+        }
+        cuerpo.addView(columna, LinearLayout.LayoutParams(dp(TecladoDividido.ANCHO_CENTRO_DP), LayoutParams.MATCH_PARENT))
+        cuerpo.addView(mitad(mitades.derecha), LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        teclas.addView(cuerpo, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+    }
+
+    private fun mitad(filas: List<FilaDividida>) = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+        isMotionEventSplittingEnabled = true
+        for (fila in filas) {
+            val renglon = FilaProporcional(context, fila.proporcion)
+            val altura = if (fila.numeros) medidas.alturaNumeros else medidas.altura
+            for (pieza in fila.piezas) renglon.colocar(vistaDe(pieza), pieza.peso, altura)
+            addView(renglon, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        }
+    }
+
+    private fun vistaDe(pieza: PiezaDividida): View = when (pieza) {
+        is PiezaDividida.Letra -> teclaEscritura(pieza.texto)
+        is PiezaDividida.Mayuscula -> teclaMayuscula()
+        is PiezaDividida.Borrar -> borrado()
+        is PiezaDividida.Simbolos -> teclaSimbolos()
+        is PiezaDividida.Globo -> globo()
+        is PiezaDividida.Coma -> boton(",") { ime.escribir(",") }.apply { responderEscritura() }
+        is PiezaDividida.Espacio -> espacio(ime.teclas.idioma)
+        is PiezaDividida.Punto -> boton(".") { ime.escribir(".") }.apply { responderEscritura() }
+        is PiezaDividida.Intro -> teclaIntro()
+    }
+
+    /**
+     * Al redibujar (idioma, símbolos, plegar) el botón nuevo del centro nace con el estado que ya tiene su
+     * gemelo de arriba (activo o apagado por modo privado o campo sensible, icono de detener, emoji dorado).
+     */
+    private fun copiarEstado(desde: ImageButton, hacia: ImageButton) {
+        (desde.tag as? Int)?.let { icono ->
+            if (hacia.tag != icono) {
+                hacia.setImageResource(icono)
+                hacia.tag = icono
+            }
+        }
+        hacia.contentDescription = desde.contentDescription
+        hacia.tooltipText = desde.contentDescription
+        hacia.imageTintList = desde.imageTintList
+        hacia.isEnabled = desde.isEnabled
+        hacia.alpha = desde.alpha
+    }
+
+    /** La misma herramienta arriba y, con el teclado dividido, en el centro: mismo estado en las dos. */
+    private fun cadaHerramienta(accion: AccionTeclado, ajuste: ImageButton.() -> Unit) {
+        herramientas.getValue(accion).ajuste()
+        centro[accion]?.ajuste()
+    }
+
+    /**
+     * M-4 y v0.2.8: la tecla Intro es dorada con dibujo oscuro: palomita de fábrica, flecha de retorno
+     * cuando escribe un salto de línea, o la palabra de la acción del campo (Buscar, Ir, Siguiente).
+     */
+    private fun ponerRotuloIntro(tecla: Button, decision: DecisionIntro) {
+        val icono = IconoIntro.de(decision)
+        val rotulo = if (decision is DecisionIntro.AccionDelCampo) context.getString(etiquetaAccion(decision.accion)) else ""
+        if (tecla.getTag(R.id.tk_estado_dibujo) == icono && rotulo.contentEquals(tecla.text)) return
+        tecla.setTag(R.id.tk_estado_dibujo, icono)
+        tecla.foreground = when (icono) {
+            IconoIntro.PALABRA -> null
+            IconoIntro.RETORNO -> dibujoOscuro(R.drawable.tk_ic_intro_linea)
+            IconoIntro.PALOMITA -> dibujoOscuro(R.drawable.tk_ic_intro_listo)
+        }
+        if (icono == IconoIntro.PALABRA) {
+            tecla.setAutoSizeTextTypeUniformWithConfiguration(9, 14, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+        }
+        tecla.text = rotulo
+    }
+
+    private fun dibujoOscuro(recurso: Int) = context.getDrawable(recurso)?.mutate()?.apply { setTint(NEGRO) }
+
+    /** v0.2.8: Intro dorada; la palabra (Buscar, Ir, Siguiente) se escribe en oscuro. */
+    private fun prepararIntro(tecla: Button) {
+        tecla.background = StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_activated), forma(DORADO_PULSADO))
+            addState(intArrayOf(android.R.attr.state_pressed), forma(DORADO_PULSADO))
+            addState(intArrayOf(), forma(DORADO))
+        }
+        tecla.setTextColor(NEGRO)
+        tecla.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        tecla.foregroundGravity = Gravity.CENTER
+    }
+
+    /**
+     * v0.2.8: mayúscula dibujada de 24 dp. Apagada: flecha dorada sobre tecla normal. Una vez: fondo
+     * dorado y flecha oscura. Fijas (pulsación larga): igual, con una rayita oscura debajo.
+     */
+    private fun teclaMayuscula() = ImageButton(context).apply {
+        mayuscula = this
+        scaleType = android.widget.ImageView.ScaleType.CENTER
+        setPadding(0, 0, 0, 0)
+        prepararTecla()
+        background = StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_selected, android.R.attr.state_activated), forma(DORADO_PULSADO))
+            addState(intArrayOf(android.R.attr.state_selected), forma(DORADO))
+            addState(intArrayOf(android.R.attr.state_activated), forma(TECLA_PULSADA))
+            addState(intArrayOf(android.R.attr.state_pressed), forma(TECLA_PULSADA))
+            addState(intArrayOf(), forma(TECLA))
+        }
+        contentDescription = context.getString(R.string.tk_mayusculas)
+        setOnClickListener {
+            ime.mayusculas()
+            haptica.pulsar()
+        }
+        val pulsacion = PulsacionTecla()
+        responderTexto(pulsacion)
+        setOnLongClickListener {
+            pulsacion.cancelar()
+            isActivated = false
+            ime.bloquearMayusculas()
+            haptica.pulsar()
+            true
+        }
+        pintarMayuscula(this)
+    }
+
+    private fun pintarMayuscula(tecla: ImageButton) {
+        val estado = ime.teclas.estadoMayuscula
+        if (tecla.getTag(R.id.tk_estado_dibujo) == estado) return
+        tecla.setTag(R.id.tk_estado_dibujo, estado)
+        tecla.setImageResource(when (estado) {
+            EstadoMayuscula.APAGADA -> R.drawable.tk_ic_mayuscula
+            EstadoMayuscula.UNA_VEZ -> R.drawable.tk_ic_mayuscula_activa
+            EstadoMayuscula.FIJA -> R.drawable.tk_ic_mayuscula_fija
+        })
+        tecla.imageTintList = ColorStateList.valueOf(if (estado == EstadoMayuscula.APAGADA) DORADO else NEGRO)
+        tecla.isSelected = estado != EstadoMayuscula.APAGADA
+        tecla.stateDescription = context.getString(when (estado) {
+            EstadoMayuscula.APAGADA -> R.string.tk_mayuscula_apagada
+            EstadoMayuscula.UNA_VEZ -> R.string.tk_mayuscula_una
+            EstadoMayuscula.FIJA -> R.string.tk_mayuscula_fija
+        })
+    }
+
+    private fun descripcionIntro(enRevision: Boolean): Int = when (val decision = ime.decisionIntro(enRevision)) {
+        DecisionIntro.SaltoDeLinea -> R.string.tk_intro
+        DecisionIntro.Ocultar -> R.string.tk_ocultar
+        is DecisionIntro.AccionDelCampo -> etiquetaAccion(decision.accion)
+    }
+
+    private fun etiquetaAccion(accion: Int) = when (accion) {
+        android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH -> R.string.tk_accion_buscar
+        android.view.inputmethod.EditorInfo.IME_ACTION_GO -> R.string.tk_accion_ir
+        else -> R.string.tk_accion_siguiente
+    }
+
+    fun actualizarMayusculas() {
+        for ((base, boton) in letras) {
+            val rotulo = ime.teclas.rotulo(base)
+            if (!rotulo.contentEquals(boton.text)) boton.text = rotulo
+        }
+        mayuscula?.let(::pintarMayuscula)
+    }
+
+    private fun agregarFila(renglon: LinearLayout) {
+        teclas.addView(renglon, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+    }
+
+    fun presentar(
+        sesion: SesionDictado, protegido: Boolean, privadoManual: Boolean, ampliado: Boolean,
+        aviso: Int?, avanzado: Boolean, liberando: Boolean, cursorFuera: Boolean,
+    ) {
+        val fase = sesion.estado
+        val capturando = fase == SesionDictado.Estado.PREPARANDO || fase == SesionDictado.Estado.GRABANDO
+        val borrador = fase == SesionDictado.Estado.BORRADOR
+        val libre = fase == SesionDictado.Estado.LISTO
+        val esRevision = revision.activo
+        val mostrarEdicion = libre && !esRevision && ampliado && avanzado && !protegido && !privadoManual
+        edicion.visibility = if (mostrarEdicion) VISIBLE else GONE
+        retorno?.let { tecla ->
+            val descripcion = context.getString(descripcionIntro(esRevision))
+            if (tecla.contentDescription != descripcion) {
+                tecla.contentDescription = descripcion
+                tecla.tooltipText = descripcion
+            }
+            ponerRotuloIntro(tecla, ime.decisionIntro(esRevision))
+        }
+        val finalizando = fase == SesionDictado.Estado.FINALIZANDO
+        // v0.2.4: leyendo lo copiado, la zona de voz muestra el texto y «Parar» en lugar de las teclas.
+        val enLectura = avanzado && ime.leyendoCopiado && libre && !esRevision
+        val vozActiva = ModoVoz.activa(avanzado, ime.vozSinTeclas, capturando, finalizando, esRevision, enLectura)
+        val enCaptura = vozActiva && !esRevision && !enLectura
+        if (esRevision) revision.ajustarAltura(ampliado, if (vozActiva) alturaVoz() else null)
+        revision.mostrarBotonTeclado(ModoVoz.botonTecladoEnRevision(vozActiva, esRevision, ampliado))
+        val verTeclas = ModoVoz.teclasVisibles(vozActiva, esRevision, ampliado, enLectura)
+        if (verTeclas != teclasVisibles) {
+            teclasVisibles = verTeclas
+            // Transición breve; sin animación si el sistema las quitó.
+            if (ValueAnimator.areAnimatorsEnabled() && isAttachedToWindow) {
+                TransitionManager.beginDelayedTransition(panel, Fade().setDuration(160))
+            }
+        }
+        teclas.visibility = if (verTeclas) VISIBLE else GONE
+        // v0.2.7: el panel de emojis y frases ocupa el lugar de las teclas; al buscar, las teclas vuelven.
+        val conEmojis = emojis.presentar(libre && !esRevision && !vozActiva && !enLectura, ime.frasesPermitidas(),
+            ime.gifsPermitidos(), alturaVoz())
+        if (conEmojis && !emojis.buscando) teclas.visibility = GONE
+        // v0.2.8: el emoji vive en la fila de arriba; dorado mientras su panel está abierto.
+        cadaHerramienta(AccionTeclado.EMOJI) {
+            isEnabled = libre && !esRevision && !vozActiva && !enLectura
+            alpha = if (isEnabled) 1f else .4f
+            imageTintList = ColorStateList.valueOf(if (conEmojis) DORADO else BLANCO)
+        }
+        EstiloRapido.mostrar(botonEstilo, ime.estiloActivo())
+        zonaVoz.visibility = if (enCaptura || enLectura) VISIBLE else GONE
+        sugerenciasPermitidas = libre && !esRevision && !mostrarEdicion && !enLectura && ime.mostrarSugerencias
+        ordenarBarra()
+        ordenarAcciones(ime.mano)
+        for (accion in listOf(AccionTeclado.IA, AccionTeclado.TRADUCIR, AccionTeclado.ESCUCHAR)) {
+            cadaHerramienta(accion) {
+                isEnabled = avanzado && libre && !protegido && !privadoManual && !enLectura
+                alpha = if (isEnabled) 1f else .4f
+            }
+        }
+        cadaHerramienta(AccionTeclado.DICTAR) {
+            configurarIcono(if (capturando) R.drawable.tk_ic_detener else R.drawable.tk_ic_dictar,
+                if (capturando) R.string.tk_detener else R.string.tk_dictar)
+            isEnabled = !protegido && !privadoManual && !borrador && !esRevision && !liberando &&
+                fase != SesionDictado.Estado.FINALIZANDO && !enLectura
+            alpha = if (isEnabled) 1f else .45f
+        }
+        // v0.2.8: el engranaje se pone dorado con el modo privado (mantenerlo pulsado lo quita o lo pone).
+        herramientas.getValue(AccionTeclado.AJUSTES).apply {
+            configurarIcono(R.drawable.tk_ic_ajustes, if (privadoManual) R.string.tk_ajustes_privado else R.string.tk_ajustes)
+            imageTintList = ColorStateList.valueOf(if (privadoManual) DORADO else BLANCO)
+        }
+        val mensaje = aviso ?: when {
+            protegido -> R.string.tk_privado
+            privadoManual -> R.string.tk_privado_activo
+            liberando -> R.string.tk_dictado_liberando
+            fase == SesionDictado.Estado.PREPARANDO -> R.string.tk_preparando
+            fase == SesionDictado.Estado.GRABANDO -> when {
+                !avanzado -> R.string.tk_grabando
+                cursorFuera -> R.string.tk_dictado_cursor_fuera
+                sesion.modoActivo == ModoDictado.DIRECTO -> R.string.tk_grabando_directo
+                else -> R.string.tk_grabando_revision
+            }
+            fase == SesionDictado.Estado.FINALIZANDO -> R.string.tk_finalizando
+            borrador -> R.string.tk_borrador
+            else -> null
+        }
+        estado.visibility = if (mensaje == null || enCaptura || enLectura) GONE else VISIBLE
+        if (enCaptura) {
+            val estadoVoz = when {
+                finalizando -> EstadoVoz.TRANSCRIBIENDO
+                fase == SesionDictado.Estado.GRABANDO -> EstadoVoz.ESCUCHANDO
+                else -> EstadoVoz.PREPARANDO
+            }
+            val rotulo = if (mensaje == null) "" else context.getString(mensaje) +
+                if (fase == SesionDictado.Estado.GRABANDO && ime.bluetooth) " · Bluetooth" else ""
+            zonaVoz.presentar(estadoVoz, rotulo, sesion.texto, alturaVoz(), ime.mano, fase == SesionDictado.Estado.GRABANDO)
+        } else if (enLectura) {
+            zonaVoz.leer(ime.textoEnLectura, alturaVoz(), ime.vozEnLectura)
+        } else zonaVoz.soltar()
+        if (mensaje != null) {
+            val ruta = if (fase == SesionDictado.Estado.GRABANDO && ime.bluetooth) " · Bluetooth" else ""
+            val etiqueta = context.getString(mensaje) + ruta
+            if (estado.text.toString() != etiqueta) estado.text = etiqueta
+        }
+        mostrarMedidor(if (avanzado) sesion.inicioGrabacion else null, fase == SesionDictado.Estado.GRABANDO)
+        if (enCaptura || enLectura) medidor.visibility = GONE
+        if (avanzado) {
+            vistaPrevia.visibility = GONE
+            visorDictado.presentar(sesion.texto, ampliado, fase == SesionDictado.Estado.LISTO)
+            if (enCaptura || enLectura) visorDictado.visibility = GONE
+        } else {
+            vistaPrevia.visibility = if (sesion.texto.isNotEmpty()) VISIBLE else GONE
+            vistaPrevia.maxLines = if (ampliado) 3 else 1
+            vistaPrevia.ellipsize = android.text.TextUtils.TruncateAt.END
+            if (!sesion.texto.contentEquals(vistaPrevia.text)) vistaPrevia.text = sesion.texto
+        }
+        acciones.visibility = if (fase == SesionDictado.Estado.LISTO || enCaptura) GONE else VISIBLE
+        insertar.visibility = if (borrador) VISIBLE else GONE
+    }
+
+    private var manoAcciones = ManoTeclado.DERECHA
+
+    /** v0.2.2 · Punto 2: «Insertar» del lado de la mano que sostiene el teléfono. */
+    private fun ordenarAcciones(mano: ManoTeclado) {
+        if (mano == manoAcciones) return
+        manoAcciones = mano
+        acciones.removeAllViews()
+        mano.ordenar(cancelar, insertar).forEach { acciones.addView(it, it.layoutParams) }
+        revision.fijarMano(mano)
+    }
+
+    fun nivelDictado(amplitud: Float) {
+        ondaDictado.nivel(amplitud)
+        zonaVoz.animacion.nivel(amplitud)
+    }
+
+    private fun mostrarMedidor(inicio: Long?, grabando: Boolean) {
+        medidor.visibility = if (inicio == null) View.GONE else View.VISIBLE
+        if (inicio != baseMedidor) {
+            baseMedidor = inicio
+            ondaDictado.reiniciar()
+            if (inicio != null) tiempoDictado.base = inicio
+        }
+        if (grabando && inicio != null) tiempoDictado.start() else tiempoDictado.stop()
+    }
+
+    private fun herramienta(accion: AccionTeclado) = ImageButton(context).apply {
+        background = null
+        // v0.2.8: 8 dp a los lados para que Ajustes, Emoji y Dictar quepan junto a las sugerencias.
+        setPadding(dp(8), dp(8), dp(8), dp(8))
+        configurarIcono(accion.icono, accion.etiqueta)
+        imageTintList = ColorStateList.valueOf(when {
+            accion == AccionTeclado.DICTAR -> DORADO
+            else -> BLANCO
+        })
+        setOnClickListener {
+            when (accion) {
+                AccionTeclado.AJUSTES -> ime.abrirAjustes()
+                AccionTeclado.EMOJI -> { ime.alternarEmojis(); haptica.pulsar() }
+                AccionTeclado.DICTAR -> ime.microfono()
+                else -> ime.revisar(accion)
+            }
+        }
+        // v0.2.8: el escudo salió de la fila; mantener pulsado el engranaje activa o quita el modo privado.
+        if (accion == AccionTeclado.AJUSTES) {
+            setOnLongClickListener {
+                if (revision.activo) return@setOnLongClickListener true // no corta la Revisión abierta (ni abre Ajustes)
+                ime.alternarPrivado()
+                haptica.pulsar()
+                true
+            }
+            accessibilityDelegate = object : View.AccessibilityDelegate() {
+                override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+                    super.onInitializeAccessibilityNodeInfo(host, info)
+                    info.addAction(AccessibilityNodeInfo.AccessibilityAction(AccessibilityNodeInfo.ACTION_LONG_CLICK,
+                        context.getString(if (ime.enPrivado) R.string.tk_salida_privado else R.string.tk_privado_manual)))
+                }
+            }
+        }
+    }
+
+    private fun ImageButton.configurarIcono(icono: Int, etiqueta: Int) {
+        if (tag != icono) {
+            setImageResource(icono)
+            tag = icono
+        }
+        val texto = context.getString(etiqueta)
+        if (contentDescription != texto) {
+            contentDescription = texto
+            tooltipText = texto
+        }
+    }
+
+    private fun globo() = ImageButton(context).apply {
+        setPadding(dp(5), dp(5), dp(5), dp(5))
+        prepararTecla()
+        configurarIcono(R.drawable.tk_ic_globo, R.string.tk_idioma)
+        imageTintList = ColorStateList.valueOf(BLANCO)
+        setOnClickListener {
+            ime.cambiarIdioma()
+            haptica.pulsar()
+        }
+        val pulsacion = PulsacionTecla()
+        responderTexto(pulsacion)
+        setOnLongClickListener {
+            pulsacion.cancelar()
+            isActivated = false
+            ime.selectorAndroid()
+            haptica.pulsar()
+            true
+        }
+    }
+
+    private fun espacio(idioma: Idioma) = boton(idioma.visible, compacto = true) { ime.escribir(" ") }.apply {
+        contentDescription = "${context.getString(R.string.tk_espacio)}, ${idioma.visible}"
+        val arrastre = ArrastreEspacio(dp(14).toFloat(), dp(12).toFloat())
+        var puntero = -1
+        var generacion = 0L
+        var cancelado = false
+        responderTexto { evento ->
+            when (evento.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    puntero = evento.getPointerId(0)
+                    generacion = ime.generacionGesto
+                    cancelado = false
+                    arrastre.iniciar(evento.x, evento.y)
+                }
+                MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
+                    val indice = evento.findPointerIndex(puntero)
+                    if (indice >= 0 && generacion == ime.generacionGesto) {
+                        val pasos = arrastre.mover(evento.getX(indice), evento.getY(indice))
+                        repeat(abs(pasos).coerceAtMost(24)) { ime.mover(pasos > 0) }
+                    }
+                    if (evento.actionMasked == MotionEvent.ACTION_UP) puntero = -1
+                }
+                MotionEvent.ACTION_POINTER_UP -> if (evento.getPointerId(evento.actionIndex) == puntero) {
+                    puntero = -1
+                    cancelado = true
+                }
+                MotionEvent.ACTION_CANCEL -> puntero = -1
+            }
+            evento.actionMasked != MotionEvent.ACTION_DOWN && (arrastre.moviendo || cancelado)
+        }
+        accessibilityDelegate = object : View.AccessibilityDelegate() {
+            override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+                super.onInitializeAccessibilityNodeInfo(host, info)
+                info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_LEFT)
+                info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_RIGHT)
+            }
+
+            override fun performAccessibilityAction(host: View, action: Int, args: android.os.Bundle?): Boolean {
+                if (action == AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_LEFT.id ||
+                    action == AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_RIGHT.id) {
+                    ime.mover(action == AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_RIGHT.id)
+                    return true
+                }
+                return super.performAccessibilityAction(host, action, args)
+            }
+        }
+    }
+
+    private fun borrado() = tecla("⌫", R.string.tk_borrar) { ime.borrar() }.apply {
+        val pulsacion = PulsacionTecla()
+        var punteroRepeticion = -1
+        setOnLongClickListener {
+            detenerRepeticion()
+            if (pulsacion.puntero >= 0 && generacionBorrado != ime.generacionGesto) return@setOnLongClickListener true
+            punteroRepeticion = pulsacion.puntero
+            pulsacion.cancelar()
+            isActivated = false
+            if (punteroRepeticion >= 0) repetir.run() else ime.borrar()
+            haptica.pulsar()
+            true
+        }
+        responderTexto(pulsacion) { evento ->
+            if (evento.actionMasked == MotionEvent.ACTION_DOWN) generacionBorrado = ime.generacionGesto
+            val indice = evento.findPointerIndex(punteroRepeticion)
+            when (evento.actionMasked) {
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL,
+                MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_UP -> detenerRepeticion()
+                MotionEvent.ACTION_MOVE -> if (indice < 0 || !dentro(evento, indice)) detenerRepeticion()
+            }
+            evento.actionMasked == MotionEvent.ACTION_POINTER_DOWN
+        }
+    }
+
+    private fun detenerRepeticion() { handler.removeCallbacks(repetir) }
+
+    fun limpiarGestos() {
+        detenerRepeticion()
+        menuVariantes?.dismiss()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        @Suppress("DEPRECATION")
+        val ajuste = Settings.System.getUriFor(Settings.System.HAPTIC_FEEDBACK_ENABLED)
+        context.contentResolver.registerContentObserver(ajuste, false, observarHaptica)
+        refrescarHaptica()
+    }
+
+    override fun onDetachedFromWindow() {
+        tiempoDictado.stop()
+        context.contentResolver.unregisterContentObserver(observarHaptica)
+        limpiarGestos()
+        super.onDetachedFromWindow()
+    }
+
+    private fun tecla(texto: String, descripcion: Int, accion: () -> Unit) = boton(texto, alPulsar = accion).apply {
+        contentDescription = context.getString(descripcion)
+        responderTexto()
+    }
+
+    private fun boton(rotulo: String, compacto: Boolean = false, alPulsar: () -> Unit) = Button(context).apply {
+        text = rotulo
+        isAllCaps = false
+        maxLines = 1
+        textSize = if (compacto || rotulo.length > 1) 14f else 21f
+        typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+        setTextColor(BLANCO)
+        setPadding(0, 0, 0, 0)
+        minWidth = 0
+        minimumWidth = 0
+        minHeight = 0
+        minimumHeight = 0
+        prepararTecla()
+        setOnClickListener {
+            alPulsar()
+            haptica.pulsar()
+        }
+    }
+
+    private fun View.prepararTecla() {
+        stateListAnimator = null
+        isHapticFeedbackEnabled = false
+        background = StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_activated), forma(TECLA_PULSADA))
+            addState(intArrayOf(android.R.attr.state_pressed), forma(TECLA_PULSADA))
+            addState(intArrayOf(), forma(TECLA))
+        }
+    }
+
+    private fun forma(color: Int) = GradientDrawable().apply {
+        cornerRadius = dp(5).toFloat()
+        setColor(color)
+    }
+
+    @SuppressLint("ClickableViewAccessibility") // performClick conserva el clic accesible.
+    private fun View.responderEscritura(
+        pulsaciones: PulsacionesEscritura = PulsacionesEscritura(),
+        tieneVariantes: Boolean = false,
+    ) {
+        var largaPendiente = false
+        fun cancelarLarga() {
+            if (!largaPendiente) return
+            largaPendiente = false
+            cancelLongPress()
+            isPressed = false
+        }
+
+        setOnTouchListener { _, evento ->
+            val indice = evento.actionIndex
+            when (evento.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    pulsaciones.cancelarTodas()
+                    if (dentro(evento, indice)) {
+                        pulsaciones.iniciar(evento.getPointerId(indice), ime.generacionGesto)
+                        // Solo la pulsación larga de variantes necesita el Button nativo.
+                        if (tieneVariantes) {
+                            largaPendiente = true
+                            onTouchEvent(evento)
+                        }
+                    }
+                }
+                MotionEvent.ACTION_POINTER_DOWN -> {
+                    if (dentro(evento, indice)) {
+                        cancelarLarga()
+                        pulsaciones.iniciar(evento.getPointerId(indice), ime.generacionGesto)
+                    }
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    for (i in 0 until evento.pointerCount) {
+                        if (!dentroConHolgura(evento, i)) pulsaciones.cancelar(evento.getPointerId(i))
+                    }
+                    if (pulsaciones.cantidad == 0) cancelarLarga()
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
+                    cancelarLarga()
+                    val cancelado = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        evento.flags and MotionEvent.FLAG_CANCELED != 0
+                    val id = evento.getPointerId(indice)
+                    if (pulsaciones.soltar(id, ime.generacionGesto, !cancelado && dentroConHolgura(evento, indice))) {
+                        performClick()
+                    }
+                    if (evento.actionMasked == MotionEvent.ACTION_UP) pulsaciones.cancelarTodas()
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    cancelarLarga()
+                    pulsaciones.cancelarTodas()
+                }
+            }
+            isActivated = pulsaciones.cantidad > 0
+            true
+        }
+    }
+
+    private fun View.dentroConHolgura(evento: MotionEvent, indice: Int): Boolean =
+        dentroDeTecla(evento.getX(indice), evento.getY(indice), width, height, holguraTactil)
+
+    @SuppressLint("ClickableViewAccessibility") // performClick conserva el clic accesible.
+    private fun View.responderTexto(
+        pulsacion: PulsacionTecla = PulsacionTecla(),
+        gesto: ((MotionEvent) -> Boolean)? = null,
+    ) {
+        setOnTouchListener { _, evento ->
+            val consumido = gesto?.invoke(evento) == true
+            val indice = evento.actionIndex
+            val puntero = evento.getPointerId(indice)
+            when (evento.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    if (isEnabled) {
+                        pulsacion.iniciar(puntero, ime.generacionGesto)
+                        isActivated = true
+                    }
+                    false
+                }
+                MotionEvent.ACTION_UP -> {
+                    val dentro = !consumido && dentro(evento, indice)
+                    val click = pulsacion.finalizar(puntero, ime.generacionGesto, dentro)
+                    // Retira el click diferido y la pulsación larga del Button.
+                    cancelarToque(evento)
+                    if (click) performClick()
+                    isActivated = false
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val principal = evento.findPointerIndex(pulsacion.puntero)
+                    val sale = principal >= 0 && !dentro(evento, principal)
+                    if (isActivated && (consumido || sale)) {
+                        pulsacion.cancelar()
+                        isActivated = false
+                        cancelarToque(evento)
+                    }
+                    consumido || sale
+                }
+                MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_UP -> {
+                    if (consumido || (evento.actionMasked == MotionEvent.ACTION_POINTER_UP && pulsacion.activa(puntero))) {
+                        pulsacion.cancelar()
+                        isActivated = false
+                        cancelarToque(evento)
+                    }
+                    consumido
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    pulsacion.cancelar()
+                    isActivated = false
+                    false
+                }
+                else -> consumido
+            }
+        }
+    }
+
+    private fun View.dentro(evento: MotionEvent, indice: Int): Boolean =
+        evento.getX(indice) >= 0 && evento.getX(indice) < width &&
+            evento.getY(indice) >= 0 && evento.getY(indice) < height
+
+    private fun View.cancelarToque(evento: MotionEvent) {
+        val cancelacion = MotionEvent.obtainNoHistory(evento)
+        cancelacion.action = MotionEvent.ACTION_CANCEL
+        try { onTouchEvent(cancelacion) } finally { cancelacion.recycle() }
+    }
+
+    /**
+     * M-1 (v0.2.1): la tecla ocupa toda su celda, incluido el hueco, para que ningún toque se pierda.
+     * El fondo se dibuja más adentro y el relleno crece lo mismo, así que lo que se ve no cambia.
+     * Detalle y prueba de la cuenta en ZonaTactil.
+     */
+    private fun LinearLayout.colocar(control: View, peso: Float = 1f, altura: Int = medidas.altura) {
+        val horizontal = dp(medidas.separacion) / 2
+        val vertical = dp(medidas.separacionVertical) / 2
+        control.background = control.background?.let {
+            android.graphics.drawable.InsetDrawable(it, horizontal, vertical, horizontal, vertical)
+        }
+        control.setPadding(
+            control.paddingLeft + horizontal, control.paddingTop + vertical,
+            control.paddingRight + horizontal, control.paddingBottom + vertical,
+        )
+        addView(control, LinearLayout.LayoutParams(2 * horizontal, dp(altura) + 2 * vertical, peso))
+    }
+
+    private fun dp(valor: Int) = (valor * densidad + .5f).toInt()
+
+    private companion object {
+        /** v0.2.8: la pastilla de estilo corta («Nat.», «Intel.», «Prof.») pesa poco más que un icono. */
+        const val PESO_ESTILO = 1.4f
+    }
+
+    @SuppressLint("ViewConstructor") // Anchos relativos medidos en la vista del IME.
+    private class FilaProporcional(contexto: Context, private val proporcion: Float) : LinearLayout(contexto) {
+        init {
+            isMotionEventSplittingEnabled = true
+            // v0.2.8: causa del desnivel de la fila de abajo. LinearLayout alinea por la línea base del
+            // texto: el espacio (14 sp), la coma (21 sp), el emoji (20 sp) y el globo (imagen, sin línea
+            // base) quedaban a alturas distintas aunque todas medían lo mismo. Sin eso, todas parejas.
+            isBaselineAligned = false
+        }
+
+        override fun onMeasure(ancho: Int, alto: Int) {
+            val real = (MeasureSpec.getSize(ancho) * proporcion).toInt()
+            super.onMeasure(MeasureSpec.makeMeasureSpec(real, MeasureSpec.EXACTLY), alto)
+        }
+    }
+}

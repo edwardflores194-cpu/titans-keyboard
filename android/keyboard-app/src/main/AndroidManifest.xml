@@ -1,0 +1,100 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- v0.2.5: IA y Traducir (solo con una clave o ChatGPT conectado). v0.2.6: «Voz mejorada» (apagada de fábrica) y el regreso local de ChatGPT (127.0.0.1, sin permisos nuevos). Solo HTTPS. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <queries>
+        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
+    </queries>
+    <application
+        android:dataExtractionRules="@xml/exclusion_privacidad"
+        android:fullBackupContent="false"
+        android:name=".MotoresAplicacion"
+        android:allowBackup="false"
+        android:usesCleartextTraffic="false"
+        android:icon="@mipmap/tk_launcher"
+        android:label="@string/tk_nombre"
+        android:supportsRtl="true"
+        android:theme="@style/TemaTitansKeyboard">
+        <service
+            android:name="com.titanskeyboard.keyboard.TitansInputMethodService"
+            android:label="@string/tka_ime_nombre"
+            tools:replace="android:label" />
+        <activity android:name=".LaboratorioActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <!-- v0.2.3 · C2: «Escuchar con Titans» en el menú de texto seleccionado. Sin permisos nuevos. -->
+        <activity
+            android:name=".EscucharActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:label="@string/tka_escuchar_titans"
+            android:theme="@style/TemaEscucharTitans">
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+        <!-- v0.2.9 · «Mis GIFs»: guardar desde el menú Compartir (sin permisos nuevos; solo lee lo que la otra app comparte).
+             Sin noHistory: la ventanita sigue abierta mientras copia (el permiso de lectura vive con ella); configChanges: no se rehace al girar o plegar. -->
+        <activity
+            android:name=".CompartirGifActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboardHidden"
+            android:label="@string/tkg_compartir"
+            android:theme="@style/TemaGuardarGif">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/gif" />
+                <data android:mimeType="image/webp" />
+                <data android:mimeType="video/mp4" />
+            </intent-filter>
+        </activity>
+        <!-- v0.2.9 · «Agregar GIF»: selector de archivos del sistema (ACTION_OPEN_DOCUMENT, sin permisos de almacenamiento). -->
+        <activity
+            android:name=".AgregarGifActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboardHidden"
+            android:label="@string/tkg_agregar_titulo"
+            android:theme="@style/TemaGuardarGif" />
+        <!-- v0.2.9 · Entrega los GIF guardados a la app del chat (solo lectura, permiso temporal con commitContent). -->
+        <provider
+            android:name="com.titanskeyboard.keyboard.ProveedorGifs"
+            android:authorities="${applicationId}.misgifs"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+        <activity android:name="com.titanskeyboard.keyboard.MemoriaActivity"
+            android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <!-- v0.2.7 · «Mi manera de escribir» (lo aprendido, solo en el teléfono). -->
+        <activity android:name="com.titanskeyboard.keyboard.ManeraActivity"
+            android:exported="false" />
+        <activity android:name=".InicioActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity android:name=".InternetActivity" android:exported="false"
+            android:label="@string/tkn_titulo" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".PreferenciasActivity"
+            android:label="@string/tka_ajustes"
+            android:exported="true" />
+        <activity
+            android:name=".PruebaActivity"
+            android:label="@string/tka_prueba"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize|stateAlwaysVisible" />
+        <activity
+            android:name="com.titanskeyboard.keyboard.AjustesTecladoActivity"
+            android:exported="false"
+            android:theme="@style/TemaTitansKeyboard"
+            tools:replace="android:exported,android:theme" />
+    </application>
+</manifest>

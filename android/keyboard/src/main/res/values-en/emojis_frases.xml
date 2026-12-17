@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tk_emojis">Emojis and phrases</string>
+    <string name="tk_emojis_recientes">Recent</string>
+    <string name="tk_emojis_buscar">Search</string>
+    <string name="tk_emojis_volver">Back</string>
+    <string name="tk_emojis_teclas">ABC</string>
+    <string name="tk_emojis_escribe">Type a word (Spanish for now): corazón, risa, gracias…</string>
+    <string name="tk_emojis_minimo">Type at least 2 letters</string>
+    <string name="tk_emojis_sin_resultados">No emojis found for that word</string>
+    <string name="tk_emojis_sin_recientes">Emojis you use will show up here</string>
+    <string name="tk_emojis_tono">Tone %1$s</string>
+    <string name="tk_emojis_tono_descripcion">Skin tone: %1$s. Tap to change</string>
+    <string name="tk_estilo_natural">Natural</string>
+    <string name="tk_estilo_inteligente">Smart</string>
+    <string name="tk_estilo_profesional">Professional</string>
+    <string name="tk_estilo_natural_corto">Nat.</string>
+    <string name="tk_estilo_inteligente_corto">Smart</string>
+    <string name="tk_estilo_profesional_corto">Pro</string>
+    <string name="tk_estilo_descripcion">Style: %1$s. Tap to change</string>
+    <string name="tk_frases_pestana">Phrases</string>
+    <string name="tk_frases_titulo">Quick phrases</string>
+    <string name="tk_frases_detalle">Your email, your signature or replies you repeat. They’re saved only on this phone, encrypted, with no internet and no backup. On the keyboard: tap the smiley in the top row and then the speech bubble (on the right); one tap types it. They don’t show up in passwords, PINs, cards or private mode.</string>
+    <string name="tk_frases_cantidad">Saved: %1$d of %2$d</string>
+    <string name="tk_frases_agregar">Add phrase</string>
+    <string name="tk_frases_editar">Edit phrase</string>
+    <string name="tk_frases_editar_una">Edit %1$s</string>
+    <string name="tk_frases_fila">%1$s\n%2$s</string>
+    <string name="tk_frases_titulo_campo">Short name (optional), for example: Email</string>
+    <string name="tk_frases_texto_campo">Phrase text</string>
+    <string name="tk_frases_vacias">You don’t have any phrases yet. Add them in Settings → Quick phrases.</string>
+    <string name="tk_frases_vacia">Type the phrase text.</string>
+    <string name="tk_frases_larga">It’s too long: the name can have up to 40 letters and the text up to 500.</string>
+    <string name="tk_frases_tope">You already have 30 phrases. Delete one to add another.</string>
+    <string name="tk_frases_secreto">It looks like a card, account or Social Security number. For safety it isn’t saved as a phrase.</string>
+    <string name="tk_frases_error">Couldn’t read or save the phrases. Try again.</string>
+    <string name="tk_frases_cargando">Opening your phrases…</string>
+    <string name="tk_frases_poner">Type: %1$s</string>
+    <string name="tk_frases_administrar">Add or edit phrases</string>
+    <string name="tk_frases_borrar_todas">Delete all phrases</string>
+    <string name="tk_frases_aviso_todas">Delete all quick phrases? This can’t be undone.</string>
+    <string name="tk_frases_aviso_una">Delete the phrase “%1$s”?</string>
+</resources>

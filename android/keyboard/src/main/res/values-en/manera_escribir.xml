@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tk_manera_titulo">My way of writing</string>
+    <string name="tk_manera_explica">When you type a word 3 times, the keyboard learns it and suggests it to you. It also learns which word you usually type after another. Everything stays only on this phone, encrypted; nothing goes to the internet or to backups. It never learns in passwords, PINs, emails, links, numbers, cards, private fields or with the keyboard’s private mode, and it doesn’t save anything that looks like a key or a code.</string>
+    <string name="tk_manera_encendido">Learn my way of writing</string>
+    <string name="tk_manera_apagado_aviso">Off: it doesn’t learn anything new and doesn’t use what it learned. What’s already saved stays until you delete it.</string>
+    <string name="tk_manera_resumen">Words learned: %1$d · Still being counted: %2$d · Word pairs: %3$d</string>
+    <string name="tk_manera_vacio">No words learned yet. Type normally for a few days and they’ll start showing up here.</string>
+    <string name="tk_manera_fila">%1$s · used %2$d×</string>
+    <string name="tk_manera_borrar">Delete</string>
+    <string name="tk_manera_borrar_desc">Delete the word %1$s</string>
+    <string name="tk_manera_borrar_todo">Delete everything learned</string>
+    <string name="tk_manera_confirmar">All words and the learned order will be deleted. This can’t be undone.</string>
+    <string name="tk_manera_confirmar_si">Yes, delete everything</string>
+    <string name="tk_manera_borrado">Done, everything learned was deleted.</string>
+    <string name="tk_manera_error">Couldn’t read what was learned on this phone. You can delete everything and start over.</string>
+    <string name="tk_manera_fallo">Couldn’t delete. Try again.</string>
+    <string name="tk_creditos_diccionario">Dictionary credits</string>
+    <string name="tk_creditos_cerrar">Close</string>
+    <string name="tk_creditos_error">Couldn’t read the credits. They’re in the dictionary’s license file.</string>
+</resources>

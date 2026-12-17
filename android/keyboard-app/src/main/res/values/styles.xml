@@ -1,0 +1,33 @@
+<resources>
+    <color name="tka_fondo">#14110D</color>
+    <color name="tka_panel">#211C16</color>
+    <color name="tka_dorado">#D9B65E</color>
+    <color name="tka_texto">#F9F7F2</color>
+    <color name="tka_secundario">#C6BCAF</color>
+    <color name="tka_borde">#43392E</color>
+    <style name="TemaTitansKeyboard" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/tka_fondo</item>
+        <item name="android:colorAccent">@color/tka_dorado</item>
+        <item name="android:textColorPrimary">@color/tka_texto</item>
+        <item name="android:textColorSecondary">@color/tka_secundario</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@color/tka_fondo</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <!-- v0.2.3 · C2: «Escuchar con Titans», tarjeta abajo sobre la app de origen. -->
+    <style name="TemaEscucharTitans" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:windowAnimationStyle">@android:style/Animation.InputMethod</item>
+    </style>
+    <!-- v0.2.9 · Guardar en «Mis GIFs»: ventanita visible «Guardando…» con «Cancelar» (no una pantalla transparente muda). -->
+    <style name="TemaGuardarGif" parent="android:style/Theme.Material.Dialog.NoActionBar">
+        <item name="android:colorBackground">@color/tka_panel</item>
+        <item name="android:colorAccent">@color/tka_dorado</item>
+        <item name="android:textColorPrimary">@color/tka_texto</item>
+        <item name="android:windowCloseOnTouchOutside">false</item>
+    </style>
+</resources>

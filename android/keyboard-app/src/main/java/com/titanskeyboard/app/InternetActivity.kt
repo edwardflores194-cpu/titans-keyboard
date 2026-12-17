@@ -1,0 +1,483 @@
+package com.titanskeyboard.app
+
+import android.app.AlertDialog
+import android.os.Bundle
+import android.text.InputType
+import android.view.View
+import android.view.WindowManager
+import android.widget.CheckBox
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.TextView
+import com.titanskeyboard.app.nube.AlmacenClaves
+import com.titanskeyboard.app.nube.FormatoVoz
+import com.titanskeyboard.app.nube.Motivo
+import com.titanskeyboard.app.nube.ProveedorNube
+
+/**
+ * v0.2.5 · Ajustes de Internet: el interruptor general, el aviso de la primera vez y, por proveedor, su
+ * interruptor, su clave (campo de contraseña; nunca se vuelve a mostrar completa), el modelo, el Account
+ * ID de Cloudflare, «Probar» y el orden.
+ * v0.2.6: «Usar Internet» viene encendido si nunca se tocó (sin claves no sale nada); el aviso sale al
+ * entrar aquí la primera vez o al pegar la primera clave, sin bloquear nada; y la «Voz mejorada» para
+ * Escuchar lo copiado (apagada de fábrica, con su propio aviso al encenderla).
+ * La pantalla se protege de capturas porque aquí se pegan claves.
+ */
+class InternetActivity : PantallaTeclado() {
+    private val app get() = application as MotoresAplicacion
+    private var usar: CheckBox? = null
+    private var corregir: CheckBox? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        dibujar()
+        if (savedInstanceState == null) {
+            when {
+                app.ajustesNube.avisoEncenderPendiente -> avisoParaEncender()
+                app.ajustesNube.avisoCorregirPendiente -> avisoCorregir()
+                !app.ajustesNube.avisoVisto -> avisoPrimeraVez()
+            }
+        }
+    }
+
+    private fun dibujar() {
+        val ajustes = app.ajustesNube
+        val raiz = montar(R.string.tkn_titulo)
+        raiz.descripcion(R.string.tkn_intro)
+        usar = CheckBox(this).apply {
+            setText(R.string.tkn_usar)
+            textSize = 17f
+            minHeight = dp(52)
+            isChecked = ajustes.usarInternet
+            setOnCheckedChangeListener { _, valor -> ajustes.usarInternet = valor }
+        }
+        raiz.addView(usar)
+        raiz.descripcion(R.string.tkn_sin_claves)
+        // v0.2.10 · «Corregir el dictado con IA»: encendido de fábrica; solo sale el texto dictado, nunca el audio.
+        corregir = CheckBox(this).apply {
+            setText(R.string.tkn_corregir_dictado)
+            textSize = 17f
+            minHeight = dp(52)
+            isChecked = ajustes.corregirDictado
+            setOnCheckedChangeListener { _, valor -> ajustes.corregirDictado = valor }
+        }
+        raiz.addView(corregir)
+        raiz.descripcion(R.string.tkn_corregir_dictado_info)
+        raiz.descripcion(R.string.tkn_gratis_aviso)
+        raiz.descripcion(R.string.tkn_gasto_aviso)
+        vozMejorada(raiz)
+        raiz.descripcion(R.string.tkn_orden)
+        val orden = ajustes.orden
+        orden.forEachIndexed { indice, proveedor ->
+            if (proveedor == ProveedorNube.CHATGPT) tarjetaChatGpt(raiz, indice, orden.size)
+            else tarjeta(raiz, proveedor, indice, orden.size)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refrescarPlan?.invoke()
+        refrescarVoz?.invoke()
+    }
+
+    override fun onDestroy() {
+        // Si se cierra la pantalla esperando al navegador, el servidor de un solo uso se cierra.
+        if (isFinishing) app.planChatGpt.cancelar()
+        super.onDestroy()
+    }
+
+    private var refrescarPlan: (() -> Unit)? = null
+
+    /**
+     * v0.2.6 · Parte C: la tarjeta de ChatGPT, en la misma lista ordenable que los demás. Sin clave: se
+     * conecta con «Sign in with ChatGPT» en el navegador. Los tokens nunca se muestran.
+     */
+    private fun tarjetaChatGpt(raiz: LinearLayout, indice: Int, total: Int) {
+        val ajustes = app.ajustesNube
+        val plan = app.planChatGpt
+        val proveedor = ProveedorNube.CHATGPT
+        val grupo = raiz.seccionTexto("${indice + 1}. ${proveedor.visible}")
+        grupo.addView(CheckBox(this).apply {
+            text = getString(R.string.tkn_usar_proveedor, "ChatGPT")
+            minHeight = dp(48)
+            isChecked = ajustes.activo(proveedor)
+            setOnCheckedChangeListener { _, valor -> ajustes.activar(proveedor, valor) }
+        })
+        grupo.descripcion(R.string.tkn_chatgpt_info)
+        val estado = texto("")
+        val uso = texto("", 13f)
+        grupo.addView(estado)
+        grupo.addView(uso)
+        val resultado = texto("", 14f, getColor(R.color.tka_dorado))
+        fun mostrar() {
+            val correo = plan.correo()
+            estado.text = when {
+                plan.esperando() -> getString(R.string.tkn_chatgpt_esperando)
+                // v0.2.6: tras un «invalid_grant» se borran los tokens y aquí se pide volver a conectar.
+                ajustes.reconectarPlan -> getString(R.string.tkn_chatgpt_reconectar)
+                !plan.conectado() -> getString(R.string.tkn_chatgpt_sin_conectar)
+                correo != null -> getString(R.string.tkn_chatgpt_conectado, correo)
+                else -> getString(R.string.tkn_chatgpt_conectado_sin_correo)
+            }
+            uso.text = if (!plan.conectado()) "" else {
+                val n = plan.respuestas5h()
+                val base = resources.getQuantityString(R.plurals.tkn_chatgpt_uso, n, n)
+                if (plan.enLimite()) base + " · " + getString(R.string.tkn_chatgpt_limite) else base
+            }
+        }
+        mostrar()
+        refrescarPlan = ::mostrar
+        grupo.accion(R.string.tkn_chatgpt_conectar, principal = true) {
+            if (!ajustes.usarInternet) {
+                resultado.text = getString(R.string.tkn_probar_apagado)
+                return@accion
+            }
+            resultado.text = getString(R.string.tkn_chatgpt_abriendo)
+            plan.conectar(this) { r ->
+                if (isFinishing || isDestroyed) return@conectar
+                resultado.text = r.fold(
+                    { getString(R.string.tkn_chatgpt_listo) },
+                    { it.message ?: getString(R.string.tkn_chatgpt_no_conecto) },
+                )
+                mostrar()
+            }
+            mostrar()
+        }
+        grupo.accion(R.string.tkn_chatgpt_cancelar) {
+            plan.cancelar()
+            mostrar()
+        }
+        grupo.accion(R.string.tkn_chatgpt_desconectar) {
+            plan.desconectar()
+            resultado.text = getString(R.string.tkn_chatgpt_desconectado)
+            mostrar()
+        }
+        val modelo = campo(getString(R.string.tkn_modelo, proveedor.modeloFabrica)).apply {
+            val guardado = ajustes.modelo(proveedor)
+            if (guardado != proveedor.modeloFabrica) setText(guardado)
+        }
+        // v0.2.7: «Modelo en uso» y «Ver mis modelos» (la lista de tu cuenta). Los tokens nunca se muestran ni van a registros.
+        val enUso = texto(getString(R.string.tkn_modelo_en_uso, ajustes.modelo(proveedor)), 14f)
+        grupo.addView(enUso)
+        grupo.addView(modelo)
+        grupo.accion(R.string.tkn_ver_modelos) {
+            when {
+                !ajustes.usarInternet -> resultado.text = getString(R.string.tkn_probar_apagado)
+                !plan.conectado() -> resultado.text = getString(R.string.tkn_modelos_sin_conectar)
+                else -> verModelos(resultado, enUso, modelo)
+            }
+        }
+        grupo.accion(R.string.tkn_guardar) {
+            resultado.text = getString(if (ajustes.fijarModelo(proveedor, modelo.text.toString())) R.string.tkn_voz_guardado else R.string.tkn_modelo_malo)
+            enUso.text = getString(R.string.tkn_modelo_en_uso, ajustes.modelo(proveedor))
+        }
+        grupo.accion(R.string.tkn_probar) {
+            if (!ajustes.usarInternet) {
+                resultado.text = getString(R.string.tkn_probar_apagado)
+                return@accion
+            }
+            resultado.text = getString(R.string.tkn_probando)
+            app.nube.probar(proveedor) { motivo: Motivo? ->
+                if (isFinishing || isDestroyed) return@probar
+                resultado.text = if (motivo == null) getString(R.string.tkn_probar_bien)
+                    else getString(R.string.tkn_probar_mal, motivo.aviso.lowercase())
+                mostrar()
+            }
+        }
+        filaOrden(grupo, proveedor, indice, total)
+        grupo.addView(resultado)
+    }
+
+    /**
+     * v0.2.7: pide a ChatGPT la lista de modelos de la cuenta (en otro hilo) y deja escoger uno. Solo se
+     * guarda el nombre del modelo; si falla se queda el que había. Los errores se muestran sin datos de la cuenta.
+     */
+    private fun verModelos(resultado: TextView, enUso: TextView, campoModelo: EditText) {
+        val ajustes = app.ajustesNube
+        val proveedor = ProveedorNube.CHATGPT
+        resultado.text = getString(R.string.tkn_modelos_buscando)
+        kotlin.concurrent.thread(name = "titans-modelos", isDaemon = true) {
+            val lista = try {
+                Result.success(app.planChatGpt.plan.modelos())
+            } catch (e: com.titanskeyboard.app.nube.PlanError) {
+                Result.failure(e)
+            } catch (_: Exception) {
+                Result.failure(Exception(getString(R.string.tkn_modelos_error)))
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                val modelos = lista.getOrElse {
+                    resultado.text = it.message ?: getString(R.string.tkn_modelos_error)
+                    return@runOnUiThread
+                }.filter { ProveedorNube.MODELO.matches(it.slug) }
+                if (modelos.isEmpty()) {
+                    resultado.text = getString(R.string.tkn_modelos_vacio)
+                    return@runOnUiThread
+                }
+                resultado.text = ""
+                val actual = ajustes.modelo(proveedor)
+                val nombres = modelos.map { m ->
+                    val nombre = if (m.nombre == m.slug) m.slug else m.nombre + " (" + m.slug + ")"
+                    if (m.slug == actual) getString(R.string.tkn_modelo_marcado, nombre) else nombre
+                }
+                AlertDialog.Builder(this)
+                    .setTitle(R.string.tkn_ver_modelos)
+                    .setItems(nombres.toTypedArray()) { _, i ->
+                        val ok = ajustes.fijarModelo(proveedor, modelos[i].slug)
+                        resultado.text = getString(if (ok) R.string.tkn_voz_guardado else R.string.tkn_modelo_malo)
+                        val ahora = ajustes.modelo(proveedor)
+                        enUso.text = getString(R.string.tkn_modelo_en_uso, ahora)
+                        campoModelo.setText(if (ahora != proveedor.modeloFabrica) ahora else "")
+                    }
+                    .setNegativeButton(R.string.tkn_modelos_cancelar, null)
+                    .show()
+            }
+        }
+    }
+
+    private fun filaOrden(grupo: LinearLayout, proveedor: ProveedorNube, indice: Int, total: Int) {
+        val ajustes = app.ajustesNube
+        val fila = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        fila.addView(texto(getString(R.string.tkn_posicion, indice + 1, total), 14f))
+        if (indice > 0) fila.addView(botonOrden(R.string.tkn_subir) { ajustes.mover(proveedor, -1); recreate() })
+        if (indice < total - 1) fila.addView(botonOrden(R.string.tkn_bajar) { ajustes.mover(proveedor, 1); recreate() })
+        grupo.addView(fila)
+    }
+
+    /** El aviso de privacidad: informa, no bloquea nada. Se muestra una sola vez. */
+    private fun avisoPrimeraVez() {
+        app.ajustesNube.avisoVisto = true
+        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle(R.string.tkn_aviso_titulo)
+            .setMessage(R.string.tkn_aviso)
+            .setPositiveButton(R.string.tkn_entendido, null)
+            .show()
+    }
+
+    /**
+     * v0.2.6 · Ya tenías claves o ChatGPT de antes y nunca encendiste «Usar Internet»: queda apagado y aquí
+     * se ofrece encenderlo, una sola vez, después de leer el aviso.
+     */
+    private fun avisoParaEncender() {
+        val ajustes = app.ajustesNube
+        ajustes.avisoEncenderPendiente = false
+        ajustes.avisoVisto = true
+        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle(R.string.tkn_aviso_titulo)
+            .setMessage(getString(R.string.tkn_aviso_apagado) + "\n\n" + getString(R.string.tkn_aviso))
+            .setPositiveButton(R.string.tkn_encender) { _, _ ->
+                ajustes.usarInternet = true
+                usar?.isChecked = true
+                refrescarVoz?.invoke()
+            }
+            .setNegativeButton(R.string.tkn_ahora_no, null)
+            // v0.2.10 (revisión): si además falta avisar de la corrección del dictado, va justo después.
+            .setOnDismissListener { if (ajustes.avisoCorregirPendiente && !isFinishing) avisoCorregir() }
+            .show()
+    }
+
+    /**
+     * v0.2.10 (revisión): quien ya usaba Internet o claves tiene «Corregir el dictado con IA» apagado hasta que
+     * lo encienda aquí, después de leer qué sale (solo el texto dictado, nunca el audio).
+     */
+    private fun avisoCorregir() {
+        val ajustes = app.ajustesNube
+        ajustes.avisoCorregirPendiente = false
+        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle(R.string.tkn_corregir_dictado)
+            .setMessage(getString(R.string.tkn_corregir_aviso) + "\n\n" + getString(R.string.tkn_corregir_dictado_info))
+            .setPositiveButton(R.string.tkn_encender) { _, _ ->
+                ajustes.corregirDictado = true
+                corregir?.isChecked = true
+            }
+            .setNegativeButton(R.string.tkn_ahora_no, null)
+            .show()
+    }
+
+    /** v0.2.6 · «Voz mejorada» (apagada de fábrica): encenderla pide confirmar después de leer el aviso. */
+    private fun vozMejorada(raiz: LinearLayout) {
+        val ajustes = app.ajustesNube
+        val grupo = raiz.seccionTexto(getString(R.string.tkn_voz_titulo))
+        grupo.descripcion(R.string.tkn_voz_info)
+        val estado = texto("", 14f, getColor(R.color.tka_dorado))
+        fun mostrarEstado() {
+            estado.text = getString(
+                when {
+                    !ajustes.vozMejorada -> R.string.tkn_voz_estado_apagada
+                    !ajustes.usarInternet -> R.string.tkn_voz_estado_sin_internet
+                    !ajustes.activo(ProveedorNube.OPENROUTER) -> R.string.tkn_voz_estado_sin_openrouter
+                    !app.clavesNube.hay(ProveedorNube.OPENROUTER) -> R.string.tkn_voz_estado_sin_clave
+                    else -> R.string.tkn_voz_estado_lista
+                },
+            )
+        }
+        vozInterruptor = CheckBox(this).apply {
+            setText(R.string.tkn_voz_usar)
+            textSize = 17f
+            minHeight = dp(52)
+            isChecked = ajustes.vozMejorada
+            setOnCheckedChangeListener { boton, valor ->
+                if (!valor) {
+                    ajustes.vozMejorada = false
+                    mostrarEstado()
+                    return@setOnCheckedChangeListener
+                }
+                if (ajustes.vozMejorada) return@setOnCheckedChangeListener
+                boton.isChecked = false
+                AlertDialog.Builder(this@InternetActivity, android.R.style.Theme_Material_Dialog_Alert)
+                    .setTitle(R.string.tkn_voz_aviso_titulo)
+                    .setMessage(R.string.tkn_voz_aviso)
+                    .setPositiveButton(R.string.tkn_encender) { _, _ ->
+                        ajustes.vozMejorada = true
+                        vozInterruptor?.isChecked = true
+                        mostrarEstado()
+                    }
+                    .setNegativeButton(R.string.tkn_cancelar, null)
+                    .show()
+            }
+        }
+        grupo.addView(vozInterruptor)
+        mostrarEstado()
+        grupo.addView(estado)
+        val modelo = campo(getString(R.string.tkn_voz_modelo, FormatoVoz.MODELO_FABRICA)).apply {
+            if (ajustes.modeloVoz != FormatoVoz.MODELO_FABRICA) setText(ajustes.modeloVoz)
+        }
+        grupo.addView(modelo)
+        val nombre = campo(getString(R.string.tkn_voz_nombre, FormatoVoz.VOZ_FABRICA)).apply {
+            if (ajustes.nombreVoz != FormatoVoz.VOZ_FABRICA) setText(ajustes.nombreVoz)
+        }
+        grupo.addView(nombre)
+        val resultado = texto("", 14f, getColor(R.color.tka_dorado))
+        grupo.accion(R.string.tkn_guardar) {
+            val avisos = mutableListOf<String>()
+            val m = modelo.text.toString().trim()
+            if (m.isEmpty() || ProveedorNube.MODELO.matches(m)) ajustes.modeloVoz = m else avisos += getString(R.string.tkn_modelo_malo)
+            val v = nombre.text.toString().trim()
+            if (v.isEmpty() || FormatoVoz.NOMBRE_VOZ.matches(v)) ajustes.nombreVoz = v else avisos += getString(R.string.tkn_voz_nombre_malo)
+            resultado.text = avisos.ifEmpty { listOf(getString(R.string.tkn_voz_guardado)) }.joinToString("\n")
+        }
+        grupo.addView(resultado)
+        refrescarVoz = ::mostrarEstado
+    }
+
+    private var vozInterruptor: CheckBox? = null
+    private var refrescarVoz: (() -> Unit)? = null
+
+    private fun tarjeta(raiz: LinearLayout, proveedor: ProveedorNube, indice: Int, total: Int) {
+        val ajustes = app.ajustesNube
+        val claves = app.clavesNube
+        val grupo = raiz.seccionTexto("${indice + 1}. ${proveedor.visible}")
+        grupo.addView(CheckBox(this).apply {
+            text = getString(R.string.tkn_usar_proveedor, proveedor.visible)
+            minHeight = dp(48)
+            isChecked = ajustes.activo(proveedor)
+            setOnCheckedChangeListener { _, valor -> ajustes.activar(proveedor, valor) }
+        })
+        if (proveedor == ProveedorNube.GEMINI) grupo.descripcion(R.string.tkn_gemini_aviso)
+        val estado = texto("")
+        fun mostrarEstado() {
+            val mascara = claves.mascara(proveedor)
+            estado.text = when {
+                mascara != null -> getString(R.string.tkn_clave_guardada, mascara)
+                // Android perdió la llave (p. ej. tras restaurar el teléfono): la clave guardada ya no se lee.
+                claves.ilegible(proveedor) -> getString(R.string.tkn_clave_ilegible)
+                else -> getString(R.string.tkn_clave_falta)
+            }
+        }
+        mostrarEstado()
+        grupo.addView(estado)
+        val clave = campo(getString(R.string.tkn_clave_hint)).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+            isLongClickable = true
+        }
+        grupo.addView(clave)
+        grupo.addView(texto(getString(R.string.tkn_clave_donde, proveedor.dondeClave), 13f))
+        grupo.addView(texto(getString(R.string.tkn_portapapeles), 13f))
+        val modelo = campo(getString(R.string.tkn_modelo, proveedor.modeloFabrica)).apply {
+            val guardado = ajustes.modelo(proveedor)
+            if (guardado != proveedor.modeloFabrica) setText(guardado)
+        }
+        grupo.addView(modelo)
+        val cuenta = if (proveedor == ProveedorNube.CLOUDFLARE) {
+            campo(getString(R.string.tkn_cuenta)).apply {
+                setText(ajustes.cuentaCloudflare.orEmpty())
+                grupo.addView(this)
+            }
+        } else null
+        val resultado = texto("", 14f, getColor(R.color.tka_dorado))
+        grupo.accion(R.string.tkn_guardar, principal = true) {
+            val nueva = clave.text.toString()
+            // Se borra del campo enseguida: la clave no se queda en pantalla.
+            clave.text.clear()
+            val avisos = mutableListOf<String>()
+            if (nueva.isNotBlank()) {
+                // Si Android no pudo cifrarla, se avisa sin cerrar la pantalla y sin mostrar la clave.
+                when (claves.guardarClave(proveedor, nueva)) {
+                    // v0.2.6: con la primera clave, el aviso de privacidad (si aún no se vio).
+                    AlmacenClaves.Guardado.GUARDADA -> if (!ajustes.avisoVisto) avisoPrimeraVez()
+                    AlmacenClaves.Guardado.MALA -> avisos += getString(R.string.tkn_clave_mala)
+                    AlmacenClaves.Guardado.ERROR -> avisos += getString(R.string.tkn_clave_no_guardada)
+                }
+            }
+            if (!ajustes.fijarModelo(proveedor, modelo.text.toString())) avisos += getString(R.string.tkn_modelo_malo)
+            if (cuenta != null) {
+                val valor = cuenta.text.toString().trim().lowercase()
+                if (valor.isEmpty() || ProveedorNube.CUENTA_CF.matches(valor)) ajustes.cuentaCloudflare = valor
+                else avisos += getString(R.string.tkn_cuenta_mala)
+            }
+            resultado.text = avisos.ifEmpty { listOf(getString(R.string.tkn_guardado)) }.joinToString("\n")
+            mostrarEstado()
+            refrescarVoz?.invoke()
+        }
+        grupo.accion(R.string.tkn_borrar_clave) {
+            clave.text.clear()
+            claves.borrar(proveedor)
+            resultado.text = getString(R.string.tkn_clave_borrada)
+            mostrarEstado()
+            refrescarVoz?.invoke()
+        }
+        grupo.accion(R.string.tkn_probar) {
+            if (!ajustes.usarInternet) {
+                resultado.text = getString(R.string.tkn_probar_apagado)
+                return@accion
+            }
+            resultado.text = getString(R.string.tkn_probando)
+            app.nube.probar(proveedor) { motivo: Motivo? ->
+                if (isFinishing || isDestroyed) return@probar
+                resultado.text = if (motivo == null) getString(R.string.tkn_probar_bien)
+                    else getString(R.string.tkn_probar_mal, motivo.aviso.lowercase())
+            }
+        }
+        filaOrden(grupo, proveedor, indice, total)
+        grupo.addView(resultado)
+    }
+
+    private fun campo(pista: String) = EditText(this).apply {
+        hint = pista
+        isSingleLine = true
+        textSize = 15f
+        setTextColor(getColor(R.color.tka_texto))
+        setHintTextColor(getColor(R.color.tka_secundario))
+        minHeight = dp(48)
+    }
+
+    private fun botonOrden(etiqueta: Int, alPulsar: () -> Unit) =
+        android.widget.Button(this).apply {
+            setText(etiqueta)
+            isAllCaps = false
+            textSize = 15f
+            setTextColor(getColor(R.color.tka_texto))
+            minHeight = dp(48)
+            setBackgroundResource(android.R.drawable.list_selector_background)
+            setOnClickListener { alPulsar() }
+        }
+
+    /** Igual que seccion(), pero con un título ya armado (número y nombre del proveedor). */
+    private fun LinearLayout.seccionTexto(titulo: String): LinearLayout {
+        val grupo = seccion(R.string.tkn_seccion)
+        (grupo.getChildAt(0) as? TextView)?.text = titulo
+        return grupo
+    }
+}

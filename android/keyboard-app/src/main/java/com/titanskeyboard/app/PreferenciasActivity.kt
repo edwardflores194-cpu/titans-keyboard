@@ -1,0 +1,243 @@
+package com.titanskeyboard.app
+
+import android.content.Intent
+import android.os.Bundle
+import android.provider.Settings
+import android.view.View
+import android.widget.CheckBox
+import android.widget.RadioButton
+import com.titanskeyboard.keyboard.ModoEscritura
+import com.titanskeyboard.keyboard.MemoriaActivity
+import android.widget.RadioGroup
+import com.titanskeyboard.keyboard.AjustesBarra
+import com.titanskeyboard.keyboard.AjustesTecladoActivity
+import com.titanskeyboard.keyboard.CapturasPantalla
+import com.titanskeyboard.keyboard.ManoTeclado
+import com.titanskeyboard.keyboard.ModoDictado
+import com.titanskeyboard.keyboard.ModoDividido
+import com.titanskeyboard.keyboard.MotorLocal
+
+class PreferenciasActivity : PantallaTeclado() {
+    private var cantidadGifs: android.widget.TextView? = null
+    private val discoGifs = java.util.concurrent.Executors.newSingleThreadExecutor()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val ajustes = montar(R.string.tka_ajustes)
+        val preferencias = getSharedPreferences("titans_keyboard", MODE_PRIVATE)
+        fun opcion(clave: String, etiqueta: Int) = CheckBox(this).apply {
+            setText(etiqueta)
+            minHeight = dp(48)
+            isChecked = preferencias.getBoolean(clave, false)
+            setOnCheckedChangeListener { _, valor -> preferencias.edit().putBoolean(clave, valor).apply() }
+        }
+        // v0.2.8: «Cambiar teclado», «Pantalla grande» y «Modo privado» salieron de las filas del teclado.
+        ajustes.seccion(R.string.tka_teclado_seccion).apply {
+            descripcion(R.string.tka_teclado_info)
+            accion(R.string.tka_cambiar_teclado) { gestorTeclados.showInputMethodPicker() }
+            descripcion(R.string.tka_cambiar_teclado_info)
+            addView(opcion(AjustesBarra.PANTALLA_GRANDE, R.string.tka_pantalla_grande))
+            descripcion(R.string.tka_pantalla_grande_info)
+            // v0.2.10 · Parte 2: teclado dividido (Automático de fábrica, Siempre o Nunca).
+            addView(texto(getString(R.string.tka_dividido), 16f, getColor(R.color.tka_texto)).apply {
+                setPadding(0, dp(10), 0, 0)
+                isAccessibilityHeading = true
+            })
+            val divisiones = RadioGroup(this@PreferenciasActivity)
+            val dividido = ModoDividido.leer(preferencias)
+            for (modo in ModoDividido.entries) {
+                val boton = RadioButton(this@PreferenciasActivity).apply {
+                    id = View.generateViewId()
+                    setText(when (modo) {
+                        ModoDividido.AUTOMATICO -> R.string.tka_dividido_automatico
+                        ModoDividido.SIEMPRE -> R.string.tka_dividido_siempre
+                        ModoDividido.NUNCA -> R.string.tka_dividido_nunca
+                    })
+                    minHeight = dp(48)
+                    setOnClickListener { modo.guardar(preferencias) }
+                }
+                divisiones.addView(boton)
+                if (modo == dividido) divisiones.check(boton.id)
+            }
+            addView(divisiones)
+            descripcion(R.string.tka_dividido_info)
+            addView(opcion(AjustesBarra.PRIVADO, R.string.tka_modo_privado))
+            descripcion(R.string.tka_modo_privado_info)
+        }
+        ajustes.seccion(R.string.tka_escritura).apply {
+            descripcion(R.string.tka_escritura_info)
+            val grupo = RadioGroup(this@PreferenciasActivity)
+            val elegido = preferencias.getString("redaccion", ModoEscritura.NATURAL.name)
+            for (modo in ModoEscritura.entries) {
+                val boton = RadioButton(this@PreferenciasActivity).apply {
+                    id = View.generateViewId()
+                    setText(when (modo) {
+                        ModoEscritura.NATURAL -> R.string.tka_natural
+                        ModoEscritura.INTELIGENTE -> R.string.tka_inteligente
+                        ModoEscritura.PROFESIONAL -> R.string.tka_profesional
+                    })
+                    minHeight = dp(48)
+                    setOnClickListener { preferencias.edit().putString("redaccion", modo.name).apply() }
+                }
+                grupo.addView(boton)
+                if (modo.name == elegido) grupo.check(boton.id)
+            }
+            addView(grupo)
+            addView(opcion("puntuar", R.string.tka_puntuar))
+            accion(R.string.tka_memoria) { startActivity(Intent(this@PreferenciasActivity, MemoriaActivity::class.java)) }
+            // v0.2.7 · «Mi manera de escribir»: lo aprendido solo en el teléfono, con apagar y borrar.
+            accion(com.titanskeyboard.keyboard.R.string.tk_manera_titulo) {
+                startActivity(Intent(this@PreferenciasActivity, com.titanskeyboard.keyboard.ManeraActivity::class.java))
+            }
+            // v0.2.7 · Frases rápidas: correo, firma y respuestas que se repiten (solo en el teléfono, cifradas).
+            accion(com.titanskeyboard.keyboard.R.string.tk_frases_titulo) {
+                startActivity(Intent(this@PreferenciasActivity, com.titanskeyboard.keyboard.FrasesActivity::class.java))
+            }
+        }
+        // v0.2.9 · «Mis GIFs»: guardados solo en el teléfono (carpeta privada, sin Internet ni copia de seguridad).
+        ajustes.seccion(R.string.tkg_seccion).apply {
+            descripcion(R.string.tkg_seccion_info)
+            descripcion(R.string.tkg_seccion_mp4)
+            cantidadGifs = texto("").apply { setPadding(0, dp(4), 0, dp(8)) }
+            addView(cantidadGifs)
+            accion(R.string.tkg_agregar_titulo) { startActivity(Intent(this@PreferenciasActivity, AgregarGifActivity::class.java)) }
+            accion(R.string.tkg_quitar_todos) { confirmarQuitarGifs() }
+        }
+        ajustes.seccion(R.string.tka_haptica).apply {
+            descripcion(R.string.tka_haptica_info)
+            accion(R.string.tka_haptica_abrir) {
+                startActivity(Intent(this@PreferenciasActivity, AjustesTecladoActivity::class.java))
+            }
+        }
+        ajustes.seccion(R.string.tka_idioma).apply {
+            descripcion(R.string.tka_idioma_info)
+            accion(R.string.tka_idioma_abrir) {
+                val ime = gestorTeclados.inputMethodList.firstOrNull { it.packageName == packageName }
+                val android = Intent(Settings.ACTION_INPUT_METHOD_SUBTYPE_SETTINGS)
+                if (ime != null) android.putExtra(Settings.EXTRA_INPUT_METHOD_ID, ime.id)
+                abrirAndroid(android)
+            }
+        }
+        ajustes.seccion(R.string.tka_dictado).apply {
+            descripcion(R.string.tka_dictado_info)
+            val modos = RadioGroup(this@PreferenciasActivity)
+            val preferido = ModoDictado.leer(this@PreferenciasActivity)
+            for (modo in ModoDictado.entries) {
+                val opcion = RadioButton(this@PreferenciasActivity).apply {
+                    id = View.generateViewId()
+                    setText(if (modo == ModoDictado.DIRECTO) R.string.tka_dictado_directo else R.string.tka_dictado_revision)
+                    minHeight = dp(48)
+                    setOnClickListener { modo.guardar(this@PreferenciasActivity) }
+                }
+                modos.addView(opcion)
+                if (modo == preferido) modos.check(opcion.id)
+            }
+            addView(modos)
+            descripcion(R.string.tka_dictado_modos)
+            addView(opcion("bluetooth", R.string.tka_bluetooth))
+            addView(opcion("ruido", R.string.tka_ruido))
+            accion(R.string.tka_permisos_android) { permisosAndroid() }
+        }
+        ajustes.seccion(R.string.tka_motor_local).apply {
+            // M-3 (v0.2.1): en teléfonos de páginas de 16 KiB, Vosk se ve pero no se puede escoger.
+            val pagina = MotorLocal.pagina()
+            val voskDisponible = MotorLocal.seleccionable(MotorLocal.VOSK, pagina)
+            val elegido = MotorLocal.leer(this@PreferenciasActivity)
+            if (!voskDisponible) {
+                descripcion(if (elegido == MotorLocal.VOSK) R.string.tka_vosk_guardado_no_disponible else R.string.tka_vosk_no_disponible)
+            }
+            val motores = RadioGroup(this@PreferenciasActivity)
+            val etiquetas = linkedMapOf(
+                MotorLocal.VOSK to if (voskDisponible) R.string.tka_motor_vosk else R.string.tka_motor_vosk_no_disponible,
+                MotorLocal.WHISPER to R.string.tka_motor_whisper,
+                MotorLocal.CANARY to R.string.tka_motor_canary,
+            )
+            if (ModeloNemotron.instalado(this@PreferenciasActivity)) etiquetas[MotorLocal.NEMOTRON] = R.string.lab_nemotron
+            val opciones = etiquetas.map { (motor, etiqueta) ->
+                val opcion = RadioButton(this@PreferenciasActivity).apply {
+                    id = View.generateViewId()
+                    setText(etiqueta)
+                    minHeight = dp(48)
+                    // Una elección guardada se conserva marcada, pero no se puede volver a escoger.
+                    isEnabled = MotorLocal.seleccionable(motor, pagina)
+                }
+                motores.addView(opcion)
+                if (motor == elegido) motores.check(opcion.id)
+                opcion.id to motor
+            }.toMap()
+            motores.setOnCheckedChangeListener { _, id -> opciones[id]?.guardar(this@PreferenciasActivity) }
+            addView(motores)
+            descripcion(R.string.tka_motor_info)
+        }
+        ajustes.seccion(R.string.tka_mano).apply {
+            descripcion(R.string.tka_mano_info)
+            val grupo = RadioGroup(this@PreferenciasActivity)
+            val actual = ManoTeclado.leer(preferencias)
+            for (mano in ManoTeclado.entries) {
+                val boton = RadioButton(this@PreferenciasActivity).apply {
+                    id = View.generateViewId()
+                    setText(if (mano == ManoTeclado.DERECHA) R.string.tka_mano_derecha else R.string.tka_mano_izquierda)
+                    minHeight = dp(48)
+                    setOnClickListener { mano.guardar(preferencias) }
+                }
+                grupo.addView(boton)
+                if (mano == actual) grupo.check(boton.id)
+            }
+            addView(grupo)
+        }
+        ajustes.seccion(R.string.tka_privacidad).apply {
+            descripcion(R.string.tka_privacidad_info)
+            addView(CheckBox(this@PreferenciasActivity).apply {
+                setText(R.string.tka_capturas)
+                minHeight = dp(48)
+                isChecked = CapturasPantalla.permitidas(preferencias)
+                setOnCheckedChangeListener { _, valor -> CapturasPantalla.guardar(preferencias, valor) }
+            })
+            descripcion(R.string.tka_capturas_info)
+        }
+        // v0.2.5: Internet para IA y Traducir, con sus claves. v0.2.6: «Voz mejorada» para Escuchar lo copiado.
+        ajustes.seccion(R.string.tkn_seccion).apply {
+            descripcion(R.string.tkn_seccion_info)
+            accion(R.string.tkn_abrir) { startActivity(Intent(this@PreferenciasActivity, InternetActivity::class.java)) }
+        }
+        ajustes.seccion(R.string.tka_tema).descripcion(R.string.tka_tema_actual)
+        ajustes.seccion(R.string.tka_herramientas).descripcion(R.string.tka_herramientas_info)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        contarGifs()
+    }
+
+    override fun onDestroy() {
+        discoGifs.shutdown()
+        super.onDestroy()
+    }
+
+    private fun contarGifs() {
+        val almacen = com.titanskeyboard.keyboard.AlmacenGifs.de(applicationContext)
+        discoGifs.execute {
+            val total = almacen.cantidad()
+            runOnUiThread {
+                cantidadGifs?.text = getString(R.string.tkg_cantidad, total, com.titanskeyboard.keyboard.ReglasGifs.MAX_GIFS)
+            }
+        }
+    }
+
+    private fun confirmarQuitarGifs() {
+        android.app.AlertDialog.Builder(this)
+            .setMessage(R.string.tkg_quitar_todos_aviso)
+            .setNegativeButton(R.string.tkg_cancelar, null)
+            .setPositiveButton(R.string.tkg_quitar) { _, _ ->
+                val almacen = com.titanskeyboard.keyboard.AlmacenGifs.de(applicationContext)
+                discoGifs.execute {
+                    almacen.quitarTodos()
+                    runOnUiThread {
+                        android.widget.Toast.makeText(this, R.string.tkg_quitados, android.widget.Toast.LENGTH_SHORT).show()
+                        contarGifs()
+                    }
+                }
+            }
+            .show()
+    }
+}

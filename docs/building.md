@@ -1,0 +1,75 @@
+# Building Titans Keyboard
+
+Code comments and identifiers are mostly in Spanish; this guide is in English.
+
+## Requirements
+
+- JDK 17.
+- Android SDK with `platforms;android-35` and `build-tools;35.0.0` (`android/scripts/preparar-sdk.sh` installs them from `dl.google.com` and writes `android/local.properties`; or point `local.properties`/`ANDROID_HOME` to your own SDK). Note: `preparar-sdk.sh` accepts the Android SDK licenses for you (`sdkmanager --licenses`); read them first if that matters to you.
+- Gradle 8.14.3 (use the wrapper: `./gradlew`). Dependency verification is on (`android/gradle/verification-metadata.xml`); do not disable it.
+- For a full APK: about 1 GB of free disk for the speech models, plus Android NDK r28c (28.2.13676358), CMake ≥ 3.22 and Ninja to compile the Whisper JNI library.
+
+## Speech models and native inputs (not in the repository)
+
+The APK packages offline speech engines that weigh several hundred MB, so they are downloaded from their official sources and checked by SHA-256 (the expected hashes are in `android/keyboard-app/build.gradle.kts`). Default location: `android/models/` (ignored by Git).
+
+```bash
+cd android
+bash scripts/descargar-motores.sh   # -> models/asr-inputs/{sherpa-onnx-2.0.4.aar, asr/ggml-base-q5_1.bin, asr/silero_vad.onnx, asr/canary/*}
+bash scripts/modelo-vosk.sh         # -> models/vosk-es/ (vosk-model-small-es-0.42 from alphacephei.com)
+                                    #    optional but recommended: VOSK_ZIP_SHA256=<hash you trust> to check the zip
+ANDROID_NDK=/path/to/ndk/28.2.13676358 bash scripts/compilar-whisper.sh
+                                    # -> models/asr-inputs/jni/arm64-v8a/libtitans_whisper.so + whisper-jni.sha256
+```
+
+| File | Source |
+| --- | --- |
+| `sherpa-onnx-2.0.4.aar` | https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-2.0.4.aar |
+| `asr/ggml-base-q5_1.bin` | https://huggingface.co/ggerganov/whisper.cpp (pinned revision `c521a4b0…`) |
+| `asr/silero_vad.onnx` | https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx |
+| `asr/canary/{encoder.int8.onnx, decoder.int8.onnx, tokens.txt}` | `sherpa-onnx-nemo-canary-180m-flash-en-es-de-fr-int8.tar.bz2` from the same `asr-models` release |
+| `jni/arm64-v8a/libtitans_whisper.so` | Built from whisper.cpp 1.8.4 + `keyboard-app/src/main/cpp/whisper-jni.cpp` |
+| `vosk-es/` | https://alphacephei.com/vosk/models/vosk-model-small-es-0.42.zip |
+
+Other locations: `-PtitansAsrInputs=/abs/path` and `-PtitansVoskModel=/abs/path`, or `TITANS_MODELS_DIR` for the scripts. On Windows, `keyboard-app/preparar-whisper.ps1` does the same as `compilar-whisper.sh`.
+
+The Gradle build checks the hashes of everything above (except the Vosk folder, which is checked for its required files). Without these inputs the `:keyboard-app` build stops with a clear message. **Do not ship an APK built without the models: dictation would not work.**
+
+## Tests and lint
+
+```bash
+cd android
+./gradlew :core:test :keyboard:testDebugUnitTest :keyboard:lintDebug
+./gradlew :keyboard-app:testDebugUnitTest :keyboard-app:lintDebug
+```
+
+`:core` and `:keyboard` do not need the models. **`:keyboard-app` (tests and lint included) needs all three inputs**, because its build runs `verificarModeloVosk` and `verificarMotoresLocales` first: run `modelo-vosk.sh` (Vosk model), `descargar-motores.sh` (`models/asr-inputs`, including the sherpa-onnx AAR it compiles against) and `compilar-whisper.sh` (`libtitans_whisper.so`). The unit tests themselves do not load the models. An optional test uses an imported Nemotron package: `-PtitansPruebaNemotron=/path/to/package.tar.bz2`.
+
+## APK
+
+```bash
+./gradlew :keyboard-app:assembleDebug     # development build, signed with your own local debug key
+```
+
+The debug build is marked `debuggable=false` on purpose. Output: `android/keyboard-app/build/outputs/apk/debug/`. Only `arm64-v8a` is packaged.
+
+### Release signing
+
+The release build reads the key **only** from environment variables:
+
+| Variable | Meaning |
+| --- | --- |
+| `TITANS_KEYSTORE` | Path to the keystore file (keep it outside the repository) |
+| `TITANS_KEYSTORE_PASS` | Keystore password |
+| `TITANS_KEY_ALIAS` | Key alias |
+| `TITANS_KEY_PASS` | Key password |
+
+```bash
+TITANS_KEYSTORE=/secure/titans-release.jks TITANS_KEYSTORE_PASS=… TITANS_KEY_ALIAS=… TITANS_KEY_PASS=… \
+  ./gradlew :keyboard-app:assembleRelease
+apksigner verify --print-certs keyboard-app/build/outputs/apk/release/keyboard-app-release.apk
+```
+
+If any variable is missing, `assembleRelease` fails before building. It never falls back to a debug key. Keep the release key and its passwords backed up safely: an app signed with a different key cannot be installed over this one.
+
+Before publishing an APK, publish its SHA-256 and signing-certificate fingerprint in the release notes so users can check them.

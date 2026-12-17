@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- v0.2.5 · Internet para «IA» y «Traducir». v0.2.6: encendido si nunca se tocó (sin claves no sale nada) y «Voz mejorada». -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="tkn_titulo">Internet para IA, Traducir y Voz mejorada</string>
+    <string name="tkn_seccion">Internet (IA y Traducir)</string>
+    <string name="tkn_seccion_info">«Usar Internet» viene encendido si nunca lo tocaste y no tenías claves guardadas (si ya tenías claves o ChatGPT de antes, queda apagado hasta que lo enciendas). Sin ninguna clave pegada ni ChatGPT conectado no sale nada: IA y Traducir usan las reglas locales. Con tu clave, usan un modelo de verdad solo cuando los tocas. Además, «Corregir el dictado con IA» (encendido de fábrica) envía el texto dictado al terminar de dictar, solo para arreglar palabras mal oídas, puntuación y mayúsculas; el audio nunca sale. Nada más se envía solo. Aquí también está la «Voz mejorada» para escuchar lo copiado (viene apagada).</string>
+    <string name="tkn_abrir">Internet y claves</string>
+    <string name="tkn_intro">Con «Usar Internet» encendido y al menos una clave guardada, se envía el texto del panel al primer proveedor de tu lista que responda cuando tocas IA o Traducir, y también al terminar de dictar si «Corregir el dictado con IA» está encendido (solo el texto dictado, nunca el audio). Si ninguno responde, se usan las reglas locales y el aviso lo dice. Sin claves, o con «Usar Internet» apagado, todo se queda en tu teléfono.</string>
+    <string name="tkn_usar">Usar Internet</string>
+    <string name="tkn_aviso_titulo">Antes de usar Internet</string>
+    <string name="tkn_aviso" tools:ignore="Typos">«Usar Internet» viene encendido si nunca lo tocaste y no tenías claves guardadas; si ya tenías claves o ChatGPT de antes, queda apagado hasta que lo enciendas. Mientras no pegues ninguna clave ni conectes ChatGPT no sale nada.\n\nQué se envía: solo el texto del panel de Revisión (escrito o dictado), en el momento en que tocas IA o Traducir (hasta 4.000 caracteres). Con «Corregir el dictado con IA» encendido (viene encendido), también el texto dictado al terminar de dictar, solo para corregir palabras mal oídas, puntuación y mayúsculas; si la IA cambia demasiado, se queda el texto del motor. No sale si parece un dato privado (tarjeta, cuenta, Seguro Social, códigos o claves).\n\nA quién: al primer proveedor de tu lista que responda (Groq, Cloudflare, OpenRouter, Ollama Cloud, Gemini o ChatGPT si lo conectas), con tu propia clave o tu cuenta. Con ChatGPT conectado, el texto va a OpenAI bajo tu plan.\n\nFuera de eso, nada se envía solo. El audio de tu micrófono y lo que escribes en otros campos nunca salen. Lo que copias solo sale si enciendes «Voz mejorada» y tocas Escuchar. Con campos de contraseña o el modo privado no sale nada.\n\nModelos gratis: con Gemini en la cuota gratis, Google puede usar esos textos para mejorar sus productos (de fábrica va al final de la lista). Los modelos «free» (como los «:free» de OpenRouter) y los planes gratis de otros proveedores también pueden usar o guardar el texto, según su política. Para textos delicados, escribe a mano sin IA.\n\nGasto: con claves de pago el teclado no limita el gasto; usa un tope en tu cuenta (p. ej. OpenRouter).\n\nSi no quieres nada de esto, apaga «Usar Internet».</string>
+    <string name="tkn_encender">Encender</string>
+    <string name="tkn_cancelar">Cancelar</string>
+    <string name="tkn_orden">El orden de la lista es el orden en que se prueban. Si uno falla (sin red, clave mala, límite, error o 8 segundos sin respuesta; ChatGPT, que responde por partes, puede tardar hasta 45 segundos en total), se pasa al siguiente una sola vez.</string>
+    <string name="tkn_usar_proveedor">Usar %1$s</string>
+    <string name="tkn_clave_guardada">Clave guardada · %1$s</string>
+    <string name="tkn_clave_falta">Falta la clave</string>
+    <string name="tkn_clave_hint">Pega aquí tu clave</string>
+    <string name="tkn_clave_donde">La sacas en %1$s</string>
+    <string name="tkn_guardar">Guardar</string>
+    <string name="tkn_borrar_clave">Borrar clave</string>
+    <string name="tkn_guardado">Guardado. La clave queda cifrada en este teléfono.</string>
+    <string name="tkn_clave_mala">Esa clave no se ve bien: pégala completa, sin espacios.</string>
+    <string name="tkn_clave_borrada">Clave borrada.</string>
+    <string name="tkn_modelo">Modelo (vacío = %1$s)</string>
+    <string name="tkn_modelo_malo">Ese nombre de modelo no es válido. Se queda el anterior.</string>
+    <string name="tkn_cuenta">Account ID de Cloudflare (32 letras y números)</string>
+    <string name="tkn_cuenta_mala">El Account ID debe tener 32 letras y números, sin espacios.</string>
+    <string name="tkn_probar">Probar</string>
+    <string name="tkn_probando">Probando…</string>
+    <string name="tkn_probar_apagado">Enciende «Usar Internet» primero.</string>
+    <string name="tkn_probar_bien">Respondió bien.</string>
+    <string name="tkn_probar_mal">No funcionó: %1$s.</string>
+    <string name="tkn_subir">↑ Subir</string>
+    <string name="tkn_bajar">↓ Bajar</string>
+    <string name="tkn_gratis_aviso">Ojo con los modelos gratis: Gemini en la cuota gratis, los modelos «free» (como los «:free» de OpenRouter) y los planes gratis de otros proveedores pueden usar o guardar el texto según su política. Para textos delicados, escribe a mano sin IA.</string>
+    <string name="tkn_gasto_aviso">Con claves de pago el teclado no limita el gasto; usa un tope en tu cuenta (p. ej. OpenRouter).</string>
+    <string name="tkn_portapapeles">Después de pegar tu clave, borra el portapapeles (o copia otra cosa) para que no quede ahí.</string>
+    <string name="tkn_clave_no_guardada">No se pudo guardar la clave. Inténtalo de nuevo.</string>
+    <string name="tkn_clave_ilegible">Vuelve a pegar tus claves: el teléfono ya no puede leer la que estaba guardada.</string>
+    <string name="tkn_claves_perdidas">Vuelve a pegar tus claves (Ajustes → Internet y claves): el teléfono ya no puede leerlas.</string>
+    <string name="tkn_gemini_aviso">En la cuota gratis, Google puede usar estos textos para mejorar sus productos. De fábrica, Gemini va al final de la lista (puedes moverlo).</string>
+    <string name="tkn_entendido">Entendido</string>
+    <!-- v0.2.10 · Corregir el dictado con IA -->
+    <string name="tkn_corregir_dictado">Corregir el dictado con IA</string>
+    <string name="tkn_corregir_aviso">Ya usabas Internet o tenías claves guardadas, así que «Corregir el dictado con IA» quedó apagado para que nada nuevo salga sin que lo sepas. Puedes encenderlo aquí o con su interruptor.</string>
+    <string name="tkn_corregir_dictado_info">Viene encendido, pero solo funciona con «Usar Internet» encendido y una clave guardada o ChatGPT conectado. Al terminar de dictar «Con revisión», el texto dictado (nunca el audio) va a tu primer proveedor que responda para arreglar solo palabras mal oídas, puntuación y mayúsculas, sin cambiar tus ideas. Si cambia demasiadas palabras, tarda más de 15 segundos o falla, se queda el texto del motor. Puedes insertar sin esperar y volver al texto anterior con «Deshacer IA». No sale nada en contraseñas, en el modo privado ni si parece un dato privado.</string>
+    <string name="tkn_sin_claves">Sin ninguna clave guardada ni ChatGPT conectado no sale nada, aunque esté encendido.</string>
+    <string name="tkn_voz_titulo">Voz mejorada (Escuchar lo copiado)</string>
+    <string name="tkn_voz_info">Viene apagada. Encendida, al tocar Escuchar sin seleccionar nada, lo que copiaste (hasta 1.500 caracteres) se envía a OpenRouter para leerlo con una voz de Gemini, usando tu clave de OpenRouter de abajo. Si es más largo, si falla o si tarda, se lee con la voz del teléfono sin enviar nada más. Lo copiado marcado como privado nunca se envía, y tampoco lo que parece una clave o contraseña (por ejemplo «sk-…» o «AIza…»). Respeta «Usar OpenRouter»: si lo apagas, se usa la voz del teléfono.</string>
+    <string name="tkn_voz_usar">Usar la voz mejorada</string>
+    <string name="tkn_voz_estado_apagada">Apagada: lo copiado se lee con la voz del teléfono, sin Internet.</string>
+    <string name="tkn_voz_estado_sin_internet">Encendida, pero «Usar Internet» está apagado: se usa la voz del teléfono.</string>
+    <string name="tkn_voz_estado_sin_clave">Encendida, pero falta la clave de OpenRouter (más abajo): se usa la voz del teléfono.</string>
+    <string name="tkn_voz_estado_lista">Lista: usa tu clave de OpenRouter (y respeta «Usar OpenRouter»: si lo apagas, se usa la voz del teléfono).</string>
+    <string name="tkn_voz_estado_sin_openrouter">Encendida, pero «Usar OpenRouter» está apagado: se usa la voz del teléfono.</string>
+    <string name="tkn_voz_modelo">Modelo de voz (vacío = %1$s)</string>
+    <string name="tkn_voz_nombre">Nombre de la voz (vacío = %1$s)</string>
+    <string name="tkn_voz_nombre_malo">Ese nombre de voz no es válido (solo letras, números, - y _). Se queda el anterior.</string>
+    <string name="tkn_voz_guardado">Guardado.</string>
+    <string name="tkn_voz_aviso_titulo">Antes de encender la voz mejorada</string>
+    <string name="tkn_voz_aviso">Con la voz mejorada encendida, lo que COPIAS sale de tu teléfono: al tocar Escuchar sin seleccionar nada, ese texto se envía a OpenRouter y a Google (voz de Gemini) para convertirlo en voz.\n\nOjo: lo que copias puede ser privado, por ejemplo un mensaje de WhatsApp de otra persona. Si no quieres que salga, déjala apagada.\n\nSolo sale ese texto, solo cuando tocas Escuchar y hasta 1.500 caracteres. Nunca sale nada de fondo, ni lo que seleccionas, ni el audio de tu micrófono, ni lo que escribes. Lo copiado marcado como privado (contraseñas) no se envía, ni lo que parece una clave (por ejemplo «sk-…», «gsk_…», «AIza…» o un código largo sin espacios).\n\nEl audio que vuelve solo se reproduce desde la memoria; no se guarda. Cada lectura gasta saldo de tu cuenta de OpenRouter.</string>
+    <string name="tkn_posicion">Lugar %1$d de %2$d</string>
+    <string name="tkn_chatgpt_info">Experimental: puede que OpenAI no acepte la conexión desde el teléfono; si falla, los demás proveedores siguen igual. Sin clave: te conectas con tu cuenta de ChatGPT en el navegador («Sign in with ChatGPT»). Hace falta el plan Plus o Pro. Cada respuesta cuenta contra el límite de tu plan; si llega al límite, contesta el siguiente de tu lista. Con ChatGPT conectado, el texto del panel de Revisión va a OpenAI bajo tu plan cuando tocas IA o Traducir, o al terminar de dictar con «Corregir el dictado con IA» encendido (se pide sin guardarlo: store=false). Las fichas de acceso quedan cifradas en este teléfono; no se comparten con otras apps.</string>
+    <string name="tkn_chatgpt_sin_conectar">Sin conectar: se salta en la lista.</string>
+    <string name="tkn_chatgpt_esperando">Esperando a ChatGPT en el navegador (máximo 5 minutos)…</string>
+    <string name="tkn_chatgpt_conectado">Conectado (%1$s)</string>
+    <string name="tkn_chatgpt_conectado_sin_correo">Conectado</string>
+    <string name="tkn_chatgpt_reconectar">ChatGPT pide que vuelvas a conectar: toca «Conectar con ChatGPT».</string>
+    <string name="tkn_chatgpt_limite">llegó al límite de tu plan hace poco</string>
+    <plurals name="tkn_chatgpt_uso">
+        <item quantity="one">ChatGPT: %1$d respuesta en 5 h</item>
+        <item quantity="other">ChatGPT: %1$d respuestas en 5 h</item>
+    </plurals>
+    <string name="tkn_chatgpt_conectar">Conectar con ChatGPT</string>
+    <string name="tkn_chatgpt_cancelar">Cancelar la conexión</string>
+    <string name="tkn_chatgpt_desconectar">Desconectar</string>
+    <string name="tkn_chatgpt_abriendo">Abriendo ChatGPT en el navegador…</string>
+    <string name="tkn_chatgpt_listo">Listo: ChatGPT quedó conectado.</string>
+    <string name="tkn_chatgpt_no_conecto">No se pudo conectar con ChatGPT.</string>
+    <string name="tkn_chatgpt_desconectado">Desconectado: se borraron las fichas de acceso de este teléfono.</string>
+    <string name="tkn_ahora_no">Ahora no</string>
+    <string name="tkn_aviso_apagado">Ya tenías claves o ChatGPT guardados de antes, así que «Usar Internet» quedó apagado. Puedes encenderlo aquí o con el interruptor de arriba.</string>
+    <string name="tkn_chatgpt_reconectar_panel">Vuelve a conectar ChatGPT (Ajustes → Internet y claves)</string>
+    <!-- v0.2.7 · Constructor 2: el modelo de ChatGPT -->
+    <string name="tkn_modelo_en_uso">Modelo en uso: %1$s</string>
+    <string name="tkn_ver_modelos">Ver mis modelos</string>
+    <string name="tkn_modelo_marcado">%1$s · en uso</string>
+    <string name="tkn_modelos_buscando">Buscando los modelos de tu cuenta…</string>
+    <string name="tkn_modelos_sin_conectar">Primero conecta ChatGPT con el botón de arriba.</string>
+    <string name="tkn_modelos_vacio">Tu cuenta no devolvió modelos. Se queda el que está en uso.</string>
+    <string name="tkn_modelos_error">No se pudo traer la lista. Revisa la señal e intenta otra vez.</string>
+    <string name="tkn_modelos_cancelar">Cancelar</string>
+</resources>

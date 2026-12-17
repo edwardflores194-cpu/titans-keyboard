@@ -1,0 +1,109 @@
+# Privacy · Privacidad
+
+[Español más abajo](#español).
+
+This page describes what the Titans Keyboard app (package `com.titanskeyboard.app`, version 1.0.0-beta) does with your data, based on its source code. If the code and this page ever disagree, that is a bug: please report it.
+
+## Short version
+
+- Typing, offline dictation, emojis, GIFs, autocomplete, quick phrases, local *AI*/*Translate* rules and *Listen* with the phone voice all work **on the phone, without internet**.
+- Text only leaves the phone if **you** paste an API key of an AI provider (or sign in with ChatGPT) **and** *Use internet* is on. Then only the specific text described below is sent, directly to the provider you chose, with your own key or account.
+- Your **microphone audio never leaves the phone** and is never saved.
+- There are **no analytics, no ads, no crash reporting and no accounts** of our own. There is no server of ours: the app does not send anything to the authors.
+
+## What stays on the phone
+
+| Data | Where | Notes |
+| --- | --- | --- |
+| Microphone audio while dictating | Memory only | Recognized on the phone (Vosk, Whisper, Canary or an optional model you import). Never saved to a file, never uploaded. |
+| Words learned from your typing ("my way of writing"), proper names and corrections, quick phrases | App's private storage | Encrypted with AES-GCM using a key kept in Android Keystore. Only words you type with the keys are learned (not dictation, not pasted text); words with digits, `@`, dots, slashes and similar are not learned. You can view and delete them in the app. |
+| Your GIFs | App's private folder (no-backup area) | Never added to the gallery. Shared with a chat app only when you tap one, through a temporary read-only permission. |
+| Settings, recent emojis | App's private preferences | |
+| API keys and ChatGPT sign-in tokens | App's private storage | Encrypted with AES-GCM using a key kept in Android Keystore. Keys are pasted by you; **no key is included in the APK or in this repository**. |
+
+Android backups and device-to-device transfer are disabled for all of this app's data (`allowBackup="false"` and exclusion rules), so it is not copied to cloud backups.
+
+## What can leave the phone, and when
+
+Nothing below happens unless *Use internet* is on **and** at least one provider has a key pasted (or ChatGPT is connected). On a new install *Use internet* and *Fix dictation with AI* come on, but with no key and no ChatGPT nothing is sent.
+
+1. **AI and Translate buttons.** When you tap them, the text in the Review panel (typed, dictated, or the text you had selected in the field, which is copied into the panel when you open it; up to 4,000 characters) is sent to the first provider on your list that answers. Only *Insert* writes the result into the app you are using.
+2. **Fix dictation with AI** (on by default; turn it off in *Internet and keys*). When you finish a dictation *with review*, the dictated text in the panel is sent to fix misheard words, punctuation and capitalization. It is **not** sent if it looks like private data (card or account numbers, Social Security numbers, codes of 6 or more digits, keys), if it is longer than 4,000 characters, or in the cases listed under "never". If the AI changes too much, the original text is kept. *Direct* dictation does not go through the AI.
+3. **Reply** (dictate a reply to a copied message). Only your idea for the reply is sent, never the copied message, and not if it looks like private data.
+4. **Enhanced voice** (off by default). If you turn it on and tap *Listen* without selecting anything, the text you last copied (up to 1,500 characters) is sent to OpenRouter to turn it into speech. By default the voice model is Google Gemini through OpenRouter; if you change the model, the provider of that model receives the text through OpenRouter. Copied text marked as private by Android, and text that looks like a key or password, is not sent. The audio that comes back is played from memory and not saved.
+5. **ChatGPT sign-in** (experimental). Opens OpenAI's sign-in page in your browser; the app receives the sign-in on a one-time local address on the phone (127.0.0.1). The tokens are stored encrypted as described above.
+6. **Optional Nemotron model.** The voice lab can open the official download page in your browser; you import the file yourself. The app does not download it on its own.
+
+**Who receives the text:** only the provider that answers, with your key: Groq, Cloudflare Workers AI, OpenRouter, Ollama Cloud, Google Gemini, or OpenAI (ChatGPT, requested with `store: false`). Each provider has its own privacy policy. Free tiers may use your text to improve their products (for example, Gemini's free tier). For sensitive text, type it yourself without AI.
+
+## What never leaves the phone
+
+- Microphone audio.
+- Anything while the field is a **password**, PIN or other sensitive field, while **private mode** is on, or while the phone is locked.
+- What you type in the app you are using (outside the Review panel).
+- Copied text, except with *Enhanced voice* on as described in point 4.
+- Your learned words, quick phrases, GIFs and settings.
+
+## Permissions
+
+`RECORD_AUDIO` (dictation), `INTERNET` (only the optional features above; HTTPS only, cleartext traffic is disabled), `VIBRATE` (key feedback). The app does not request contacts, location, storage, phone or notification access.
+
+## Other things to know
+
+- *Listen* uses the text-to-speech engine installed on your phone (for example, Google's or Samsung's). That engine is a separate app with its own policy.
+- Like any Android keyboard, Titans Keyboard can see what you type into the apps where you use it. That is how keyboards work; Android warns about it when you enable one.
+
+---
+
+## Español
+
+Esta página explica qué hace la app Titans Keyboard (paquete `com.titanskeyboard.app`, versión 1.0.0-beta) con tus datos, según su código fuente. Si el código y esta página no coinciden, es un error: repórtalo, por favor.
+
+### Resumen
+
+- Escribir, dictar sin Internet, emojis, GIFs, autocompletar, frases rápidas, las reglas locales de *IA* y *Traducir*, y *Escuchar* con la voz del teléfono funcionan **en el teléfono, sin Internet**.
+- Un texto solo sale del teléfono si **tú** pegas la clave de un proveedor de IA (o te conectas con ChatGPT) **y** *Usar Internet* está encendido. Entonces solo sale el texto que se explica abajo, directo al proveedor que escogiste, con tu propia clave o cuenta.
+- El **audio del micrófono nunca sale del teléfono** y nunca se guarda.
+- **Sin analíticas, sin anuncios, sin reportes de fallos y sin cuentas** propias. No hay ningún servidor nuestro: la app no les manda nada a los autores.
+
+### Lo que se queda en el teléfono
+
+| Dato | Dónde | Notas |
+| --- | --- | --- |
+| Audio del micrófono al dictar | Solo en memoria | Se reconoce en el teléfono (Vosk, Whisper, Canary o un modelo opcional que tú importes). Nunca se guarda en un archivo ni se sube. |
+| Palabras aprendidas de lo que tecleas («mi manera de escribir»), nombres propios y correcciones, frases rápidas | Almacenamiento privado de la app | Cifradas con AES-GCM con una llave guardada en Android Keystore. Solo se aprende lo que escribes con las teclas (lo dictado y lo pegado no se aprenden); no se aprenden palabras con cifras, `@`, puntos, barras y parecidos. Puedes verlas y borrarlas en la app. |
+| Tus GIFs | Carpeta privada de la app (zona sin copia de seguridad) | Nunca van a la galería. Se comparten con la app del chat solo cuando tocas uno, con un permiso temporal de solo lectura. |
+| Ajustes, emojis recientes | Preferencias privadas de la app | |
+| Claves de API y fichas de ChatGPT | Almacenamiento privado de la app | Cifradas con AES-GCM con una llave guardada en Android Keystore. Las claves las pegas tú; **ninguna clave viene en la APK ni en este repositorio**. |
+
+Las copias de seguridad de Android y el paso de datos a otro teléfono están desactivados para todos los datos de la app (`allowBackup="false"` y reglas de exclusión), así que no se copian a la nube.
+
+### Lo que puede salir del teléfono, y cuándo
+
+Nada de esto pasa a menos que *Usar Internet* esté encendido **y** haya al menos un proveedor con clave (o ChatGPT conectado). En una instalación nueva *Usar Internet* y *Corregir el dictado con IA* vienen encendidos, pero sin clave y sin ChatGPT no sale nada.
+
+1. **Botones IA y Traducir.** Al tocarlos, el texto del panel de Revisión (escrito, dictado, o el que tenías seleccionado en el campo, que se copia al panel al abrirlo; hasta 4.000 caracteres) va al primer proveedor de tu lista que conteste. Solo *Insertar* escribe el resultado en la app que estás usando.
+2. **Corregir el dictado con IA** (viene encendido; se apaga en *Internet y claves*). Al terminar un dictado *con revisión*, el texto dictado del panel sale para arreglar palabras mal oídas, puntuación y mayúsculas. **No** sale si parece un dato privado (números de tarjeta o cuenta, Seguro Social, códigos de 6 cifras o más, claves), si pasa de 4.000 caracteres, ni en los casos de la lista de «nunca». Si la IA cambia demasiado, se queda el texto original. El dictado *directo* no pasa por la IA.
+3. **Responder** (dictar la respuesta a un mensaje copiado). Solo sale tu idea para la respuesta, nunca el mensaje copiado, y no sale si parece un dato privado.
+4. **Voz mejorada** (viene apagada). Si la enciendes y tocas *Escuchar* sin seleccionar nada, el último texto que copiaste (hasta 1.500 caracteres) va a OpenRouter para convertirlo en voz. De fábrica el modelo de voz es Google Gemini vía OpenRouter; si cambias el modelo, lo recibe el proveedor de ese modelo a través de OpenRouter. No se envía lo copiado que Android marca como privado ni lo que parezca una clave o contraseña. El audio que regresa se oye desde la memoria y no se guarda.
+5. **Conexión con ChatGPT** (experimental). Abre en tu navegador la página de inicio de sesión de OpenAI; la app recibe el regreso en una dirección local de un solo uso dentro del teléfono (127.0.0.1). Las fichas se guardan cifradas como se dijo arriba.
+6. **Modelo opcional Nemotron.** El laboratorio de voz puede abrir en tu navegador la página oficial de descarga; tú importas el archivo. La app no lo baja por su cuenta.
+
+**Quién recibe el texto:** solo el proveedor que contesta, con tu clave: Groq, Cloudflare Workers AI, OpenRouter, Ollama Cloud, Google Gemini u OpenAI (ChatGPT, pedido con `store: false`). Cada proveedor tiene su propia política de privacidad. Los planes gratis pueden usar tu texto para mejorar sus productos (por ejemplo, el plan gratis de Gemini). Para textos delicados, escríbelos tú sin IA.
+
+### Lo que nunca sale del teléfono
+
+- El audio del micrófono.
+- Nada mientras el campo es de **contraseña**, PIN u otro dato sensible, mientras está el **modo privado** o con el teléfono bloqueado.
+- Lo que escribes en la app que estás usando (fuera del panel de Revisión).
+- Lo copiado, salvo con *Voz mejorada* encendida como dice el punto 4.
+- Tus palabras aprendidas, frases rápidas, GIFs y ajustes.
+
+### Permisos
+
+`RECORD_AUDIO` (dictar), `INTERNET` (solo para lo opcional de arriba; solo HTTPS, el tráfico sin cifrar está desactivado), `VIBRATE` (vibración de las teclas). La app no pide contactos, ubicación, almacenamiento, teléfono ni acceso a notificaciones.
+
+### Otras cosas que conviene saber
+
+- *Escuchar* usa el motor de voz instalado en tu teléfono (por ejemplo, el de Google o el de Samsung). Ese motor es otra app con su propia política.
+- Como cualquier teclado de Android, Titans Keyboard ve lo que escribes en las apps donde lo usas. Así funcionan los teclados; Android lo avisa al activarlo.

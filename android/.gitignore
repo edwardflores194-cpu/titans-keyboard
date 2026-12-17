@@ -1,0 +1,16 @@
+build/
+.gradle/
+.kotlin/
+local.properties
+# Signing keys never go to the repository.
+keystore/
+*.jks
+*.keystore
+*.p12
+*.pem
+# Speech models and native inputs are downloaded by the scripts (see docs/building.md).
+models/
+salida/
+*.apk
+*.aab
+*.so

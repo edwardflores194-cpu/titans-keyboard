@@ -1,0 +1,94 @@
+# Titans Keyboard
+
+**Status: beta (1.0.0-beta).** Android keyboard focused on dictation that works offline, in Spanish and English.
+[Español más abajo](#español).
+
+## What it is
+
+Titans Keyboard is an Android input method (keyboard) for Android 12 or newer (arm64 phones and tablets).
+
+- **Offline dictation.** Speech recognition runs on the phone. Three engines are included: Vosk (Spanish), Whisper base (Spanish and English) and NVIDIA Canary 180M Flash (Spanish and English, the most accurate). Your microphone audio is never uploaded and never saved.
+- **Dictate "with review" or "direct".** With review, the text appears in a panel first and only goes into the app when you tap *Insert*.
+- **Split keyboard** for large screens (foldables, tablets): two halves with the main tools in the middle. Automatic, always or never.
+- **Emojis** with search, **your own GIFs** (saved from Android's *Share* menu or from a file; they stay in the app's private folder), **quick phrases**, and **autocomplete that learns how you write**, stored encrypted on the phone.
+- **Listen:** reads the selected text, or the last text you copied, with a voice installed on your phone.
+- **Optional AI over the internet**, which does nothing until you set it up: *AI* (rewrite), *Translate*, *Fix dictation with AI* and *Reply*. They only use the internet after you paste your own API key (Groq, Cloudflare Workers AI, OpenRouter, Ollama Cloud, Gemini) or sign in with ChatGPT (experimental). Without a key everything runs with local rules. *Use internet* can be turned off at any time.
+- Interface in Spanish and English (follows the phone language).
+
+What leaves the phone and when is described exactly in [PRIVACY.md](PRIVACY.md).
+
+## Install the APK (from Releases)
+
+1. Open the [Releases](../../releases) page and download the latest `.apk` (about 370 MB, because the speech models are inside). Compare its SHA-256 with the one published in the release notes.
+2. Open the file on your phone. Android will ask you to allow **"Install unknown apps"** for your browser or file manager. This is normal for any app that does not come from Google Play: you are allowing *that* browser or file app to install apps. You can turn the permission off again afterwards.
+3. **Google Play Protect** may show a warning such as "unrecognized app" or offer to scan it. Titans Keyboard is not on Google Play, so Google does not know it. Play Protect cannot tell you whether an app that it does not know is safe or not; the warning does not mean that malware was found. If you trust this source, choose the option to install anyway (usually under *More details*). If you are not sure, do not install it, or build it yourself from this source code.
+4. Open **Titans Keyboard**, tap *Enable keyboard* and turn it on in Android's keyboard settings, then choose it as your keyboard. Android shows a standard warning that any keyboard can read what you type: that applies to every keyboard.
+5. Allow the microphone when you first dictate.
+
+Updates are installed over the previous version only if they are signed with the same key. The public APK has its own package name (`com.titanskeyboard.app`).
+
+## Build it yourself (developers)
+
+Short version (full guide in [docs/building.md](docs/building.md)):
+
+```bash
+cd android
+bash scripts/preparar-sdk.sh            # Android SDK (or use your own and local.properties)
+bash scripts/descargar-motores.sh       # sherpa-onnx AAR, Whisper, Silero VAD and Canary (checked by SHA-256)
+bash scripts/modelo-vosk.sh             # Spanish Vosk model
+ANDROID_NDK=/path/to/ndk/28.2.13676358 bash scripts/compilar-whisper.sh   # Whisper JNI library
+./gradlew :core:test :keyboard:testDebugUnitTest :keyboard-app:testDebugUnitTest
+./gradlew :keyboard-app:assembleDebug   # signed with YOUR local debug key
+```
+
+Release builds are signed only with a key passed in environment variables (`TITANS_KEYSTORE`, `TITANS_KEYSTORE_PASS`, `TITANS_KEY_ALIAS`, `TITANS_KEY_PASS`); without them `assembleRelease` stops with an error. No key is stored in this repository.
+
+## Project status
+
+Beta. It has many automated tests, but real-device coverage is limited (mainly one foldable phone). Speed and battery use of the larger engine (Canary) depend on the phone. Please report problems in [Issues](../../issues) and security problems as described in [SECURITY.md](SECURITY.md).
+
+## License
+
+Code: [MIT](LICENSE). Third-party components (speech models, libraries, word lists) keep their own licenses: see [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md). The Canary model is CC-BY-4.0 and the word lists are CC BY-SA 4.0; both require attribution, which is included.
+
+---
+
+## Español
+
+**Estado: beta (1.0.0-beta).** Teclado de Android pensado para dictar sin Internet, en español e inglés.
+
+### Qué es
+
+Titans Keyboard es un teclado (método de entrada) para Android 12 o más nuevo (teléfonos y tabletas arm64).
+
+- **Dictado sin Internet.** El reconocimiento de voz corre en el teléfono. Trae tres motores: Vosk (español), Whisper base (español e inglés) y NVIDIA Canary 180M Flash (español e inglés, el más preciso). El audio del micrófono nunca se sube ni se guarda.
+- **Dictar «con revisión» o «directo».** Con revisión, el texto sale primero en un panel y solo entra a la app cuando tocas *Insertar*.
+- **Teclado dividido** para pantallas grandes (plegables, tabletas): dos mitades con las herramientas principales en el centro. Automático, siempre o nunca.
+- **Emojis** con buscador, **tus propios GIFs** (guardados desde el menú *Compartir* de Android o desde un archivo; se quedan en la carpeta privada de la app), **frases rápidas** y **autocompletar que aprende tu manera de escribir**, guardado cifrado en el teléfono.
+- **Escuchar:** lee el texto seleccionado, o lo último que copiaste, con una voz instalada en tu teléfono.
+- **IA opcional por Internet**, que no hace nada hasta que la configuras: *IA* (redactar), *Traducir*, *Corregir el dictado con IA* y *Responder*. Solo usan Internet después de que pegues tu propia clave (Groq, Cloudflare Workers AI, OpenRouter, Ollama Cloud, Gemini) o te conectes con ChatGPT (experimental). Sin clave todo funciona con reglas locales. *Usar Internet* se puede apagar cuando quieras.
+- Pantallas en español y en inglés (según el idioma del teléfono).
+
+Qué sale del teléfono y cuándo, explicado con exactitud: [PRIVACY.md](PRIVACY.md).
+
+### Instalar la APK (desde Releases)
+
+1. Abre la página de [Releases](../../releases) y baja la `.apk` más reciente (unos 370 MB, porque trae los modelos de voz). Compara su SHA-256 con el que aparece en las notas de la versión.
+2. Abre el archivo en el teléfono. Android te pedirá permitir **«Instalar apps desconocidas»** para tu navegador o tu app de archivos. Es normal con cualquier app que no viene de Google Play: le das permiso a *ese* navegador o app de archivos para instalar apps. Puedes quitar el permiso después.
+3. **Google Play Protect** puede avisar «app no reconocida» u ofrecer analizarla. Titans Keyboard no está en Google Play, así que Google no la conoce. Play Protect no puede decirte si una app que no conoce es segura o no; el aviso no significa que haya encontrado malware. Si confías en esta fuente, escoge instalar de todos modos (casi siempre en *Más detalles*). Si no estás seguro, no la instales o compílala tú mismo desde este código.
+4. Abre **Titans Keyboard**, toca *Habilitar teclado*, actívalo en los ajustes de teclados de Android y escógelo como teclado. Android muestra un aviso estándar de que cualquier teclado puede leer lo que escribes: aplica a todos los teclados.
+5. Permite el micrófono la primera vez que dictes.
+
+Las actualizaciones se instalan encima solo si están firmadas con la misma llave. La APK pública tiene su propio nombre de paquete (`com.titanskeyboard.app`).
+
+### Compilarla (desarrolladores)
+
+Los pasos están arriba (en inglés) y completos en [docs/building.md](docs/building.md). Los modelos de voz no están en el repositorio: los scripts los bajan de sus fuentes oficiales y Gradle comprueba su huella SHA-256. La firma de lanzamiento solo se toma de variables de entorno; en el repositorio no hay ninguna llave.
+
+### Estado
+
+Beta. Tiene muchas pruebas automáticas, pero pocas pruebas en teléfonos reales (sobre todo un plegable). La velocidad y la batería con el motor grande (Canary) dependen del teléfono. Reporta problemas en [Issues](../../issues) y los de seguridad como dice [SECURITY.md](SECURITY.md).
+
+### Licencia
+
+Código: [MIT](LICENSE). Los componentes de terceros (modelos de voz, bibliotecas, listas de palabras) conservan sus licencias: ver [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).

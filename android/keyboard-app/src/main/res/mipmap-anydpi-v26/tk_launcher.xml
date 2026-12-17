@@ -1,0 +1,4 @@
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/tka_fondo" />
+    <foreground android:drawable="@drawable/tka_icono_teclado" />
+</adaptive-icon>

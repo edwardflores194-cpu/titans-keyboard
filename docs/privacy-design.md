@@ -1,0 +1,27 @@
+# Privacy design (for developers)
+
+The user-facing description is [PRIVACY.md](../PRIVACY.md). This page explains how the code keeps those promises, so changes do not break them by accident.
+
+## Principles
+
+1. **Local first.** Dictation, typing tools, prediction, emojis, GIFs and listening work without a network. Internet features are optional and use the user's own keys.
+2. **One door to the network.** Only `keyboard-app/.../nube/TransporteHttps.kt` opens connections (HTTPS only, no redirects, no cache, short timeouts, cancellable). The `keyboard` module has no network code; it asks the host app through `AyudaNube`. Another app that embeds the keyboard without implementing `AyudaNube` stays fully offline.
+3. **Explicit text only.** What can leave is the Review-panel text when the user taps AI or Translate, the dictated text for "Fix dictation with AI", the reply idea for "Reply", and copied text for the optional enhanced voice. Each path has its own guard:
+   - `ReglasNube.puedeSalir` — field allowed (not password/sensitive, not private mode, phone not locked, not dictating), 1–4,000 characters, *Use internet* on and a provider ready.
+   - `CorreccionDictado` — also blocks text that looks private (`DatosPrivados`, spoken digits, groups of 6+ digits, key-like strings), discards answers that change too much (35 % of words, length ratio, added or removed negations), 15 s limit, cancellable.
+   - `AsistenteRespuesta.puedeEnviar` — only the idea, never the copied message; blocks keys and private data.
+   - `ReglasVozMejorada` — enhanced voice off by default, max 1,500 characters, never clipboard items marked sensitive or key-like text; any failure falls back to the phone voice.
+4. **Never the audio.** Audio buffers stay in memory for recognition and are not written to disk or sent.
+5. **Encrypted at rest.** Learned words (`MotorPrediccion`), names and corrections (`MemoriaEscritura`), quick phrases (`FrasesRapidas`), API keys (`AlmacenClaves`) and ChatGPT tokens (`AlmacenPlanCifrado`) use AES-GCM with keys in Android Keystore, in `noBackupFilesDir` or private preferences. `allowBackup="false"` and `xml/exclusion_privacidad.xml` exclude all app data from cloud backup and device transfer.
+6. **No logs, no analytics.** There are no `android.util.Log` calls in the app code and no analytics or crash-reporting libraries.
+
+## Defaults on a new install
+
+- *Use internet*: on when nothing is saved and there are no keys or tokens (`AjustesNube.usarInternet`). With no key pasted and ChatGPT not connected, `NubeTeclado.encendida()` is false and nothing is sent.
+- *Fix dictation with AI*: on (`AjustesNube.corregirDictado`), effective only with *Use internet* and a ready provider.
+- *Enhanced voice*: off.
+- `AjustesNube.migrar` / `migrar0210`: one-time migrations. If keys or ChatGPT tokens are already saved when they run and the user never set these switches, the new options start "off" and a notice offers to turn them on. On a fresh install nothing is saved yet, so they change nothing and the defaults above apply.
+
+## Guarding the texts
+
+Some unit tests read the resources and this documentation to make sure no text over-promises (for example `NubeTest.losTextosDePrivacidadNoPrometenDeMas` and `nadieDiceApagadoDeFabrica`). When you change what can leave the phone, update `PRIVACY.md`, the in-app notices (`res/values*/internet.xml`, `strings.xml`) and these tests together.

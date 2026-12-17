@@ -1,0 +1,201 @@
+package com.titanskeyboard.keyboard
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.AtomicFile
+import java.io.File
+import java.security.KeyStore
+import java.util.concurrent.Executors
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Solo se consultan preferencias y términos ya descifrados en la ruta de cada tecla. */
+class MemoriaEscritura private constructor(private val app: android.app.Application) {
+    private val disco = Executors.newSingleThreadExecutor()
+    private val archivo = AtomicFile(File(app.noBackupFilesDir, "vocabulario-v1.bin"))
+    @Volatile private var actual: DiccionarioEscritura? = null
+
+    init {
+        disco.execute {
+            actual = try {
+                leer()
+            } catch (_: Exception) {
+                // Un fallo de Keystore no autoriza sustituir los datos por una lista vacía.
+                null
+            }
+            actual?.sugerencias("a", "es")
+            actual?.sugerencias("a", "en")
+        }
+    }
+
+    val sugerenciasActivas: Boolean get() = actual?.sugerir == true
+    val correccionesActivas: Boolean get() = actual?.let { it.personalizar && it.corregir } == true
+
+    fun sugerencias(prefijo: String, idioma: String): List<String> =
+        actual?.sugerencias(prefijo, idioma).orEmpty()
+
+    fun correccion(palabra: String, idioma: String): String? = actual?.correccion(palabra, idioma)
+
+    /** v0.2.7: solo los términos que el usuario guardó (para mezclarlos con el diccionario grande). */
+    fun personales(prefijo: String, idioma: String): List<String> =
+        actual?.personales(prefijo, idioma).orEmpty()
+
+    fun corregirDictado(texto: String, idioma: String): String =
+        actual?.corregirDictado(texto, idioma) ?: texto
+
+    fun aceptar(palabra: String, idioma: String) {
+        val estado = actual ?: return
+        if (estado.personalizar && estado.aprender && estado.sugerir) {
+            actualizar({ it.aceptar(palabra, idioma) }) {}
+        }
+    }
+
+    internal fun consultar(recibir: (DiccionarioEscritura?) -> Unit) {
+        disco.execute {
+            if (actual == null) {
+                actual = try { leer() } catch (_: Exception) { null }
+            }
+            app.mainExecutor.execute { recibir(actual) }
+        }
+    }
+
+    internal enum class Resultado { GUARDADO, INVALIDO, ERROR }
+
+    /** Serializa lecturas y escrituras para que una aceptación pendiente no resucite datos borrados. */
+    internal fun actualizar(
+        cambio: (DiccionarioEscritura) -> DiccionarioEscritura,
+        completar: (Resultado) -> Unit,
+    ) {
+        disco.execute {
+            val resultado = try {
+                val previo = checkNotNull(actual)
+                val nuevo = cambio(previo)
+                if (nuevo != previo) guardar(nuevo)
+                actual = nuevo
+                Resultado.GUARDADO
+            } catch (_: IllegalArgumentException) {
+                Resultado.INVALIDO
+            } catch (_: Exception) {
+                Resultado.ERROR
+            }
+            app.mainExecutor.execute { completar(resultado) }
+        }
+    }
+
+    /** Solo se llama tras confirmar explícitamente el borrado completo en MemoriaActivity. */
+    internal fun borrarTodo(completar: (Resultado) -> Unit) {
+        disco.execute {
+            val resultado = try {
+                archivo.delete()
+                check(!archivo.baseFile.exists())
+                actual = DiccionarioEscritura()
+                almacen().deleteEntry(ALIAS)
+                Resultado.GUARDADO
+            } catch (_: Exception) {
+                Resultado.ERROR
+            }
+            app.mainExecutor.execute { completar(resultado) }
+        }
+    }
+
+    private fun leer(): DiccionarioEscritura {
+        val bytes = try {
+            archivo.readFully()
+        } catch (error: java.io.FileNotFoundException) {
+            if (archivo.baseFile.exists()) throw error
+            return DiccionarioEscritura()
+        }
+        require(bytes.size in (IV + 16)..256_000)
+        val cifrador = Cipher.getInstance(CIFRADO)
+        val clave = almacen().getKey(ALIAS, null) as SecretKey
+        cifrador.init(Cipher.DECRYPT_MODE, clave, GCMParameterSpec(128, bytes, 0, IV))
+        val claro = cifrador.doFinal(bytes, IV, bytes.size - IV)
+        val datos = try { JSONObject(claro.decodeToString()) } finally { claro.fill(0) }
+        val lista = datos.getJSONArray("entradas")
+        require(lista.length() <= DiccionarioEscritura.LIMITE)
+        return DiccionarioEscritura(
+            entradas = List(lista.length()) { indice ->
+                val objeto = lista.getJSONObject(indice)
+                EntradaEscritura(
+                    ClaseEntrada.valueOf(objeto.getString("clase")),
+                    objeto.getString("idioma"),
+                    objeto.getString("texto"),
+                    objeto.getString("origen"),
+                    objeto.getInt("usos"),
+                ).also { require(it.valida()) }
+            },
+            sugerir = datos.getBoolean("sugerir"),
+            aprender = datos.getBoolean("aprender"),
+            corregir = datos.getBoolean("corregir"),
+            personalizar = datos.getBoolean("personalizar"),
+        )
+    }
+
+    private fun guardar(diccionario: DiccionarioEscritura) {
+        val entradas = JSONArray()
+        for (entrada in diccionario.entradas) {
+            entradas.put(JSONObject()
+                .put("clase", entrada.clase.name)
+                .put("idioma", entrada.idioma)
+                .put("texto", entrada.texto)
+                .put("origen", entrada.origen)
+                .put("usos", entrada.usos))
+        }
+        val claro = JSONObject()
+            .put("entradas", entradas)
+            .put("sugerir", diccionario.sugerir)
+            .put("aprender", diccionario.aprender)
+            .put("corregir", diccionario.corregir)
+            .put("personalizar", diccionario.personalizar)
+            .toString().encodeToByteArray()
+        val cifrador = Cipher.getInstance(CIFRADO)
+        val cifrado = try {
+            val clave = almacen().getKey(ALIAS, null) as? SecretKey ?: generarClave()
+            cifrador.init(Cipher.ENCRYPT_MODE, clave)
+            check(cifrador.iv.size == IV)
+            cifrador.doFinal(claro)
+        } finally {
+            claro.fill(0)
+        }
+        val salida = archivo.startWrite()
+        try {
+            salida.write(cifrador.iv)
+            salida.write(cifrado)
+            archivo.finishWrite(salida)
+        } catch (error: Exception) {
+            archivo.failWrite(salida)
+            throw error
+        }
+    }
+
+    private fun almacen() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+
+    private fun generarClave(): SecretKey {
+        val generador = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generador.init(
+            KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setKeySize(256)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .build(),
+        )
+        return generador.generateKey()
+    }
+
+    companion object {
+        private const val ALIAS = "titans.teclado.memoria.v1"
+        private const val CIFRADO = "AES/GCM/NoPadding"
+        private const val IV = 12
+        @Volatile private var compartida: MemoriaEscritura? = null
+
+        fun de(contexto: Context): MemoriaEscritura =
+            compartida ?: synchronized(this) {
+                compartida ?: MemoriaEscritura(contexto.applicationContext as android.app.Application).also { compartida = it }
+            }
+    }
+}

@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tkn_titulo">Internet for AI, Translate and Enhanced voice</string>
+    <string name="tkn_seccion">Internet (AI and Translate)</string>
+    <string name="tkn_seccion_info">“Use internet” comes on if you never touched it and had no saved keys (if you already had keys or ChatGPT from before, it stays off until you turn it on). With no key pasted and no ChatGPT connected, nothing leaves the phone: AI and Translate use local rules. With your key, they use a real model only when you tap them. Also, “Fix dictation with AI” (on by default) sends the dictated text when you finish dictating, only to fix misheard words, punctuation and capitalization; the audio never leaves. Nothing else is sent on its own. The “Enhanced voice” for listening to copied text is here too (it comes off).</string>
+    <string name="tkn_abrir">Internet and keys</string>
+    <string name="tkn_intro">With “Use internet” on and at least one saved key, the panel text is sent to the first provider on your list that responds when you tap AI or Translate, and also when you finish dictating if “Fix dictation with AI” is on (only the dictated text, never the audio). If none responds, local rules are used and the notice says so. With no keys, or with “Use internet” off, everything stays on your phone.</string>
+    <string name="tkn_usar">Use internet</string>
+    <string name="tkn_aviso_titulo">Before using the internet</string>
+    <string name="tkn_aviso">“Use internet” comes on if you never touched it and had no saved keys; if you already had keys or ChatGPT from before, it stays off until you turn it on. As long as you don’t paste a key or connect ChatGPT, nothing leaves the phone.\n\nWhat’s sent: only the text in the Review panel (typed or dictated), at the moment you tap AI or Translate (up to 4,000 characters). With “Fix dictation with AI” on (it comes on), also the dictated text when you finish dictating, only to fix misheard words, punctuation and capitalization; if the AI changes too much, the engine text is kept. Nothing is sent if it looks like private data (a card, account, Social Security number, codes or keys).\n\nTo whom: the first provider on your list that responds (Groq, Cloudflare, OpenRouter, Ollama Cloud, Gemini or ChatGPT if you connect it), with your own key or account. With ChatGPT connected, the text goes to OpenAI under your plan.\n\nOther than that, nothing is sent on its own. Your microphone audio and what you type in other fields never leave. Copied text only leaves if you turn on “Enhanced voice” and tap Listen. In password fields or private mode nothing leaves.\n\nFree models: with Gemini’s free tier, Google may use those texts to improve its products (by default it’s last on the list). “Free” models (like OpenRouter’s “:free” ones) and other providers’ free plans may also use or store the text, depending on their policy. For sensitive text, type by hand without AI.\n\nSpending: with paid keys the keyboard doesn’t limit spending; set a cap in your account (e.g. OpenRouter).\n\nIf you don’t want any of this, turn off “Use internet”.</string>
+    <string name="tkn_encender">Turn on</string>
+    <string name="tkn_cancelar">Cancel</string>
+    <string name="tkn_orden">The list order is the order they’re tried in. If one fails (no network, bad key, limit, error or 8 seconds without a response; ChatGPT, which answers in parts, can take up to 45 seconds in total), it moves to the next one, once.</string>
+    <string name="tkn_usar_proveedor">Use %1$s</string>
+    <string name="tkn_clave_guardada">Key saved · %1$s</string>
+    <string name="tkn_clave_falta">Missing key</string>
+    <string name="tkn_clave_hint">Paste your key here</string>
+    <string name="tkn_clave_donde">Get it at %1$s</string>
+    <string name="tkn_guardar">Save</string>
+    <string name="tkn_borrar_clave">Delete key</string>
+    <string name="tkn_guardado">Saved. The key is encrypted on this phone.</string>
+    <string name="tkn_clave_mala">That key doesn’t look right: paste the whole thing, with no spaces.</string>
+    <string name="tkn_clave_borrada">Key deleted.</string>
+    <string name="tkn_modelo">Model (empty = %1$s)</string>
+    <string name="tkn_modelo_malo">That model name isn’t valid. The previous one stays.</string>
+    <string name="tkn_cuenta">Cloudflare Account ID (32 letters and numbers)</string>
+    <string name="tkn_cuenta_mala">The Account ID must have 32 letters and numbers, with no spaces.</string>
+    <string name="tkn_probar">Test</string>
+    <string name="tkn_probando">Testing…</string>
+    <string name="tkn_probar_apagado">Turn on “Use internet” first.</string>
+    <string name="tkn_probar_bien">It responded fine.</string>
+    <string name="tkn_probar_mal">It didn’t work: %1$s.</string>
+    <string name="tkn_subir">↑ Move up</string>
+    <string name="tkn_bajar">↓ Move down</string>
+    <string name="tkn_gratis_aviso">Careful with free models: Gemini’s free tier, “free” models (like OpenRouter’s “:free” ones) and other providers’ free plans may use or store the text depending on their policy. For sensitive text, type by hand without AI.</string>
+    <string name="tkn_gasto_aviso">With paid keys the keyboard doesn’t limit spending; set a cap in your account (e.g. OpenRouter).</string>
+    <string name="tkn_portapapeles">After pasting your key, clear the clipboard (or copy something else) so it doesn’t stay there.</string>
+    <string name="tkn_clave_no_guardada">Couldn’t save the key. Try again.</string>
+    <string name="tkn_clave_ilegible">Paste your keys again: the phone can no longer read the saved one.</string>
+    <string name="tkn_claves_perdidas">Paste your keys again (Settings → Internet and keys): the phone can no longer read them.</string>
+    <string name="tkn_gemini_aviso">On the free tier, Google may use these texts to improve its products. By default, Gemini is last on the list (you can move it).</string>
+    <string name="tkn_entendido">Got it</string>
+    <string name="tkn_corregir_dictado">Fix dictation with AI</string>
+    <string name="tkn_corregir_aviso">You already used the internet or had saved keys, so “Fix dictation with AI” stayed off so nothing new leaves without you knowing. You can turn it on here or with its switch.</string>
+    <string name="tkn_corregir_dictado_info">It comes on, but it only works with “Use internet” on and a saved key or ChatGPT connected. When you finish dictating “With review”, the dictated text (never the audio) goes to your first provider that responds to fix only misheard words, punctuation and capitalization, without changing your ideas. If it changes too many words, takes more than 15 seconds or fails, the engine text is kept. You can insert without waiting and go back to the previous text with “Undo AI”. Nothing leaves in passwords, in private mode or if it looks like private data.</string>
+    <string name="tkn_sin_claves">With no saved key and no ChatGPT connected, nothing leaves the phone, even if it’s on.</string>
+    <string name="tkn_voz_titulo">Enhanced voice (Listen to copied text)</string>
+    <string name="tkn_voz_info">It comes off. When on, if you tap Listen without selecting anything, what you copied (up to 1,500 characters) is sent to OpenRouter to read it with a Gemini voice, using your OpenRouter key below. If it’s longer, fails or takes too long, it’s read with the phone voice without sending anything else. Copied text marked private is never sent, and neither is anything that looks like a key or password (for example “sk-…” or “AIza…”). It respects “Use OpenRouter”: if you turn that off, the phone voice is used.</string>
+    <string name="tkn_voz_usar">Use the enhanced voice</string>
+    <string name="tkn_voz_estado_apagada">Off: copied text is read with the phone voice, without the internet.</string>
+    <string name="tkn_voz_estado_sin_internet">On, but “Use internet” is off: the phone voice is used.</string>
+    <string name="tkn_voz_estado_sin_clave">On, but the OpenRouter key is missing (below): the phone voice is used.</string>
+    <string name="tkn_voz_estado_lista">Ready: it uses your OpenRouter key (and respects “Use OpenRouter”: if you turn that off, the phone voice is used).</string>
+    <string name="tkn_voz_estado_sin_openrouter">On, but “Use OpenRouter” is off: the phone voice is used.</string>
+    <string name="tkn_voz_modelo">Voice model (empty = %1$s)</string>
+    <string name="tkn_voz_nombre">Voice name (empty = %1$s)</string>
+    <string name="tkn_voz_nombre_malo">That voice name isn’t valid (only letters, numbers, - and _). The previous one stays.</string>
+    <string name="tkn_voz_guardado">Saved.</string>
+    <string name="tkn_voz_aviso_titulo">Before turning on the enhanced voice</string>
+    <string name="tkn_voz_aviso">With the enhanced voice on, what you COPY leaves your phone: when you tap Listen without selecting anything, that text is sent to OpenRouter and Google (Gemini voice) to turn it into speech.\n\nHeads up: what you copy may be private, for example someone else’s WhatsApp message. If you don’t want it to leave, keep this off.\n\nOnly that text leaves, only when you tap Listen and up to 1,500 characters. Nothing ever leaves in the background, nor what you select, nor your microphone audio, nor what you type. Copied text marked private (passwords) isn’t sent, nor anything that looks like a key (for example “sk-…”, “gsk_…”, “AIza…” or a long code with no spaces).\n\nThe audio that comes back only plays from memory; it isn’t saved. Each reading uses credit from your OpenRouter account.</string>
+    <string name="tkn_posicion">Position %1$d of %2$d</string>
+    <string name="tkn_chatgpt_info">Experimental: OpenAI may not accept the connection from the phone; if it fails, the other providers keep working. No key: you sign in with your ChatGPT account in the browser (“Sign in with ChatGPT”). You need the Plus or Pro plan. Each reply counts against your plan’s limit; if it hits the limit, the next one on your list answers. With ChatGPT connected, the Review panel text goes to OpenAI under your plan when you tap AI or Translate, or when you finish dictating with “Fix dictation with AI” on (it’s requested without storing it: store=false). The access tokens stay encrypted on this phone; they aren’t shared with other apps.</string>
+    <string name="tkn_chatgpt_sin_conectar">Not connected: it’s skipped in the list.</string>
+    <string name="tkn_chatgpt_esperando">Waiting for ChatGPT in the browser (5 minutes max)…</string>
+    <string name="tkn_chatgpt_conectado">Connected (%1$s)</string>
+    <string name="tkn_chatgpt_conectado_sin_correo">Connected</string>
+    <string name="tkn_chatgpt_reconectar">ChatGPT asks you to reconnect: tap “Connect with ChatGPT”.</string>
+    <string name="tkn_chatgpt_limite">hit your plan’s limit recently</string>
+    <plurals name="tkn_chatgpt_uso">
+        <item quantity="one">ChatGPT: %1$d reply in 5 h</item>
+        <item quantity="other">ChatGPT: %1$d replies in 5 h</item>
+    </plurals>
+    <string name="tkn_chatgpt_conectar">Connect with ChatGPT</string>
+    <string name="tkn_chatgpt_cancelar">Cancel the connection</string>
+    <string name="tkn_chatgpt_desconectar">Disconnect</string>
+    <string name="tkn_chatgpt_abriendo">Opening ChatGPT in the browser…</string>
+    <string name="tkn_chatgpt_listo">Done: ChatGPT is connected.</string>
+    <string name="tkn_chatgpt_no_conecto">Couldn’t connect to ChatGPT.</string>
+    <string name="tkn_chatgpt_desconectado">Disconnected: the access tokens were deleted from this phone.</string>
+    <string name="tkn_ahora_no">Not now</string>
+    <string name="tkn_aviso_apagado">You already had keys or ChatGPT saved from before, so “Use internet” stayed off. You can turn it on here or with the switch above.</string>
+    <string name="tkn_chatgpt_reconectar_panel">Reconnect ChatGPT (Settings → Internet and keys)</string>
+    <string name="tkn_modelo_en_uso">Model in use: %1$s</string>
+    <string name="tkn_ver_modelos">See my models</string>
+    <string name="tkn_modelo_marcado">%1$s · in use</string>
+    <string name="tkn_modelos_buscando">Looking up your account’s models…</string>
+    <string name="tkn_modelos_sin_conectar">First connect ChatGPT with the button above.</string>
+    <string name="tkn_modelos_vacio">Your account didn’t return any models. The one in use stays.</string>
+    <string name="tkn_modelos_error">Couldn’t get the list. Check your signal and try again.</string>
+    <string name="tkn_modelos_cancelar">Cancel</string>
+</resources>

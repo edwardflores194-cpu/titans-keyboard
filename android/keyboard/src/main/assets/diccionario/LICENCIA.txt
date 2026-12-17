@@ -1,0 +1,19 @@
+Listas de palabras de Titans Keyboard (palabras-es.txt y palabras-en.txt)
+
+Son una adaptación (selección de las 40.000 palabras más frecuentes de cada idioma, solo letras,
+sin algunas palabras ofensivas) de los datos de wordfreq 3.1.1, de Robyn Speer
+(https://github.com/rspeer/wordfreq, paquete https://pypi.org/project/wordfreq/3.1.1/).
+
+Licencia de estas listas: Creative Commons Atribución-CompartirIgual 4.0 Internacional (CC BY-SA 4.0),
+https://creativecommons.org/licenses/by-sa/4.0/ . Puedes copiarlas y adaptarlas si das crédito y
+compartes tus cambios con la misma licencia. Esta licencia aplica solo a estas listas, no al código de
+la app.
+
+Créditos que pide wordfreq: contiene datos de Google Books Ngrams (http://books.google.com/ngrams),
+del Leeds Internet Corpus (University of Leeds), de Wikipedia, de ParaCrawl, de OPUS OpenSubtitles 2018
+(datos originados en el proyecto OpenSubtitles, http://www.opensubtitles.org/) y de las listas SUBTLEX
+(SUBTLEX-US y SUBTLEX-UK, Marc Brysbaert et al.; SUBTLEX es un recurso de libre acceso:
+http://crr.ugent.be/programs-data/subtitle-frequencies). Cita de wordfreq: Robyn Speer (2022).
+rspeer/wordfreq: v3.0 (v3.0.2). Zenodo. https://doi.org/10.5281/zenodo.7199437
+
+Cómo se generaron: android/keyboard/tools/generar_diccionario.py (ver THIRD_PARTY_LICENSES.md en el repositorio).

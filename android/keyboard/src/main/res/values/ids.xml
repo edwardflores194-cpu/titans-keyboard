@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- v0.2.8: dibujo que muestra ahora la tecla Intro o la de mayúscula (para no redibujar de más). -->
+    <item name="tk_estado_dibujo" type="id" />
+</resources>

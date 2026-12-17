@@ -1,0 +1,35 @@
+Reconocimiento local experimental de Titans Keyboard
+
+Whisper y el modelo Whisper base son de OpenAI, distribuidos bajo MIT.
+https://github.com/openai/whisper
+El modelo usa el formato GGML y la cuantización Q5_1 publicada por ggml-org.
+whisper.cpp 1.8.4 y GGML se distribuyen bajo MIT.
+https://github.com/ggml-org/whisper.cpp/tree/v1.8.4
+https://huggingface.co/ggerganov/whisper.cpp/blob/c521a4b02f422512d734391fdf08bb08c0862f68/ggml-base-q5_1.bin
+
+Sherpa-ONNX 2.0.4, k2-fsa y contribuidores, Apache-2.0.
+https://github.com/k2-fsa/sherpa-onnx/tree/v2.0.4
+Silero VAD, Silero Team, MIT. Se incluye el ONNX distribuido por Sherpa-ONNX.
+https://github.com/snakers4/silero-vad
+ONNX Runtime, Microsoft Corporation y contribuidores, MIT.
+https://github.com/microsoft/onnxruntime
+
+Canary 180M Flash, NVIDIA Corporation, Creative Commons Attribution 4.0 International.
+https://huggingface.co/nvidia/canary-180m-flash
+https://creativecommons.org/licenses/by/4.0/
+El modelo original se convirtió a ONNX y se cuantizó a INT8 por el proyecto
+Sherpa-ONNX. Titans Keyboard incorpora esa conversión sin cambios en los pesos.
+https://k2-fsa.github.io/sherpa/onnx/nemo/canary.html
+
+Vosk (vosk-android 0.3.47), Alpha Cephei Inc. y contribuidores, Apache-2.0.
+https://github.com/alphacep/vosk-api
+Modelo vosk-model-small-es-0.42, Alpha Cephei Inc., Apache-2.0.
+https://alphacephei.com/vosk/models
+JNA 5.13.0 (Java Native Access), usado bajo la opción Apache-2.0 de su licencia doble (LGPL-2.1+ o Apache-2.0).
+https://github.com/java-native-access/jna
+Apache Commons Compress 1.28.0, Apache-2.0. This product includes software developed at
+The Apache Software Foundation (https://www.apache.org/).
+El texto completo de la licencia Apache-2.0 está en sherpa-Apache-2.0.txt.
+
+English: the components above are used under their own licenses (MIT, Apache-2.0, CC-BY-4.0).
+Full license texts are in this folder; see THIRD_PARTY_LICENSES.md in the source repository.

@@ -1,0 +1,48 @@
+<resources>
+    <string name="tk_memoria_titulo">Writing memory</string>
+    <string name="tk_memoria_detalle">Your terms are encrypted on this phone. You can edit or delete them anytime.</string>
+    <string name="tk_memoria_sugerir">Suggest words while typing</string>
+    <string name="tk_memoria_usar">Use my personal dictionary</string>
+    <string name="tk_memoria_aprender">Learn from the suggestions I pick</string>
+    <string name="tk_memoria_corregir">Apply my corrections automatically when dictating</string>
+    <string name="tk_memoria_reglas">Each accepted suggestion can move up the list. While typing, you choose corrections by hand. When dictating, only the ones you save and allow are applied.</string>
+    <string name="tk_memoria_cantidad">My dictionary · %1$d of %2$d</string>
+    <string name="tk_memoria_agregar">Add term</string>
+    <string name="tk_memoria_vaciar">Delete all memory</string>
+    <string name="tk_memoria_aviso_borrar">Your words and corrections will be deleted and this screen’s preferences will be reset.</string>
+    <string name="tk_memoria_aviso_entrada">Delete “%1$s” from your dictionary?</string>
+    <string name="tk_memoria_error">Couldn’t save the change. Try again.</string>
+    <string name="tk_memoria_error_lectura">Couldn’t open the encrypted memory. Try again with the phone unlocked.</string>
+    <string name="tk_memoria_reintentar">Retry</string>
+    <string name="tk_memoria_invalida">Check whether the term or correction already exists in that language, or whether you reached the limit.</string>
+    <string name="tk_memoria_editar">Edit term</string>
+    <string name="tk_memoria_guardar">Save</string>
+    <string name="tk_memoria_eliminar">Delete</string>
+    <string name="tk_memoria_original">Word you type or dictate</string>
+    <string name="tk_memoria_sustitucion">Replace with</string>
+    <string name="tk_memoria_palabra">Word or short phrase</string>
+    <string name="tk_memoria_tipo">Entry type</string>
+    <string name="tk_memoria_idioma">Entry language</string>
+    <string name="tk_memoria_formato">Use letters, spaces, apostrophes or hyphens. What comes out in a correction can have 1 to 3 words (up to 32 characters) and must be different from the result.</string>
+    <string name="tk_memoria_vacia">Add a frequent word, a professional term, a name or a correction.</string>
+    <string name="tk_memoria_nombres">Your proper names (Marisol, Kalindra, Acme…): add them as “Name” and the keyboard will suggest them while you type. If a different word comes out when you dictate, check what it wrote with “Engine text” in the dictation review and add a “Correction”: what comes out and the correct word (for example, “titanes” → “Titans”). Avoid corrections of common words, because they would change in all your dictations.</string>
+    <string name="tk_memoria_origen_prohibido">“%1$s” shows up in almost any sentence. A correction like that would change all your dictations, so it can’t be saved.</string>
+    <string name="tk_memoria_origen_comun">“%1$s” are common words. If you turn on corrections when dictating, it will change in all your dictations, even when you’re not talking about that name. Save anyway?</string>
+    <string name="tk_memoria_guardar_igual">Save anyway</string>
+    <string name="tk_memoria_corregir_apagado">Saved. For this correction to apply when dictating, turn on “Apply my corrections automatically when dictating”.</string>
+    <string name="tk_memoria_par">%1$s → %2$s</string>
+    <string name="tk_memoria_ficha">%1$s\n%2$s · %3$s</string>
+    <string name="tk_memoria_frecuencia">%1$s · Picks: %2$d</string>
+    <string name="tk_memoria_buscar">Search my dictionary</string>
+    <string-array name="tk_memoria_tipos">
+        <item>Frequent word</item>
+        <item>Professional vocabulary</item>
+        <item>Name</item>
+        <item>Correction</item>
+    </string-array>
+    <string-array name="tk_memoria_idiomas">
+        <item>Spanish</item>
+        <item>English</item>
+        <item>Both languages</item>
+    </string-array>
+</resources>

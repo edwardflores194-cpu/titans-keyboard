@@ -1,0 +1,31 @@
+# Architecture (short)
+
+Gradle modules in `android/`:
+
+| Module | Type | What it contains |
+| --- | --- | --- |
+| `core` | Kotlin/JVM | `CoordinadorAudio`: decides who may use the microphone (keyboard dictation, other recognizers) and hands it over safely. Compiled into the app as source. |
+| `keyboard` | Android library | The input method itself. No network code: anything online is asked of the host app through the `AyudaNube` interface. |
+| `keyboard-app` | Android app (`com.titanskeyboard.app`) | Settings screens, offline engines (Whisper, Canary), the optional internet providers, keys storage, GIF import, voice lab. |
+
+## Keyboard (`keyboard`)
+
+- `TitansInputMethodService` — the `InputMethodService`: fields, language, private mode, dictation sessions, tools.
+- `TecladoVista`, `Teclas`, `DisposicionTeclado`, `TecladoDividido` — key layouts and drawing, including the split layout (Automatic ≥ 600 dp, Always, Never).
+- Dictation: `CapturaDictado` (AudioRecord), `SesionDictado`, `SeguimientoDictado`, `MotorLocal` (engine choice and fallback), `VoskDictado` / `ModeloVoskEspanol`. Modes: *direct* (inserts as you speak) or *with review* (`PanelRevision`).
+- Review panel: `PanelRevision`, `TextoEnRevision`; local tools `RedaccionLocal`, `TraductorLocal`, `FrasesBilingues`; AI correction rules `CorreccionDictado`; reply helper `AsistenteRespuesta`.
+- Writing memory: `ManeraDeEscribir` + `MotorPrediccion` (learned words, encrypted), `MemoriaEscritura` (names and corrections, encrypted), `DiccionarioEscritura` + `assets/diccionario` (wordfreq lists), `Prediccion`.
+- Emojis and GIFs: `PanelEmojis`, `CatalogoEmojis`, `MisGifs`, `ProveedorGifs` (non-exported `ContentProvider`, authority `${applicationId}.misgifs`).
+- Listening: `LecturaCopiada`, `LectorLocal` (phone TTS), `VozMejorada` (rules for the optional cloud voice).
+- Sensitive fields: `EditorActivo` and `PoliticaEditor` (input type and field hints in Spanish and English) decide when tools, learning and internet are blocked.
+- UI language: Android resources in `values` (Spanish) and `values-en`; texts made in code use `Interfaz.t(es, en)`.
+
+## App (`keyboard-app`)
+
+- `MotoresAplicacion` — the `Application`: provides the segmented engines (`ReconocedorSegmentado` with Whisper JNI or sherpa-onnx Canary, `DetectorSilero` for voice activity) and implements `AyudaNube`.
+- `nube/` — optional internet: `ProveedorNube` (Groq, Cloudflare Workers AI, OpenRouter, Ollama Cloud, Gemini, ChatGPT), `CadenaNube` (tries them in the user's order), `TransporteHttps` (the only place that opens connections: HTTPS only, no redirects, no cache, timeouts), `AlmacenClaves` (AES-GCM with Android Keystore), `PlanChatGpt`/`PlanTeclado` (experimental ChatGPT sign-in with PKCE and a one-time local callback), `VozNube` (optional enhanced voice), `AjustesNube` (switches and one-time migrations).
+- Screens: `InicioActivity`, `PreferenciasActivity`, `InternetActivity`, `MisGifsActivity`, `LaboratorioActivity` (voice lab), `EscucharActivity` ("Listen with Titans" in the text-selection menu).
+
+## Tests
+
+Pure-Kotlin rules are tested with JUnit (no device). Some tests read source and resource files to guard privacy promises (for example, that no text claims something false about what leaves the phone). Real-device behaviour (speed, battery, TalkBack, foldables) is not covered by automated tests.

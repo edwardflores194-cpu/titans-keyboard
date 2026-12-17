@@ -1,0 +1,28 @@
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+*.iml
+.vscode/
+
+# Build output
+build/
+.gradle/
+.kotlin/
+local.properties
+salida/
+*.apk
+*.aab
+*.so
+
+# Signing keys and secrets never go to the repository
+keystore/
+*.jks
+*.keystore
+*.p12
+*.pem
+.env
+
+# Speech models (downloaded by android/scripts, see docs/building.md)
+android/models/
+models/

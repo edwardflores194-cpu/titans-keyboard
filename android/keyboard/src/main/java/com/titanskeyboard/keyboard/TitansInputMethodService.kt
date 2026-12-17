@@ -1,0 +1,1208 @@
+package com.titanskeyboard.keyboard
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.inputmethodservice.InputMethodService
+import android.os.Build
+import android.os.SystemClock
+import android.view.View
+import android.view.WindowManager
+import android.view.inputmethod.CursorAnchorInfo
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
+import android.view.inputmethod.InputMethodManager
+import android.view.inputmethod.InputMethodSubtype
+import com.titanskeyboard.core.audio.CoordinadorAudio
+import java.util.concurrent.Executors
+
+/** v0.2.10: idioma de las teclas que escogió la persona («ES» o «EN»); sin guardar = el del teléfono. */
+internal const val IDIOMA_TECLAS = "idioma_teclas"
+
+class TitansInputMethodService : InputMethodService() {
+    internal val teclas = Teclas()
+    private val editor = EditorActivo()
+    private val sesion = SesionDictado()
+    private val worker = Executors.newSingleThreadExecutor()
+    private val observacionCursor = Executors.newSingleThreadExecutor()
+    private val motor: CapturaDictado by lazy { CapturaDictado(applicationContext) }
+    private var politica = PoliticaEditor(false, false)
+    private var vista: TecladoVista? = null
+    private var visible = false
+    private var ampliado = false
+    private var privado = false
+    /** v0.2.8: «Pantalla grande» de Ajustes (fila Todo, Copiar, Pegar… con las teclas a la vista). */
+    private var pantallaGrande = false
+    /** v0.2.8: Pantalla grande y Modo privado se cambian en Ajustes; el teclado los sigue al momento. */
+    private val cambiosAjustes = android.content.SharedPreferences.OnSharedPreferenceChangeListener { prefs, clave ->
+        when (clave) {
+            AjustesBarra.PRIVADO -> {
+                val nuevo = AjustesBarra.privado(prefs)
+                if (nuevo != privado) aplicarPrivado(nuevo)
+            }
+            AjustesBarra.PANTALLA_GRANDE -> {
+                pantallaGrande = AjustesBarra.pantallaGrande(prefs)
+                presentar()
+            }
+            // v0.2.10 (revisión): escoger motor en Ajustes vuelve a darle una oportunidad a Canary.
+            "motor_local" -> canaryFalloSesion = false
+            // v0.2.10 · Parte 2: «Teclado dividido» cambiado en Ajustes; se redibujan solo las teclas.
+            ModoDividido.CLAVE -> {
+                vista?.dibujarTeclas()
+                presentar()
+            }
+        }
+    }
+    private var aviso: Int? = null
+    private var turnoDictado: SesionDictado.Captura? = null
+    private var cursorObservado: InputConnection? = null
+    private var cursorFuera = false
+    /** Campo abierto ahora (solo su configuración, nunca su texto). Sirve para reconocer reinicios (I-1). */
+    private var campo: CampoEditor? = null
+    private var tipoCampo = 0
+    private var opcionesCampo = 0
+    internal var generacionEditor = 0L
+        private set
+    internal var generacionGesto = 0L
+        private set
+    private fun cambiarDestino() {
+        generacionGesto++
+        vista?.limpiarGestos()
+        descartarSugerencias()
+    }
+    internal val multilinea: Boolean get() = politica.multilínea
+    private val preferencias by lazy { getSharedPreferences("titans_keyboard", MODE_PRIVATE) }
+    /** v0.2.10 · Parte 2: Automático (de fábrica), Siempre o Nunca. */
+    internal val modoDividido: ModoDividido get() = ModoDividido.leer(preferencias)
+    private val memoria by lazy { MemoriaEscritura.de(applicationContext) }
+    private var permiteSugerencias = false
+    private var versionSugerencias = 0L
+    private var actual: PalabraActual? = null
+    private var opciones = emptyList<String>()
+    private var destinoRevision: DestinoRevision? = null
+    private var idiomaCaptura = Idioma.ES
+    private var modoEscritura = ModoEscritura.NATURAL
+    internal var bluetooth = false
+        private set
+    /** v0.2.2: mano con la que el usuario sostiene el teléfono (Insertar a ese lado). */
+    internal var mano = ManoTeclado.DERECHA
+        private set
+    /** v0.2.3 · A: el dictado esconde las teclas hasta Insertar, Cancelar o Cerrar. */
+    internal var vozSinTeclas = false
+        private set
+
+    /**
+     * v0.2.4: «Escuchar» sin selección lee lo copiado sin teclas. El texto solo vive aquí y en la
+     * zona de voz mientras se lee; al terminar o al tocar Parar se borra y vuelven las teclas.
+     * Nunca se guarda ni se escribe en registros.
+     */
+    internal var leyendoCopiado = false
+        private set
+    internal var textoEnLectura = ""
+        private set
+    /** v0.2.6: qué voz suena en la lectura de lo copiado («Voz mejorada» o «Voz del teléfono»). */
+    internal var vozEnLectura: VozLectura? = null
+        private set
+    private var lectorCopiado: LectorCopiado? = null
+
+    /** Empieza a leer lo copiado: esconde las teclas y muestra el texto en grande con «Parar». */
+    private fun leerCopiado(texto: String, idioma: Idioma) {
+        soltarLectura()
+        cambiarDestino()
+        aviso = null
+        ampliado = false
+        destinoRevision = null
+        leyendoCopiado = true
+        textoEnLectura = texto
+        vozEnLectura = null
+        presentar()
+        val lector = lectorCopiado ?: crearLectorCopiado().also { lectorCopiado = it }
+        lector.abrir(texto, idioma)
+    }
+
+    /**
+     * v0.2.6: la voz del teléfono de siempre y, si la app la tiene encendida y con clave, la «Voz
+     * mejorada». Cualquier fallo de la voz mejorada cae a la del teléfono sin perder la lectura.
+     */
+    private fun crearLectorCopiado(): LectorCopiado {
+        val permitido = { leyendoCopiado && revisionPermitida() }
+        val telefono = LectorLocal(this, permitido, ::lecturaConcluida, seguirConAvisoCorto = true) { }
+        return LectorCopiado(
+            voz = { ReglasVozMejorada.de(this) },
+            telefono = object : LectorDeTexto {
+                override fun abrir(texto: String, idioma: Idioma) = telefono.abrir(texto, idioma)
+                override fun cerrar() = telefono.cerrar()
+            },
+            reproductor = ReproductorPcm(this),
+            permitido = permitido,
+            alConcluir = ::lecturaConcluida,
+            alVoz = { cual ->
+                if (leyendoCopiado) {
+                    vozEnLectura = cual
+                    presentar()
+                }
+            },
+        )
+    }
+
+    /** Botón «Parar»: se calla, borra el texto y vuelven las teclas. */
+    internal fun pararLectura() {
+        if (!leyendoCopiado) return
+        soltarLectura()
+        presentar()
+    }
+
+    /** La lectura acabó sola (terminó, falló o otra app tomó el audio): lo mismo que Parar, con aviso. */
+    private fun lecturaConcluida(ultimo: String) {
+        if (!leyendoCopiado) return
+        val fin = FinLectura.de(ultimo)
+        soltarLectura()
+        aviso = when (fin) {
+            FinLectura.TERMINADA -> null
+            FinLectura.PAUSA -> R.string.tk_lectura_pausa
+            FinLectura.OCUPADO -> R.string.tk_lectura_ocupado
+            FinLectura.FALLO -> R.string.tk_lectura_fallo
+        }
+        presentar()
+    }
+
+    /** Detiene la voz, suelta el foco de audio y borra el texto (sin redibujar). */
+    private fun soltarLectura() {
+        val estaba = leyendoCopiado
+        leyendoCopiado = false
+        textoEnLectura = ""
+        vozEnLectura = null
+        if (estaba) lectorCopiado?.cerrar()
+    }
+
+    /** Botón «Teclado»: vuelven las teclas sin perder el texto dictado ni el borrador. */
+    internal fun mostrarTeclas() {
+        // v0.2.8: también devuelve las teclas de una Revisión que se amplió sola (Escuchar o Responder en pantalla baja).
+        if (!ModoVoz.puedeDevolverTeclas(vozSinTeclas, enRevision, ampliado)) return
+        vozSinTeclas = false
+        ampliado = false
+        presentar()
+    }
+    internal val mostrarSugerencias get() = avanzado && permiteSugerencias && !privado &&
+        politica.permiteDictado && memoria.sugerenciasActivas
+    private val enRevision get() = vista?.revision?.activo == true
+    private val avanzado by lazy { resources.getBoolean(R.bool.tk_dictado_avanzado) }
+
+    private val apagar = object : android.content.BroadcastReceiver() {
+        override fun onReceive(contexto: android.content.Context, intent: Intent) {
+            if (intent.action == Intent.ACTION_SCREEN_OFF) cerrarEditor()
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        val filtro = android.content.IntentFilter(Intent.ACTION_SCREEN_OFF)
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(apagar, filtro, RECEIVER_NOT_EXPORTED)
+        else registerReceiver(apagar, filtro)
+        privado = AjustesBarra.privado(preferencias)
+        pantallaGrande = AjustesBarra.pantallaGrande(preferencias)
+        preferencias.registerOnSharedPreferenceChangeListener(cambiosAjustes)
+        // v0.2.10: pantallas en el idioma del teléfono y teclas en el idioma escogido o, si no, en el del teléfono.
+        Interfaz.actualizar(this)
+        teclas.elegirIdioma(Idioma.inicial(preferencias.getString(IDIOMA_TECLAS, null), Interfaz.lenguaDe(this)))
+    }
+
+    override fun onConfigurationChanged(nueva: android.content.res.Configuration) {
+        super.onConfigurationChanged(nueva)
+        Interfaz.actualizar(this)
+    }
+
+    /** v0.2.10: la persona escogió idioma (tecla o selector de Android): se recuerda y se respeta. */
+    private fun guardarIdiomaTeclas() {
+        preferencias.edit().putString(IDIOMA_TECLAS, teclas.idioma.name).apply()
+    }
+
+    override fun onCreateInputView(): View {
+        // v0.2.4: si la vista se rehace (giro o plegado de un plegable) a media lectura, se detiene y vuelven
+        // las teclas; así nunca queda voz sonando sin texto en pantalla ni teclas escondidas sin lectura.
+        soltarLectura()
+        vista?.revision?.cerrar()
+        vista?.limpiarGestos()
+        respuesta.olvidar() // v0.2.7 (corrección): al girar o plegar, «Responder» no queda esperando
+        tecleada.reiniciar() // v0.2.7 (corrección): la palabra en curso se vuelve a empezar
+        return TecladoVista(this, this).also { vista = it; presentar() }
+    }
+
+    override fun onEvaluateFullscreenMode(): Boolean = false
+
+    override fun onStartInput(info: EditorInfo?, restarting: Boolean) {
+        when (transicion(info, restarting)) {
+            TransicionCampo.NUEVO -> cerrarEditor()
+            TransicionCampo.REINICIO_DUDOSO -> soltarDictado()
+            TransicionCampo.REINICIO_MISMO -> Unit
+        }
+        super.onStartInput(info, restarting)
+    }
+
+    override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
+        val paso = transicion(info, restarting)
+        if (paso != TransicionCampo.NUEVO && visible && info != null) {
+            super.onStartInputView(info, restarting)
+            reiniciarMismoCampo(info, paso)
+            return
+        }
+        cerrarEditor()
+        super.onStartInputView(info, restarting)
+        mano = ManoTeclado.leer(preferencias)
+        visible = info != null && currentInputConnection != null
+        val tipo = info?.inputType ?: 0
+        val pistas = pistasDe(info)
+        politica = PoliticaEditor.de(tipo, info?.imeOptions ?: 0, pistas)
+        tipoCampo = tipo
+        opcionesCampo = info?.imeOptions ?: 0
+        campo = if (visible) campoDe(info) else null
+        permiteSugerencias = tipo and android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS == 0 &&
+            tipo and android.text.InputType.TYPE_MASK_VARIATION in setOf(
+                android.text.InputType.TYPE_TEXT_VARIATION_NORMAL, android.text.InputType.TYPE_TEXT_VARIATION_SHORT_MESSAGE,
+                android.text.InputType.TYPE_TEXT_VARIATION_LONG_MESSAGE, android.text.InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT,
+            )
+        if (avanzado && politica.permiteDictado && !privado) {
+            val id = generacionEditor
+            memoria.consultar { if (id == generacionEditor && vigente()) presentar() }
+            prediccion.precargar(teclas.idioma) // v0.2.7: el diccionario grande carga en segundo plano
+        }
+        editor.abrir(currentInputConnection, info?.initialSelStart ?: -1, info?.initialSelEnd ?: -1)
+        vista?.refrescarHaptica()
+        vista?.dibujarTeclas()
+        // v0.2.8: si la app no deja leer el texto, se usa lo que el campo pidió al abrirse (initialCapsMode).
+        revisarMayuscula(respaldo = (info?.initialCapsMode ?: 0) != 0) {
+            info?.getInitialTextBeforeCursor(MayusculaAutomatica.LECTURA, 0) ?: leerAntesDelCursor()
+        }
+        presentar()
+    }
+
+    /** Pistas del campo: texto de ayuda, etiqueta y nombre o id del campo (nunca lo escrito). */
+    private fun pistasDe(info: EditorInfo?): String =
+        listOfNotNull(info?.hintText, info?.label, info?.fieldName).joinToString(" ")
+
+    private fun campoDe(info: EditorInfo?): CampoEditor? {
+        info ?: return null
+        val pistas = pistasDe(info)
+        return CampoEditor(
+            paquete = info.packageName,
+            idCampo = info.fieldId,
+            tipo = info.inputType,
+            opciones = info.imeOptions,
+            pistas = pistas,
+            sensible = !PoliticaEditor.de(info.inputType, info.imeOptions, pistas).permiteDictado,
+        )
+    }
+
+    private fun transicion(info: EditorInfo?, restarting: Boolean): TransicionCampo {
+        val continuo = info != null && editor.cursorContinuo(info.initialSelStart, info.initialSelEnd)
+        return TransicionCampo.decidir(campo, campoDe(info), restarting, continuo, editor.escrituraReciente())
+    }
+
+    /**
+     * I-1: la app reinició el mismo campo. Se renueva la conexión sin subir generacionGesto, así la
+     * tecla que el dedo está pulsando sí se escribe. En un reinicio dudoso se sueltan antes el dictado
+     * y los borradores (podría ser otro campo de la misma página).
+     */
+    private fun reiniciarMismoCampo(info: EditorInfo, paso: TransicionCampo) {
+        if (paso == TransicionCampo.REINICIO_DUDOSO) soltarDictado()
+        val conexion = currentInputConnection
+        visible = conexion != null
+        editor.reconectar(conexion, info.initialSelStart, info.initialSelEnd)
+        campo = campoDe(info)
+        if (cursorObservado != null) {
+            dejarDeObservarCursor()
+            if (sesion.anclaDirecta != null) observarCursor(conexion)
+        }
+        descartarSugerencias()
+        revisarMayuscula()
+        presentar()
+    }
+
+    /**
+     * Reinicio dudoso (R-1 y R-2): puede ser otro campo de la misma página. Se cancela todo lo que podría
+     * caer ahí: la tecla en curso, la variante abierta, el borrado repetido (cambiarDestino sube
+     * generacionGesto), el dictado, los borradores y la revisión. No se redibuja el teclado.
+     */
+    private fun soltarDictado() {
+        generacionEditor++
+        cancelar()
+    }
+
+    /** M-6: mayúscula al empezar oración, solo donde se permite escribir con ayudas (nunca en secretos). */
+    private fun revisarMayuscula(respaldo: Boolean = false, leer: () -> CharSequence? = ::leerAntesDelCursor) {
+        if (!vigente() || enRevision) return
+        val activa = politica.permiteDictado && !privado && MayusculaAutomatica.aplica(tipoCampo, respaldo, leer)
+        if (teclas.mayusculaAutomatica(activa)) vista?.actualizarMayusculas()
+    }
+
+    private fun leerAntesDelCursor(): CharSequence? {
+        if (editor.seleccion || editor.composicion) return null
+        return try { currentInputConnection?.getTextBeforeCursor(MayusculaAutomatica.LECTURA, 0) }
+        catch (_: RuntimeException) { null }
+    }
+
+    override fun onFinishInputView(fin: Boolean) {
+        cerrarEditor()
+        super.onFinishInputView(fin)
+    }
+
+    override fun onFinishInput() {
+        cerrarEditor()
+        super.onFinishInput()
+    }
+
+    override fun onWindowHidden() {
+        cerrarEditor()
+        super.onWindowHidden()
+    }
+
+    override fun onUnbindInput() {
+        cerrarEditor()
+        super.onUnbindInput()
+    }
+
+    override fun onDestroy() {
+        unregisterReceiver(apagar)
+        preferencias.unregisterOnSharedPreferenceChangeListener(cambiosAjustes)
+        cerrarEditor()
+        vista = null
+        worker.shutdown()
+        observacionCursor.shutdown()
+        super.onDestroy()
+    }
+
+    override fun onUpdateSelection(oldStart: Int, oldEnd: Int, newStart: Int, newEnd: Int, candStart: Int, candEnd: Int) {
+        super.onUpdateSelection(oldStart, oldEnd, newStart, newEnd, candStart, candEnd)
+        if (!vigente()) return
+        val composicion = candStart >= 0 || candEnd >= 0
+        // v0.2.7 (corrección): el cursor se movió por algo que no es una tecla (un toque en otro lado,
+        // pegar, la app): la palabra en curso ya no es solo de teclas.
+        if (composicion || !editor.cursorContinuo(newStart, newEnd) && !editor.escrituraReciente()) tecleada.reiniciar()
+        editor.actualizaSeleccion(newStart, newEnd, composicion)
+        // v0.2.2 (I-3): si el cursor se movió fuera de la palabra que el teclado espera, se vuelve a
+        // mirar dónde está; sin palabra en curso, la fila vuelve a los iconos (nunca se queda escondida).
+        val propio = actual?.let { newStart == it.fin && newEnd == newStart && !composicion } == true
+        if (BarraSugerencias.revisarCursor(palabraEnCurso || actual != null, propio)) sugerir()
+        val ancla = sesion.anclaDirecta ?: return
+        if (composicion || !ancla.aceptarSeleccion(oldStart, oldEnd, newStart, newEnd)) interrumpirDirecto()
+    }
+
+    override fun onUpdateCursorAnchorInfo(info: CursorAnchorInfo) {
+        super.onUpdateCursorAnchorInfo(info)
+        val ancla = sesion.anclaDirecta ?: return
+        if (cursorObservado == null || cursorObservado !== currentInputConnection || !vigente() ||
+            info.selectionStart != info.selectionEnd || !ancla.corresponde(info.selectionEnd)
+        ) return
+        val marcas = info.insertionMarkerFlags
+        val fuera = info.insertionMarkerHorizontal.isFinite() &&
+            marcas and CursorAnchorInfo.FLAG_HAS_INVISIBLE_REGION != 0 &&
+            marcas and CursorAnchorInfo.FLAG_HAS_VISIBLE_REGION == 0
+        if (fuera == cursorFuera) return
+        cursorFuera = fuera
+        presentar()
+    }
+
+    override fun onCurrentInputMethodSubtypeChanged(subtipo: InputMethodSubtype?) {
+        super.onCurrentInputMethodSubtypeChanged(subtipo)
+        val idioma = subtipo?.languageTag.orEmpty()
+        if (idioma.isNotEmpty()) {
+            teclas.elegirIdioma(if (idioma.startsWith("es")) Idioma.ES else Idioma.EN)
+            guardarIdiomaTeclas()
+        }
+        vista?.dibujarTeclas()
+    }
+
+    internal fun cambiarIdioma() { descartarSugerencias(); teclas.cambiarIdioma(); guardarIdiomaTeclas(); vista?.dibujarTeclas() }
+    internal fun selectorAndroid() { getSystemService(InputMethodManager::class.java).showInputMethodPicker() }
+    internal fun abrirAjustes() {
+        cancelar()
+        startActivity(Intent().setClassName(packageName, getString(R.string.tk_actividad_ajustes))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+    internal fun bloquearMayusculas() { teclas.bloquearMayusculas(); vista?.actualizarMayusculas() }
+    internal fun mayusculas() { teclas.cambiarMayusculas(); vista?.actualizarMayusculas() }
+    internal fun simbolos() { teclas.cambiarSimbolos(); vista?.dibujarTeclas() }
+    internal fun expandirLectura() {
+        if (resources.configuration.screenHeightDp < 500 && !ampliado) alternarPanel()
+    }
+    internal fun alternarPanel() {
+        if (leyendoCopiado) return
+        if (sesion.estado == SesionDictado.Estado.LISTO && !enRevision && !revisionPermitida()) return
+        ampliado = !ampliado
+        presentar()
+    }
+
+    internal fun editarCampo(accion: Int) {
+        if (!revisionPermitida() || enRevision || !AjustesBarra.ampliadoVisible(ampliado, pantallaGrande, false)) return
+        descartarSugerencias()
+        val aplicada = try { currentInputConnection?.performContextMenuAction(accion) == true }
+            catch (_: RuntimeException) { false }
+        aviso = if (aplicada) null else R.string.tk_edicion_no_disponible
+        presentar()
+    }
+    /** v0.2.8: el escudo salió de la fila; se cambia en Ajustes o manteniendo pulsado el engranaje. */
+    internal fun alternarPrivado() {
+        // v0.2.8 (revisión): el atajo del engranaje no corta una Revisión abierta (Ajustes sí puede cambiarlo).
+        if (enRevision) return
+        aplicarPrivado(!privado)
+        preferencias.edit().putBoolean(AjustesBarra.PRIVADO, privado).apply()
+    }
+    internal val enPrivado: Boolean get() = privado
+    private fun aplicarPrivado(nuevo: Boolean) { cancelar(); privado = nuevo; revisarMayuscula(); presentar() }
+
+    // v0.2.7 · Constructor 1: emojis, estilo en un toque y frases rápidas (PanelEmojis.kt, EstiloRapido.kt, FrasesRapidas.kt).
+    internal fun refrescarTeclado() = presentar()
+    internal fun alternarEmojis() {
+        if (leyendoCopiado || enRevision || sesion.estado != SesionDictado.Estado.LISTO) return
+        descartarSugerencias()
+        vista?.emojis?.alternar()
+        presentar()
+    }
+    internal fun insertarEmoji(texto: String) = escribir(texto)
+    /** Los emojis recientes solo se recuerdan donde el campo permite ayudas (nunca en secretos ni en privado). */
+    internal fun recordarEmojis(): Boolean = politica.permiteDictado && !privado
+    /** Frases rápidas: nunca en contraseñas, PIN, tarjetas, campos sensibles, modo privado ni con el teléfono bloqueado. */
+    internal fun frasesPermitidas(): Boolean = vigente() && ReglasFrases.ofrecer(politica.permiteDictado, privado,
+        getSystemService(android.app.KeyguardManager::class.java).isDeviceLocked)
+    /** Solo con un toque en la frase; se vuelve a comprobar el campo justo antes de escribir. */
+    internal fun insertarFrase(texto: String): Boolean {
+        if (texto.isEmpty() || !frasesPermitidas() || enRevision || sesion.estado != SesionDictado.Estado.LISTO) return false
+        descartarSugerencias()
+        tecleada.reiniciar() // v0.2.7 (corrección): una frase no se aprende
+        val escrito = editor.insertar(currentInputConnection, texto)
+        if (escrito) revisarMayuscula()
+        return escrito
+    }
+    // v0.2.9 · «Mis GIFs»: guardados solo en el teléfono; se envían con commitContent si el campo los acepta.
+    private val gifsDisponibles by lazy { ProveedorGifs.disponible(this) }
+    /** Pestaña GIF: nunca en contraseñas, PIN, tarjetas, campos sensibles, modo privado ni con el teléfono bloqueado. */
+    internal fun gifsPermitidos(): Boolean = vigente() && ReglasGifs.mostrar(politica.permiteDictado, privado,
+        getSystemService(android.app.KeyguardManager::class.java).isDeviceLocked, gifsDisponibles)
+    /** Envía un GIF guardado al campo. Devuelve null si salió, o el texto del motivo si no. */
+    internal fun enviarGif(nombre: String, tipo: TipoGif): Int? {
+        val motivo = ReglasGifs.motivoNoEnvio(gifsPermitidos(), enRevision || sesion.estado != SesionDictado.Estado.LISTO,
+            nombre, tipo, currentInputEditorInfo?.contentMimeTypes)
+        when (motivo) {
+            null -> Unit
+            ReglasGifs.MotivoNoEnvio.NO_AHORA -> return R.string.tk_gifs_no_ahora
+            ReglasGifs.MotivoNoEnvio.NOMBRE -> return R.string.tk_gifs_fallo
+            ReglasGifs.MotivoNoEnvio.NO_ACEPTA -> return R.string.tk_gifs_no_acepta
+            ReglasGifs.MotivoNoEnvio.NO_ACEPTA_VIDEO -> return R.string.tk_gifs_no_acepta_video
+        }
+        descartarSugerencias()
+        val contenido = android.view.inputmethod.InputContentInfo(ProveedorGifs.uri(this, nombre),
+            android.content.ClipDescription(getString(R.string.tk_gifs_titulo), arrayOf(tipo.mime)))
+        val enviado = try {
+            currentInputConnection?.commitContent(contenido,
+                android.view.inputmethod.InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null) == true
+        } catch (_: RuntimeException) { false }
+        return if (enviado) null else R.string.tk_gifs_fallo
+    }
+    /** «Agregar GIF»: abre el selector de archivos del sistema (actividad de Titans Keyboard, sin permisos). */
+    internal fun abrirAgregarGif() {
+        val intent = Intent().setClassName(this, ReglasGifs.ACTIVIDAD_AGREGAR).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (packageManager.resolveActivity(intent, 0) == null) return
+        vista?.emojis?.cerrar()
+        cancelar()
+        startActivity(intent)
+    }
+    internal fun abrirFrases() {
+        vista?.emojis?.cerrar()
+        cancelar()
+        startActivity(Intent(this, FrasesActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+    internal fun estiloActivo(): ModoEscritura = EstiloRapido.leer(preferencias)
+    internal fun cambiarEstilo() {
+        EstiloRapido.avanzar(preferencias)
+        presentar()
+    }
+
+    internal fun revisionPermitida() = avanzado && dictadoPermitido() && sesion.estado == SesionDictado.Estado.LISTO
+
+    private fun seleccionActual(): DestinoRevision? {
+        val conexion = currentInputConnection ?: return null
+        val texto = try { conexion.getSelectedText(0)?.toString().orEmpty() } catch (_: RuntimeException) { return null }
+        if (texto.isNotEmpty() != editor.seleccion || texto.length > 12_000 || editor.composicion) return null
+        val rango = editor.rango
+        if (texto.isNotEmpty() && (rango == null || rango.last - rango.first != texto.length)) return null
+        return DestinoRevision(texto, rango)
+    }
+
+    internal fun revisar(accion: AccionTeclado) {
+        if (!revisionPermitida() || leyendoCopiado) return
+        val panel = vista?.revision ?: return
+        if (enRevision) {
+            panel.actuar(accion)
+            return
+        }
+        val id = generacionEditor
+        val valor = seleccionActual()
+        if (id != generacionEditor || !revisionPermitida()) return
+        if (valor == null) {
+            aviso = R.string.tk_seleccion_invalida
+            presentar()
+            return
+        }
+        // v0.2.3 · C1: Escuchar sin selección lee lo copiado (solo al tocar, nada se guarda).
+        var texto = valor.texto
+        var mensaje: Int? = null
+        if (accion == AccionTeclado.ESCUCHAR && texto.isEmpty()) {
+            val (copiado, sensible) = textoCopiado()
+            when (val lectura = LecturaCopiada.decidir(copiado, sensible)) {
+                is LecturaCopiada.Resultado.Leer -> {
+                    texto = lectura.texto
+                    mensaje = R.string.tk_escuchar_copiado
+                }
+                LecturaCopiada.Resultado.SinTexto -> mensaje = R.string.tk_escuchar_sin_copia
+                LecturaCopiada.Resultado.Sensible -> mensaje = R.string.tk_escuchar_copia_sensible
+                LecturaCopiada.Resultado.Largo -> mensaje = R.string.tk_escuchar_copia_larga
+            }
+            if (texto.isEmpty()) {
+                aviso = mensaje
+                presentar()
+                return
+            }
+        }
+        if (id != generacionEditor || !revisionPermitida()) return
+        // v0.2.4: lo copiado se lee sin teclas ni panel (sin Insertar); lo seleccionado sigue igual.
+        if (mensaje == R.string.tk_escuchar_copiado) {
+            leerCopiado(texto, DetectorIdioma.de(texto, teclas.idioma))
+            return
+        }
+        cambiarDestino()
+        aviso = mensaje
+        ampliado = false
+        destinoRevision = valor
+        // M-5: lo copiado se lee con la voz de su idioma (se adivina); lo seleccionado, con la del teclado.
+        val idioma = if (mensaje == R.string.tk_escuchar_copiado) DetectorIdioma.de(texto, teclas.idioma) else teclas.idioma
+        panel.abrir(texto, accion, ModoEscritura.NATURAL, false, idioma)
+        presentar()
+    }
+
+    /** Lee el portapapeles solo en este momento. Solo texto: no abre archivos ni enlaces de otras apps. */
+    private fun textoCopiado(): Pair<CharSequence?, Boolean> {
+        val gestor = getSystemService(android.content.ClipboardManager::class.java) ?: return null to false
+        val clip = try { gestor.primaryClip } catch (_: RuntimeException) { null } ?: return null to false
+        val extras = clip.description?.extras
+        // Valor de ClipDescription.EXTRA_IS_SENSITIVE (Android 13); muchas apps lo ponen en contraseñas.
+        val sensible = extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true
+        val texto = if (clip.itemCount > 0) clip.getItemAt(0)?.text else null
+        return texto to sensible
+    }
+
+    internal fun insertarRevision(texto: String): Boolean {
+        val id = generacionEditor
+        if (!enRevision || !revisionPermitida() || texto.isBlank() || destinoRevision == null || destinoRevision != seleccionActual() ||
+            id != generacionEditor || !revisionPermitida()
+        ) return false
+        if (!editor.insertar(currentInputConnection, texto)) return false
+        cancelar()
+        return true
+    }
+
+    /** La fila con sugerencias se queda mientras haya una palabra en curso, aunque no haya coincidencias. */
+    private var palabraEnCurso = false
+
+    /** Espacio, signo, cambio de campo o de idioma: la fila vuelve a los iconos. */
+    private fun descartarSugerencias() {
+        versionSugerencias++
+        opciones = emptyList()
+        actual = null
+        palabraEnCurso = false
+        vista?.sugerir(opciones, false)
+    }
+
+    private fun palabraEnCursor(): PalabraActual? {
+        if (!mostrarSugerencias || enRevision || !revisionPermitida() || editor.seleccion || editor.composicion) return null
+        val conexion = currentInputConnection ?: return null
+        val zona = try { conexion.getSurroundingText(41, 1, 0) } catch (_: RuntimeException) { null } ?: return null
+        val pos = zona.selectionStart
+        if (pos != zona.selectionEnd || pos !in 1..zona.text.length || zona.offset < 0) return null
+        return PalabraActual.obtener(zona.text.subSequence(0, pos).toString(), zona.text.getOrNull(pos), zona.offset + pos)
+    }
+
+    private fun sugerir() {
+        // v0.2.2: en cada tecla se invalidan las opciones, pero la fila no se vacía hasta tener la
+        // respuesta nueva; así los iconos y las sugerencias no parpadean al escribir rápido. Un toque
+        // sobre una sugerencia vieja no hace nada, porque opciones queda vacía.
+        versionSugerencias++
+        opciones = emptyList()
+        actual = null
+        if (!mostrarSugerencias || enRevision) {
+            palabraEnCurso = false
+            vista?.sugerir(opciones, false)
+            return
+        }
+        val turno = versionSugerencias
+        vista?.postDelayed({
+            if (turno != versionSugerencias) return@postDelayed
+            val palabra = palabraEnCursor()
+            if (palabra == null) {
+                // v0.2.7: tras «palabra + espacio», la palabra que suele seguir (si hay alguna).
+                val siguientes = siguientesEnCursor()
+                opciones = siguientes
+                palabraEnCurso = siguientes.isNotEmpty()
+                vista?.sugerir(siguientes, siguientes.isNotEmpty())
+                return@postDelayed
+            }
+            if (turno != versionSugerencias) return@postDelayed
+            val idioma = teclas.idioma.name.lowercase()
+            actual = palabra
+            // v0.2.7: corrección guardada, «mi manera de escribir», memoria personal y diccionario grande (máx. 3).
+            opciones = prediccion.completar(
+                palabra.texto, teclas.idioma, memoria.correccion(palabra.texto, idioma), memoria.personales(palabra.texto, idioma),
+            ) { memoria.sugerencias(palabra.texto, idioma) }
+            palabraEnCurso = true
+            vista?.sugerir(opciones, true)
+        }, 65)
+    }
+
+    // ---------- v0.2.7 · Constructor 2: autocompletar, «mi manera de escribir» y Responder ----------
+
+    /** Diccionario grande, motor «mi manera de escribir» (cifrado, solo en el teléfono) y memoria personal. */
+    private val prediccion by lazy { MotorPrediccion(applicationContext) }
+
+    /** Dónde estaba el cursor al ofrecer «la palabra que sigue» (para no escribirla en otro lado). */
+    private var siguienteEn = -1
+
+    /** v0.2.7: tras «palabra + espacio», lo que suele seguir (pares del usuario primero, luego los comunes). */
+    private fun siguientesEnCursor(): List<String> {
+        siguienteEn = -1
+        if (!mostrarSugerencias || enRevision || !revisionPermitida() || editor.seleccion || editor.composicion) return emptyList()
+        val conexion = currentInputConnection ?: return emptyList()
+        val zona = try { conexion.getSurroundingText(40, 1, 0) } catch (_: RuntimeException) { null } ?: return emptyList()
+        val pos = zona.selectionStart
+        if (pos != zona.selectionEnd || pos !in 2..zona.text.length || zona.offset < 0) return emptyList()
+        if (zona.text.getOrNull(pos)?.isLetterOrDigit() == true) return emptyList()
+        val anterior = ExtraerPalabras.anteriorParaSiguiente(zona.text.subSequence(0, pos)) ?: return emptyList()
+        val lista = prediccion.siguientes(anterior, teclas.idioma, mayuscula = false)
+        if (lista.isNotEmpty()) siguienteEn = zona.offset + pos
+        return lista
+    }
+
+    /** Escribe la palabra que sigue y un espacio, solo si el cursor sigue donde se ofreció. */
+    private fun aceptarSiguiente(valor: String) {
+        val id = generacionEditor
+        val esperado = siguienteEn
+        val conexion = currentInputConnection ?: return
+        versionSugerencias++
+        opciones = emptyList()
+        siguienteEn = -1
+        palabraEnCurso = true
+        vista?.sugerir(opciones, true)
+        try {
+            if (!revisionPermitida() || !editor.coincide(conexion) || editor.seleccion || editor.composicion) return
+            val zona = conexion.getSurroundingText(40, 1, 0) ?: return
+            if (zona.selectionStart != zona.selectionEnd || zona.offset + zona.selectionStart != esperado || id != generacionEditor) return
+            val anterior = ExtraerPalabras.anteriorParaSiguiente(zona.text.subSequence(0, zona.selectionStart))
+            tecleada.reiniciar() // v0.2.7 (corrección): este par ya se cuenta aquí abajo
+            if (editor.insertar(conexion, "$valor ")) {
+                if (anterior != null && puedeAprender()) prediccion.manera.registrar(ExtraerPalabras.Escrita(valor, anterior, false))
+                revisarMayuscula()
+            }
+        } catch (_: RuntimeException) {
+            // El anfitrión puede cerrar el editor entre las comprobaciones.
+        } finally {
+            sugerir()
+        }
+    }
+
+    /** Solo donde se permite: nunca contraseñas, PIN, correos, enlaces, números, campos privados ni incógnito. */
+    private fun puedeAprender(): Boolean = avanzado && dictadoPermitido() && !leyendoCopiado &&
+        PoliticaAprendizaje.puede(tipoCampo, opcionesCampo, campo?.pistas.orEmpty(), privado, prediccion.manera.encendido)
+
+    /**
+     * v0.2.7 (corrección): la palabra que el usuario va formando con las teclas en esta sesión. Al separar
+     * solo se aprende si coincide con la palabra antes del cursor: nunca lo pegado ni lo dictado.
+     */
+    private val tecleada = PalabraTecleada()
+
+    /** v0.2.7: tras un espacio o un signo, cuenta la palabra terminada (lo escrito no se guarda entero). */
+    private fun aprenderAlSeparar() {
+        if (!puedeAprender() || editor.seleccion || editor.composicion) {
+            tecleada.reiniciar()
+            return
+        }
+        val antes = try { currentInputConnection?.getTextBeforeCursor(64, 0) } catch (_: RuntimeException) { null }
+        tecleada.tomar(antes?.let { ExtraerPalabras.alSeparar(it) })?.let { prediccion.manera.registrar(it) }
+    }
+
+    /** v0.2.7 · Responder: el estado vive solo en memoria y se olvida al cancelar, insertar o cambiar de campo. */
+    internal val respuesta = AsistenteRespuesta()
+
+    /** v0.2.7 · Responder: mira lo copiado solo en este toque (igual que «Escuchar»); nunca lo envía. */
+    internal fun copiadoParaResponder(): LecturaCopiada.Resultado? {
+        if (!revisionPermitida()) return null
+        val (copiado, sensible) = textoCopiado()
+        return LecturaCopiada.decidir(copiado, sensible)
+    }
+
+    /** v0.2.7 · Responder: cierra la revisión (sin escribir nada) y abre el dictado para la idea de la respuesta. */
+    internal fun dictarRespuesta() {
+        if (!revisionPermitida() || !respuesta.esperandoIdea()) return
+        val guardado = respuesta.copiar()
+        cancelar()
+        respuesta.restaurar(guardado)
+        val antes = turnoDictado
+        microfono()
+        // v0.2.7 (corrección): solo el dictado que arrancó este toque puede preparar la respuesta. Si no
+        // arrancó (sin permiso, micrófono ocupado, otro dictado a medias), no queda nada esperando.
+        val nuevo = turnoDictado
+        if (nuevo != null && nuevo !== antes) respuesta.alDictar(nuevo) else respuesta.olvidar()
+    }
+
+    internal fun aceptarSugerencia(indice: Int) {
+        val valor = opciones.getOrNull(indice) ?: return
+        if (actual == null && siguienteEn >= 0) {
+            aceptarSiguiente(valor)
+            return
+        }
+        val palabra = actual ?: return
+        val id = generacionEditor
+        val conexion = currentInputConnection ?: return
+        if (palabra != palabraEnCursor() || generacionEditor != id || !editor.coincide(conexion)) return
+        // v0.2.2 (I-3): la fila sigue en modo sugerencias (sin opciones activas) para que un segundo
+        // toque no caiga en un icono; se vuelve a mirar la palabra al terminar.
+        versionSugerencias++
+        opciones = emptyList()
+        actual = null
+        palabraEnCurso = true
+        vista?.sugerir(opciones, true)
+        val idioma = teclas.idioma.name.lowercase()
+        conexion.beginBatchEdit()
+        try {
+            if (!conexion.setSelection(palabra.inicio, palabra.fin)) return
+            if (conexion.getSelectedText(0)?.toString() != palabra.texto || id != generacionEditor ||
+                !revisionPermitida() || !editor.coincide(conexion)
+            ) {
+                if (id == generacionEditor && editor.coincide(conexion)) conexion.setSelection(palabra.fin, palabra.fin)
+                return
+            }
+            if (editor.insertar(conexion, valor)) {
+                tecleada.reemplazar(valor) // v0.2.7 (corrección): la sugerencia tocada cuenta como tecleada
+                memoria.aceptar(valor, idioma)
+                revisarMayuscula()
+            }
+        } catch (_: RuntimeException) {
+            // El anfitrión puede cerrar el editor entre las dos comprobaciones.
+        } finally {
+            conexion.endBatchEdit()
+            sugerir()
+        }
+    }
+
+    internal fun escribir(texto: String) {
+        if (vista?.emojis?.escribirBusqueda(texto) == true) return // v0.2.7: buscar emojis, nunca al campo
+        if (enRevision) {
+            if (revisionPermitida()) {
+                vista?.revision?.escribir(texto)
+                if (texto.any(Char::isLetter) && teclas.escribioLetra()) vista?.actualizarMayusculas()
+            }
+            return
+        }
+        interrumpirDirecto()
+        val conexion = currentInputConnection
+        if (visible && editor.insertar(conexion, texto)) {
+            if (texto.any(Char::isLetter) && teclas.escribioLetra()) vista?.actualizarMayusculas()
+            if (texto.all(Char::isLetter)) tecleada.escribio(texto) // v0.2.7 (corrección): solo teclas
+            if (!BarraSugerencias.sigueLaPalabra(texto)) aprenderAlSeparar() // v0.2.7: «mi manera de escribir»
+            else if (!texto.all(Char::isLetter)) tecleada.reiniciar()
+            // v0.2.7: tras un espacio se ofrece la palabra que suele seguir.
+            if (BarraSugerencias.sigueLaPalabra(texto) || texto == " ") sugerir() else descartarSugerencias()
+            if (texto.lastOrNull()?.isWhitespace() == true) revisarMayuscula()
+        }
+    }
+
+    internal fun borrar() {
+        if (vista?.emojis?.borrarBusqueda() == true) return // v0.2.7: borra en la búsqueda de emojis
+        interrumpirDirecto()
+        if (enRevision) {
+            if (revisionPermitida()) vista?.revision?.borrar()
+        } else if (vigente()) {
+            // v0.2.7 (corrección): ⌫ quita la última letra de la palabra en curso; con selección se empieza de nuevo.
+            if (editor.seleccion || editor.composicion) tecleada.reiniciar() else tecleada.borroUna()
+            editor.borrar(currentInputConnection)
+            sugerir()
+            revisarMayuscula()
+        }
+    }
+
+    internal fun mover(derecha: Boolean) {
+        interrumpirDirecto()
+        descartarSugerencias()
+        if (enRevision) {
+            if (revisionPermitida()) vista?.revision?.mover(derecha)
+        } else if (vigente()) {
+            tecleada.reiniciar() // v0.2.7 (corrección): mover el cursor corta la palabra en curso
+            editor.mover(currentInputConnection, derecha)
+            revisarMayuscula()
+        }
+    }
+
+    /**
+     * M-4: Buscar, Ir y Siguiente se ejecutan al tocar ↵. Enviar nunca. Mientras se dicta se conserva
+     * lo de antes (salto de línea o esconder el teclado), para no actuar sobre el campo a medias.
+     */
+    internal fun decisionIntro(enRevision: Boolean): DecisionIntro {
+        val decision = DecisionIntro.de(tipoCampo, opcionesCampo, enRevision)
+        if (decision is DecisionIntro.AccionDelCampo && sesion.estado != SesionDictado.Estado.LISTO) {
+            return DecisionIntro.Ocultar
+        }
+        return decision
+    }
+
+    internal fun intro() {
+        if (vista?.emojis?.terminarBusqueda() == true) return // v0.2.7: ↵ termina la búsqueda de emojis
+        if (!vigente()) return
+        val decision = decisionIntro(enRevision)
+        if (decision is DecisionIntro.AccionDelCampo) {
+            interrumpirDirecto()
+            descartarSugerencias()
+        }
+        val aplicada = DecisionIntro.aplicar(decision, currentInputConnection, ::escribir) { requestHideSelf(0) }
+        if (!aplicada) {
+            aviso = R.string.tk_accion_rechazada
+            presentar()
+        }
+    }
+
+    internal fun microfono() {
+        // v0.2.4: no se dicta mientras se lee lo copiado; el toque solo detiene la lectura.
+        if (leyendoCopiado) {
+            pararLectura()
+            return
+        }
+        if (!dictadoPermitido() || enRevision) return
+        if (sesion.estado == SesionDictado.Estado.PREPARANDO || sesion.estado == SesionDictado.Estado.GRABANDO) {
+            sesion.finalizar()
+            presentar()
+            return
+        }
+        if (sesion.estado != SesionDictado.Estado.LISTO || turnoDictado != null) return
+        if (!permisoMicrofono()) {
+            abrirAjustes()
+            return
+        }
+        cambiarDestino()
+        bluetooth = false
+        idiomaCaptura = teclas.idioma
+        modoEscritura = ModoEscritura.entries.find { it.name == preferencias.getString("redaccion", null) }
+            ?: ModoEscritura.NATURAL
+        // v0.2.7 · Responder: la idea dictada siempre va a la revisión (nunca directo al campo).
+        val pedido = if (avanzado && !respuesta.esperandoIdea() && modoEscritura == ModoEscritura.NATURAL && !preferencias.getBoolean("puntuar", false)) {
+            ModoDictado.leer(this)
+        } else ModoDictado.REVISION
+        val original = generacionEditor
+        val conexion = currentInputConnection
+        val cursor = if (pedido == ModoDictado.DIRECTO) editor.cursorDictado(conexion) else null
+        if (original != generacionEditor || !dictadoPermitido() || !editor.coincide(conexion)) return
+        val origen = if (avanzado && cursor == null) seleccionActual() else DestinoRevision("", null)
+        if (original != generacionEditor || !dictadoPermitido()) return
+        if (origen == null) {
+            aviso = R.string.tk_seleccion_invalida
+            presentar()
+            return
+        }
+        destinoRevision = origen
+        val ancla = cursor?.let { AnclaDictado(it.posicion) }
+        val modo = if (ancla != null) ModoDictado.DIRECTO else ModoDictado.REVISION
+        val captura = sesion.iniciar(permitido = true, modo = modo, ancla = ancla) ?: return
+        aviso = if (pedido != modo) R.string.tk_dictado_revision_campo else null
+        val turno = CoordinadorAudio.compartido.reservar(CoordinadorAudio.Uso.TECLADO)
+        if (turno == null) {
+            sesion.invalidar()
+            aviso = R.string.tk_ocupado
+        } else {
+            if (avanzado) {
+                ampliado = true
+                vozSinTeclas = true
+            }
+            turnoDictado = captura
+            val proveedor = applicationContext as? MotoresLocales
+            val idioma = if (teclas.idioma == Idioma.ES) "es" else "en"
+            // v0.2.10: Vosk solo entiende español; con el teclado en inglés se abre un motor que sí entiende inglés.
+            val seleccionado = MotorLocal.efectivo(
+                if (proveedor == null) MotorLocal.VOSK else MotorLocal.leer(this), idioma,
+                proveedor != null && MotorLocal.memoriaSuficiente(this), proveedor != null,
+            )
+            worker.execute { capturar(captura, turno, proveedor, seleccionado, idioma) }
+            if (ancla != null) observarCursor(conexion)
+        }
+        presentar()
+    }
+
+    internal fun cancelar() {
+        respuesta.olvidar() // v0.2.7 · Responder: nada queda esperando
+        tecleada.reiniciar() // v0.2.7 (corrección): cambiar de campo o insertar corta la palabra en curso
+        soltarLectura()
+        cambiarDestino()
+        destinoRevision = null
+        ampliado = false
+        vista?.revision?.cerrar()
+        sesion.invalidar()
+        dejarDeObservarCursor()
+        aviso = null
+        presentar()
+    }
+
+    internal fun insertarBorrador() {
+        if (!dictadoPermitido()) {
+            cancelar()
+            return
+        }
+        aviso = if (sesion.insertar(editor.destino(currentInputConnection))) null else R.string.tk_no_insertado
+        presentar()
+    }
+
+    private fun capturar(
+        captura: SesionDictado.Captura,
+        turno: CoordinadorAudio.Turno,
+        proveedor: MotoresLocales?,
+        seleccionado: MotorLocal,
+        idioma: String,
+    ) {
+        // R-4: preparado antes de empezar, para no necesitar memoria nueva si falta memoria al final.
+        val liberarBoton = Runnable {
+            if (turnoDictado === captura) {
+                turnoDictado = null
+                presentar()
+            }
+        }
+        var ocupado = false
+        var completo = false
+        var fallo: Throwable? = null
+        val intento = IntentoMotor(seleccionado)
+        val control = captura.control
+        try {
+            val hasta = SystemClock.elapsedRealtime() + 2_000
+            while (control.actual == OrdenDictado.CAPTURAR) {
+                if (turno.tomar()) {
+                    completo = motor.capturar(control, turno::puedeContinuar, eventosDe(captura)) {
+                        abrirMotor(intento, proveedor, idioma)
+                    }
+                    break
+                }
+                if (!turno.sigueReservado() || SystemClock.elapsedRealtime() >= hasta) {
+                    ocupado = true
+                    break
+                }
+                Thread.sleep(25)
+            }
+        } catch (error: Throwable) {
+            // M-5: también OutOfMemoryError, LinkageError y UnsatisfiedLinkError. Un error sin atrapar en
+            // este hilo cerraría el teclado. El contenido y los errores nunca se escriben en logs.
+            fallo = error
+        } finally {
+            try { turno.close() } catch (_: Throwable) { }
+            FinCaptura.avisar(mainExecutor::execute, liberarBoton) {
+                avisarFin(captura, ocupado, completo, fallo, intento)
+            }
+        }
+    }
+
+    /**
+     * v0.2.10: abre el motor; si Canary no abre (memoria, biblioteca…), prueba su respaldo (Vosk, o Whisper
+     * en inglés y en teléfonos de 16 KiB) para que el dictado no se quede sin funcionar. «Motor ocupado» no
+     * cambia de motor: es otro aviso.
+     */
+    private fun abrirMotor(intento: IntentoMotor, proveedor: MotoresLocales?, idioma: String): ReconocedorPcm {
+        val pagina = MotorLocal.pagina()
+        // v0.2.10 (revisión): si Canary ya falló en esta sesión del teclado, se va directo a su respaldo.
+        val motor = MotorLocal.aAbrir(intento.elegido, canaryFalloSesion, idioma, pagina)
+        if (motor != intento.elegido) intento.canaryFallo = true
+        intento.probado = motor
+        if (motor == MotorLocal.VOSK) return VoskDictado.abrir(applicationContext)
+        val app = checkNotNull(proveedor)
+        return try {
+            app.abrir(motor, idioma)
+        } catch (error: Throwable) {
+            val respaldo = MotorLocal.respaldo(motor, idioma, pagina)
+            if (error is MotorOcupadoException || respaldo == null) throw error
+            canaryFalloSesion = true
+            intento.canaryFallo = true
+            intento.probado = respaldo
+            if (respaldo == MotorLocal.VOSK) VoskDictado.abrir(applicationContext) else app.abrir(respaldo, idioma)
+        }
+    }
+
+    /** v0.2.10 (revisión): Canary no abrió en esta sesión del teclado (se olvida al reiniciar o al escoger motor). */
+    @Volatile private var canaryFalloSesion = false
+
+    /** Siempre devuelve el botón de dictar a su estado normal, aunque el motor haya fallado. */
+    private fun avisarFin(
+        captura: SesionDictado.Captura, ocupado: Boolean, completo: Boolean, fallo: Throwable?, intento: IntentoMotor,
+    ) {
+        val control = captura.control
+        val causa = FalloDictado.de(fallo, intento.culpable, MotorLocal.pagina())
+        val avisoMotor = AvisoMotor.de(causa, intento.culpable, intento.canaryYRespaldo)
+        mainExecutor.execute {
+            if (turnoDictado === captura) turnoDictado = null
+            // v0.2.7 (corrección): era el dictado de «Dictar respuesta»; si no llega a la revisión con
+            // texto (vacío, error, interrumpido), se olvida todo para que un dictado normal nunca se envíe.
+            val deRespuesta = respuesta.esDictadoDe(captura)
+            var llevoRespuesta = false
+            if (sesion.esActual(captura)) {
+                dejarDeObservarCursor()
+                if (dictadoPermitido() && permisoMicrofono()) {
+                    val detuvoAntesDeGrabar = control.actual == OrdenDictado.FINALIZAR && sesion.inicioGrabacion == null
+                    val fin = sesion.terminado(captura, completo, recuperar = avanzado && vista != null)
+                    val recuperado = fin == SesionDictado.Fin.RECUPERADO
+                    if (avanzado && (fin == SesionDictado.Fin.BORRADOR || recuperado) && vista != null) {
+                        cambiarDestino()
+                        val texto = sesion.texto
+                        val crudo = sesion.textoCrudo
+                        sesion.invalidar()
+                        ampliado = false
+                        llevoRespuesta = deRespuesta && texto.isNotBlank()
+                        vista?.revision?.abrir(
+                            texto, null, modoEscritura, preferencias.getBoolean("puntuar", false), idiomaCaptura, crudo,
+                            dictado = captura,
+                        )
+                    } else if (fin != SesionDictado.Fin.BORRADOR) {
+                        destinoRevision = null
+                        ampliado = false
+                    }
+                    aviso = when {
+                        avisoMotor != null -> avisoMotor
+                        recuperado -> R.string.tk_recuperado
+                        ocupado -> R.string.tk_ocupado
+                        fin == SesionDictado.Fin.SIN_TEXTO ||
+                            detuvoAntesDeGrabar && fin == SesionDictado.Fin.INTERRUMPIDO -> R.string.tk_sin_texto
+                        fin == SesionDictado.Fin.INTERRUMPIDO -> R.string.tk_interrumpido
+                        else -> null
+                    }
+                } else invalidarConAviso()
+            }
+            if (deRespuesta && !llevoRespuesta) respuesta.olvidar()
+            presentar()
+        }
+    }
+
+    private fun eventosDe(captura: SesionDictado.Captura) = object : EventosDictado {
+        override fun ruta(bluetooth: Boolean) = actualizar(captura) {
+            this@TitansInputMethodService.bluetooth = bluetooth
+        }
+
+        override fun inicio(desde: Long) = actualizar(captura) {
+            aviso = null
+            sesion.graba(captura, desde)
+        }
+
+        override fun parcial(texto: String) = actualizar(captura) { sesion.parcial(captura, texto) }
+
+        override fun confirmar(segmento: SegmentoDictado) = actualizar(captura) {
+            val valor = if (avanzado && permiteSugerencias) {
+                segmento.copy(texto = memoria.corregirDictado(segmento.texto, idiomaCaptura.name.lowercase()))
+            } else segmento
+            if (!sesion.confirmar(captura, valor) { insertarSegmento(captura, it) }) invalidarConAviso()
+        }
+
+        override fun nivel(amplitud: Float) {
+            if (!avanzado) return
+            mainExecutor.execute {
+                if (sesion.esActual(captura) && sesion.estado == SesionDictado.Estado.GRABANDO) {
+                    vista?.nivelDictado(amplitud)
+                }
+            }
+        }
+    }
+
+    private fun insertarSegmento(captura: SesionDictado.Captura, texto: String): Boolean {
+        tecleada.reiniciar() // v0.2.7 (corrección): lo dictado nunca se aprende
+        val ancla = captura.ancla ?: return false
+        val conexion = currentInputConnection
+        val cursor = editor.cursorDictado(conexion)
+        if (!sesion.esActual(captura) || !dictadoPermitido() || !permisoMicrofono() ||
+            !editor.coincide(conexion)
+        ) return false
+        val destino = editor.destino(conexion) ?: return false
+        return try { ancla.insertar(cursor, texto, destino) } catch (_: RuntimeException) { false }
+    }
+
+    private fun interrumpirDirecto() {
+        if (sesion.anclaDirecta == null) return
+        invalidarConAviso()
+        presentar()
+    }
+
+    private fun invalidarConAviso() {
+        destinoRevision = null
+        ampliado = false
+        val directo = sesion.anclaDirecta != null
+        sesion.invalidar()
+        dejarDeObservarCursor()
+        aviso = if (directo) R.string.tk_dictado_directo_interrumpido else R.string.tk_interrumpido
+    }
+
+    private fun observarCursor(conexion: InputConnection?) {
+        if (conexion == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        cursorObservado = conexion
+        observacionCursor.execute {
+            try {
+                conexion.requestCursorUpdates(
+                    InputConnection.CURSOR_UPDATE_IMMEDIATE or InputConnection.CURSOR_UPDATE_MONITOR,
+                    InputConnection.CURSOR_UPDATE_FILTER_INSERTION_MARKER,
+                )
+            } catch (_: RuntimeException) {
+                // La observación es opcional y no interviene en la inserción.
+            }
+        }
+    }
+
+    private fun dejarDeObservarCursor() {
+        val anterior = cursorObservado
+        cursorObservado = null
+        cursorFuera = false
+        if (anterior != null) observacionCursor.execute {
+            try { anterior.requestCursorUpdates(0) } catch (_: RuntimeException) { }
+        }
+    }
+
+    private fun permisoMicrofono() =
+        checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+    private fun actualizar(captura: SesionDictado.Captura, cambio: () -> Unit) {
+        mainExecutor.execute {
+            if (!sesion.esActual(captura)) return@execute
+            if (dictadoPermitido() && permisoMicrofono()) cambio() else invalidarConAviso()
+            presentar()
+        }
+    }
+
+    private fun vigente() = visible && editor.coincide(currentInputConnection)
+    private fun dictadoPermitido() = vigente() && politica.permiteDictado && !privado &&
+        !getSystemService(android.app.KeyguardManager::class.java).isDeviceLocked
+
+    private fun cerrarEditor() {
+        generacionEditor++
+        visible = false
+        campo = null
+        tipoCampo = 0
+        opcionesCampo = 0
+        politica = PoliticaEditor(false, false)
+        editor.abrir(null, -1, -1)
+        vista?.emojis?.cerrar() // v0.2.7: al cambiar de campo se cierra el panel y se olvidan las frases en memoria
+        cancelar()
+    }
+
+    private fun presentar() {
+        // v0.2.4: la lectura de lo copiado solo sigue si está permitida aquí y hay texto; si no, se detiene.
+        if (leyendoCopiado && !ModoVoz.sigueLeyendo(true, revisionPermitida(), textoEnLectura.isNotEmpty())) soltarLectura()
+        // Sin dictado ni revisión, las teclas siempre vuelven (nunca se quedan escondidas).
+        vozSinTeclas = ModoVoz.sigueSinTeclas(vozSinTeclas, sesion.estado == SesionDictado.Estado.LISTO, enRevision)
+        val ventana = window?.window
+        val protegido = CapturasPantalla.tecladoProtegido(
+            visible = visible,
+            permitidas = CapturasPantalla.permitidas(preferencias),
+            campoSensible = !politica.permiteDictado,
+            privadoManual = privado,
+            enRevision = enRevision || leyendoCopiado || vista?.emojis?.mostrandoPrivado == true,
+            dictando = sesion.estado != SesionDictado.Estado.LISTO,
+        )
+        if (protegido) ventana?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        else ventana?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        val liberando = turnoDictado != null && sesion.estado == SesionDictado.Estado.LISTO
+        vista?.presentar(sesion, !politica.permiteDictado, privado,
+            AjustesBarra.ampliadoVisible(ampliado, pantallaGrande, enRevision), aviso, avanzado, liberando, cursorFuera)
+    }
+}

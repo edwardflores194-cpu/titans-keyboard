@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tk_emojis_buscar_descripcion">Search emojis</string>
+    <string name="tk_emojis_grupo">Go to %1$s</string>
+    <string name="tk_frases_descripcion">Quick phrases</string>
+    <string name="tk_gifs_pestana">GIF</string>
+    <string name="tk_gifs_titulo">My GIFs</string>
+    <string name="tk_gifs_descripcion">My GIFs</string>
+    <string name="tk_gifs_ayuda">Tap one to send it. To save a new GIF: in the chat, press and hold it, choose Share and then My GIFs.</string>
+    <string name="tk_gifs_vacio">You don’t have any saved GIFs yet. In the chat, press and hold a GIF, choose Share and then “My GIFs (Titans)”, or tap “Add”.</string>
+    <string name="tk_gifs_agregar">Add</string>
+    <string name="tk_gifs_agregar_gif">Add GIF</string>
+    <string name="tk_gifs_etiqueta_gif">GIF</string>
+    <string name="tk_gifs_etiqueta_mp4">MP4</string>
+    <string name="tk_gifs_uno">Saved GIF %1$d. Tap to send it; press and hold to remove it</string>
+    <string name="tk_gifs_video">Saved short video %1$d (WhatsApp GIF). Tap to send it; press and hold to remove it</string>
+    <string name="tk_gifs_no_acepta">This app doesn’t accept GIFs</string>
+    <string name="tk_gifs_no_acepta_video">This app doesn’t accept this GIF as video (MP4)</string>
+    <string name="tk_gifs_fallo">Couldn’t send it. Try again.</string>
+    <string name="tk_gifs_no_ahora">GIFs can’t be sent here</string>
+    <string name="tk_gifs_quitar_pregunta">Remove this GIF from My GIFs?</string>
+    <string name="tk_gifs_quitar">Remove</string>
+    <string name="tk_gifs_cancelar">Cancel</string>
+    <string name="tk_gifs_quitado">GIF removed</string>
+    <string name="tk_gifs_cargando">Opening your GIFs…</string>
+</resources>

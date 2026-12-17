@@ -1,0 +1,82 @@
+package com.titanskeyboard.keyboard
+
+/**
+ * v0.2.5 · «IA» y «Traducir» con un modelo por Internet (opcional; sin claves pegadas no sale nada).
+ *
+ * El teclado no sabe nada de la red: solo pregunta a la app que lo aloja (su Application) si tiene
+ * una [AyudaNube] encendida. La app Titans Keyboard la implementa; cualquier otra no, y entonces todo
+ * sigue local como siempre. Lo único que se pasa es el texto del panel en el momento en que la persona
+ * toca IA o Traducir; nunca el portapapeles, nunca un campo de contraseña ni el modo privado.
+ */
+interface AyudaNube {
+    /** Verdadero solo si «Usar Internet» está encendido y hay al menos un proveedor listo. */
+    fun encendida(): Boolean
+
+    /**
+     * Pide el texto a la cadena de proveedores. [alTerminar] se llama una sola vez en el hilo
+     * principal (también si todos fallan, con [RespuestaNube.texto] nulo). Devuelve con qué cancelar.
+     */
+    fun pedir(pedido: PedidoNube, alTerminar: (RespuestaNube) -> Unit): CancelarNube
+
+    /**
+     * Un aviso corto si «Usar Internet» está encendido pero no se puede usar por un problema que la
+     * persona debe resolver (p. ej. claves que ya no se pueden leer: «Vuelve a pegar tus claves»).
+     * null si no hay nada que avisar.
+     */
+    fun avisoClaves(): String? = null
+
+    /**
+     * v0.2.10: el interruptor «Corregir el dictado con IA» (encendido de fábrica en la app). Solo tiene
+     * efecto si además [encendida] es verdadero. Otra app que aloje el teclado: apagado.
+     */
+    fun corregirDictado(): Boolean = false
+}
+
+fun interface CancelarNube {
+    fun cancelar()
+}
+
+/** Qué se pide. [accion] y [modo] solo para IA; [origen] es el idioma del texto. */
+data class PedidoNube(
+    val texto: String,
+    val origen: Idioma,
+    val traducir: Boolean,
+    val modo: ModoEscritura? = null,
+    val accion: AccionTexto? = null,
+    /** v0.2.10: solo arreglar palabras mal oídas, puntuación y mayúsculas de un dictado. */
+    val corregirDictado: Boolean = false,
+)
+
+/** [proveedor]: nombre visible de quien respondió (null si no respondió nadie). */
+data class RespuestaNube(val texto: String?, val proveedor: String?)
+
+/**
+ * Las reglas de lo que puede salir a la red, en un solo lugar y comprobables sin teléfono.
+ * El panel las mira al tocar IA o Traducir y otra vez al llegar la respuesta.
+ */
+object ReglasNube {
+    /** Igual que la traducción local: entre 1 y 4.000 caracteres. */
+    const val MAXIMO = 4_000
+
+    /**
+     * [permitida] es `revisionPermitida()` del teclado: campo vigente, no es contraseña ni dato
+     * sensible, no está el modo privado, el teléfono no está bloqueado y no se está dictando.
+     */
+    fun puedeSalir(texto: String, permitida: Boolean, ayuda: AyudaNube?): Boolean =
+        permitida && ayuda != null && texto.isNotBlank() && texto.length <= MAXIMO && ayuda.encendida()
+
+    /**
+     * Internet está encendido y se permitía, pero el texto pasa de [MAXIMO]: no sale nada, se usan las
+     * reglas locales y el panel debe decirlo.
+     */
+    fun demasiadoLargo(texto: String, permitida: Boolean, ayuda: AyudaNube?): Boolean =
+        permitida && ayuda != null && texto.length > MAXIMO && ayuda.encendida()
+
+    val AVISO_LARGO get() = Interfaz.t(
+        "Texto muy largo para Internet (más de 4.000 caracteres) · Se usaron las reglas locales",
+        "Text too long for the internet (over 4,000 characters) · Local rules were used",
+    )
+
+    /** La ayuda de la app que aloja el teclado, si la hay. */
+    fun de(contexto: android.content.Context): AyudaNube? = contexto.applicationContext as? AyudaNube
+}

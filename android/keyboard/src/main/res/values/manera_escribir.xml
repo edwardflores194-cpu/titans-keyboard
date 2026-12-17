@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- v0.2.7 · Constructor 2: pantalla «Mi manera de escribir». -->
+<resources>
+    <string name="tk_manera_titulo">Mi manera de escribir</string>
+    <string name="tk_manera_explica">Cuando escribes una palabra 3 veces, el teclado la aprende y te la sugiere. También aprende qué palabra sueles poner después de otra. Todo se queda solo en este teléfono, cifrado; no sale a Internet ni a la copia de seguridad. Nunca aprende en contraseñas, PIN, correos, enlaces, números, tarjetas, campos privados ni con el modo privado del teclado, y no guarda nada que parezca una clave o un código.</string>
+    <string name="tk_manera_encendido">Aprender mi manera de escribir</string>
+    <string name="tk_manera_apagado_aviso">Apagado: no aprende nada nuevo y no usa lo aprendido. Lo que ya está guardado se queda hasta que lo borres.</string>
+    <string name="tk_manera_resumen">%1$d palabras aprendidas · %2$d todavía contándose · %3$d pares de palabras</string>
+    <string name="tk_manera_vacio">Todavía no hay palabras aprendidas. Escribe normal unos días y aquí irán apareciendo.</string>
+    <string name="tk_manera_fila">%1$s · %2$d veces</string>
+    <string name="tk_manera_borrar">Borrar</string>
+    <string name="tk_manera_borrar_desc">Borrar la palabra %1$s</string>
+    <string name="tk_manera_borrar_todo">Borrar todo lo aprendido</string>
+    <string name="tk_manera_confirmar">Se borran todas las palabras y el orden aprendido. No se puede deshacer.</string>
+    <string name="tk_manera_confirmar_si">Sí, borrar todo</string>
+    <string name="tk_manera_borrado">Listo, se borró todo lo aprendido.</string>
+    <string name="tk_manera_error">No se pudo leer lo aprendido en este teléfono. Puedes borrarlo todo y empezar de nuevo.</string>
+    <string name="tk_manera_fallo">No se pudo borrar. Intenta otra vez.</string>
+    <!-- v0.2.7 (corrección): créditos del diccionario (CC BY-SA 4.0), sin Internet ni permisos nuevos. -->
+    <string name="tk_creditos_diccionario">Créditos del diccionario</string>
+    <string name="tk_creditos_cerrar">Cerrar</string>
+    <string name="tk_creditos_error">No se pudieron leer los créditos. Están en el archivo de licencia del diccionario.</string>
+</resources>

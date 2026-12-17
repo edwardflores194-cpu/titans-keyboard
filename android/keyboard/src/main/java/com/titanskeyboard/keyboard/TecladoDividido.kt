@@ -1,0 +1,118 @@
+package com.titanskeyboard.keyboard
+
+import android.content.SharedPreferences
+
+/**
+ * «Teclado dividido». Se escoge en Ajustes de la app:
+ * - Automático (de fábrica): dividido solo con la pantalla ancha (plegable abierto, tableta).
+ * - Siempre: dividido en cualquier pantalla.
+ * - Nunca: el teclado de siempre.
+ */
+enum class ModoDividido {
+    AUTOMATICO, SIEMPRE, NUNCA;
+
+    fun guardar(preferencias: SharedPreferences) {
+        preferencias.edit().putString(CLAVE, name).apply()
+    }
+
+    companion object {
+        const val CLAVE = "teclado_dividido"
+        fun de(valor: String?): ModoDividido = entries.firstOrNull { it.name == valor } ?: AUTOMATICO
+        fun leer(preferencias: SharedPreferences): ModoDividido = de(preferencias.getString(CLAVE, null))
+    }
+}
+
+/** Una pieza de una mitad: una letra o símbolo, o una de las teclas especiales, con su ancho relativo. */
+internal sealed class PiezaDividida(open val peso: Float) {
+    data class Letra(val texto: String) : PiezaDividida(1f)
+    data class Mayuscula(override val peso: Float) : PiezaDividida(peso)
+    data class Borrar(override val peso: Float) : PiezaDividida(peso)
+    data class Simbolos(override val peso: Float) : PiezaDividida(peso)
+    data class Globo(override val peso: Float) : PiezaDividida(peso)
+    data class Coma(override val peso: Float) : PiezaDividida(peso)
+    data class Espacio(override val peso: Float) : PiezaDividida(peso)
+    data class Punto(override val peso: Float) : PiezaDividida(peso)
+    data class Intro(override val peso: Float) : PiezaDividida(peso)
+}
+
+/** Una fila de una mitad. [proporcion]: parte del ancho de la mitad que ocupa (centrada). [numeros]: fila 1-0. */
+internal data class FilaDividida(val piezas: List<PiezaDividida>, val proporcion: Float, val numeros: Boolean)
+
+internal data class MitadesTeclado(val izquierda: List<FilaDividida>, val derecha: List<FilaDividida>)
+
+/** Reglas puras (sin Android) del teclado dividido: cuándo se activa, qué va en cada mitad y en el centro. */
+internal object TecladoDividido {
+    /** Ancho útil (dp) desde el que «Automático» divide: un plegable abierto y las tabletas pasan; un teléfono normal no. */
+    const val ANCHO_MINIMO_DP = 600
+
+    /** Cuántas teclas de cada fila van a la mitad izquierda (columnas 1-5, Q-T, A-G, Z-B). */
+    const val CORTE = 5
+
+    /** Ancho del hueco central (dp) con los cuatro botones. */
+    const val ANCHO_CENTRO_DP = 76
+
+    /** Alto mínimo de cada botón del centro (dp), el objetivo táctil de Android. */
+    const val ALTO_MINIMO_BOTON_DP = 48
+
+    /** Con el teclado dividido, el teclado puede ocupar hasta este ancho (dp); el normal se queda en 740. */
+    const val ANCHO_MAXIMO_DP = 1200
+
+    const val PESO_MAYUSCULA = 1.42f
+    const val PESO_SIMBOLOS = 1.3f
+    const val PESO_GLOBO = 1.1f
+    const val PESO_COMA = 1f
+    const val PESO_ESPACIO = 2.6f
+    const val PESO_PUNTO = 1f
+    const val PESO_INTRO = 1.5f
+
+    /**
+     * Botones del hueco central, de ARRIBA hacia ABAJO: ✨ IA, emoji, escuchar y micrófono (el micrófono
+     * queda abajo, el más fácil de alcanzar). Orden fijo de diseño (tiene prueba).
+     */
+    val CENTRO: List<AccionTeclado> = listOf(AccionTeclado.IA, AccionTeclado.EMOJI, AccionTeclado.ESCUCHAR, AccionTeclado.DICTAR)
+
+    /** ¿Se dibuja dividido? Sin ancho conocido (0), «Automático» no divide. */
+    fun activo(modo: ModoDividido, anchoDp: Int): Boolean = when (modo) {
+        ModoDividido.SIEMPRE -> true
+        ModoDividido.NUNCA -> false
+        ModoDividido.AUTOMATICO -> anchoDp >= ANCHO_MINIMO_DP
+    }
+
+    /**
+     * Reparte las filas de [filas] (las de `Teclas.filasBase()`: números y tres filas) en dos mitades.
+     * Izquierda: 1-5, QWERT, ASDFG, mayúscula + ZXCVB, y «!#1», globo, coma y espacio.
+     * Derecha: 6-0, YUIOP, HJKLÑ, NM + borrar, y espacio, punto e Intro.
+     * Con símbolos no hay mayúscula (igual que el teclado normal). La barra espaciadora va en las dos mitades
+     * a propósito (un pulgar en cada lado); es la única tecla repetida.
+     */
+    fun mitades(filas: List<List<String>>, simbolos: Boolean): MitadesTeclado {
+        val izquierda = mutableListOf<FilaDividida>()
+        val derecha = mutableListOf<FilaDividida>()
+        for ((indice, fila) in filas.withIndex()) {
+            val izq = fila.take(CORTE).map { PiezaDividida.Letra(it) }
+            val der = fila.drop(CORTE).map { PiezaDividida.Letra(it) }
+            val numeros = indice == 0
+            if (indice == filas.lastIndex) {
+                // Fila de abajo: mayúscula a la izquierda, borrar a la derecha llenando lo que falta.
+                val conMayuscula = if (simbolos) izq else listOf(PiezaDividida.Mayuscula(PESO_MAYUSCULA)) + izq
+                izquierda += FilaDividida(conMayuscula, 1f, numeros)
+                val borrar = PiezaDividida.Borrar((CORTE - der.size).coerceAtLeast(1).toFloat())
+                derecha += FilaDividida(der + borrar, 1f, numeros)
+            } else {
+                izquierda += FilaDividida(izq, proporcion(izq.size), numeros)
+                derecha += FilaDividida(der, proporcion(der.size), numeros)
+            }
+        }
+        izquierda += FilaDividida(listOf(
+            PiezaDividida.Simbolos(PESO_SIMBOLOS), PiezaDividida.Globo(PESO_GLOBO),
+            PiezaDividida.Coma(PESO_COMA), PiezaDividida.Espacio(PESO_ESPACIO),
+        ), 1f, false)
+        derecha += FilaDividida(listOf(
+            PiezaDividida.Espacio(PESO_ESPACIO), PiezaDividida.Punto(PESO_PUNTO), PiezaDividida.Intro(PESO_INTRO),
+        ), 1f, false)
+        return MitadesTeclado(izquierda, derecha)
+    }
+
+    /** Una fila con menos de 5 teclas (HJKL en inglés) se centra con el mismo ancho de tecla que las demás. */
+    private fun proporcion(cantidad: Int): Float = (cantidad.toFloat() / CORTE).coerceIn(.2f, 1f)
+}

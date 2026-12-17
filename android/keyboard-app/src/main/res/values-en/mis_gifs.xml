@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tkg_compartir">My GIFs (Titans)</string>
+    <string name="tkg_agregar_titulo">Add GIF</string>
+    <string name="tkg_guardado">GIF saved to My GIFs</string>
+    <string name="tkg_guardados">GIFs saved to My GIFs: %1$d</string>
+    <string name="tkg_ya_estaba">That GIF was already in My GIFs</string>
+    <string name="tkg_no_guardado">Not saved: %1$s</string>
+    <string name="tkg_mixto">Saved: %1$d · Not saved: %2$d (%3$s)</string>
+    <string name="tkg_motivo_grande">it’s larger than 10 MB</string>
+    <string name="tkg_motivo_tipo">it isn’t a GIF, an animated WebP or an MP4 video</string>
+    <string name="tkg_motivo_lleno">you already have 200 GIFs; remove some to save more</string>
+    <string name="tkg_motivo_leer">the file couldn’t be read</string>
+    <string name="tkg_privado">Private mode is on: nothing was saved</string>
+    <string name="tkg_nada">No GIF arrived to save</string>
+    <string name="tkg_sin_selector">This phone doesn’t have a file picker available</string>
+    <string name="tkg_seccion">My GIFs</string>
+    <string name="tkg_seccion_info">Your saved GIFs stay only on this phone, in the app’s private folder: they don’t go to the gallery, the internet or backups. To save one: in the chat, press and hold the GIF, choose Share and then “My GIFs (Titans)”. On the keyboard: smiley at the top → GIF; one tap sends it.</string>
+    <string name="tkg_seccion_mp4">WhatsApp turns GIFs into a short MP4 video when you share them: they’re saved anyway and only sent to apps that accept video from the keyboard.</string>
+    <string name="tkg_cantidad">Saved: %1$d of %2$d</string>
+    <string name="tkg_quitar_todos">Remove all GIFs</string>
+    <string name="tkg_quitar_todos_aviso">Remove all your saved GIFs? This can’t be undone.</string>
+    <string name="tkg_quitar">Remove</string>
+    <string name="tkg_cancelar">Cancel</string>
+    <string name="tkg_quitados">Your GIFs were removed</string>
+    <string name="tkg_guardando">Saving to My GIFs…</string>
+    <string name="tkg_abriendo_selector">Opening the file picker…</string>
+    <string name="tkg_cancelado">Canceled. What was already copied stayed in My GIFs.</string>
+    <string name="tkg_agotado">It took more than 20 seconds and stopped. What got copied stayed in My GIFs; try again.</string>
+    <string name="tkg_motivo_cancelado">it was canceled</string>
+</resources>

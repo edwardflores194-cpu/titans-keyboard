@@ -63,6 +63,25 @@ class CorrectorPalabrasTest {
         assertEquals("because", primera("becuase", "en"))
         assertEquals("their", primera("thier", "en"))
         assertTrue(corregir("thier", "en").segura)
+        assertEquals("receive", primera("recieve", "en")) // la lista trae «recieve» (rarísima): se arregla igual
+        assertTrue(corregir("recieve", "en").segura)
+        assertEquals("definitely", primera("definately", "en"))
+        assertFalse(corregir("definately", "en").segura) // solo propuesta
+    }
+
+    @Test fun palabrasDelTrabajoDeEdward() {
+        assertEquals("crédito", primera("credito"))
+        assertTrue(corregir("credito").segura)
+        assertEquals("cliente", primera("clinete"))
+        assertEquals("reporte", primera("reprote"))
+        assertEquals("payment", primera("pyment", "en"))
+    }
+
+    @Test fun noCambiaSoloAUnaPalabraPocoComunDelOtroIdioma() {
+        // Con las teclas en español, «destinny» propone «destiny» (inglés) pero no la cambia sola.
+        val r = corregir("destinny")
+        assertEquals("destiny", r.mejor?.palabra)
+        assertFalse(r.segura)
     }
 
     @Test fun separaDosPalabrasPegadasConParConocido() {

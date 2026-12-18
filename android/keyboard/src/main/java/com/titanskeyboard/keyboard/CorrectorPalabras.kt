@@ -195,6 +195,8 @@ internal object CorrectorPalabras {
     private const val TOPE_DISTANCIA_DOS = 20_000
     /** Una corrección automática nunca lleva a una palabra rarísima. */
     private const val RANGO_MAXIMO_SEGURO = 15_000
+    /** …y si solo existe en el otro idioma, tiene que estar entre sus 3.000 más comunes. */
+    private const val RANGO_MAXIMO_OTRO_IDIOMA = 3_000
 
     /** Pares con y sin tilde que son palabras distintas: nunca se cambian solos. */
     private val AMBIGUAS = setOf(
@@ -338,7 +340,7 @@ internal object CorrectorPalabras {
 
         // ¿La palabra tecleada es válida? Entonces solo se proponen arreglos y casi nunca se corrige solo.
         val (lista, segura) = if (valida) decidirValida(palabra, plegada, conTilde, rangos, lexicos, ordenados)
-        else decidirInvalida(plegada, ordenados, lexicos)
+        else decidirInvalida(plegada, ordenados, lexicos, idioma, propiasMinus)
         val final = lista.take(maximo).map { it.copy(palabra = capitalizar(it.palabra, palabra)) }
         // Con mayúscula al empezar la oración puede ser un nombre («Destinny»): solo se corrige solo si el arreglo
         // es de tilde, de letras cruzadas o de palabras pegadas; lo demás queda como propuesta en la barra.
@@ -370,9 +372,12 @@ internal object CorrectorPalabras {
                 }
             }
         }
-        // B) Dos letras cruzadas en una palabra rarísima («teh» → «the»).
+        // B) Dos letras cruzadas en una palabra rarísima («teh» → «the», «recieve» → «receive»).
         if (!conTilde && rangoTecleada >= 25_000) {
-            val c = ordenados.firstOrNull { it.motivo == Motivo.LETRAS_CRUZADAS && rangoDe(it.palabra, lexicos) in 0..1_000 }
+            val c = ordenados.firstOrNull {
+                val r = rangoDe(it.palabra, lexicos)
+                it.motivo == Motivo.LETRAS_CRUZADAS && (r in 0..1_000 || rangoTecleada >= 30_000 && r in 0..5_000 && r * 10 <= rangoTecleada)
+            }
             if (c != null) return listOf(c) to true
         }
         // C) Dos palabras pegadas con par conocido («porfavor»), si la pegada es poco común.
@@ -383,8 +388,8 @@ internal object CorrectorPalabras {
         // Si no: otras tildes como propuesta, y en palabras rarísimas un arreglo muy común (sin corregir solo).
         val propuestas = ordenados.filter { it.motivo == Motivo.TILDE }.toMutableList()
         if (rangoTecleada >= 20_000) {
-            ordenados.filter { it.motivo != Motivo.TILDE && it.costo <= 1.0 && rangoDe(it.palabra, lexicos) in 0..1_000 &&
-                rangoDe(it.palabra, lexicos) * 50 <= rangoTecleada }
+            ordenados.filter { it.motivo != Motivo.TILDE && it.costo <= 1.0 && rangoDe(it.palabra, lexicos) in 0..5_000 &&
+                rangoDe(it.palabra, lexicos) * 20 <= rangoTecleada }
                 .forEach { propuestas += it.copy(motivo = Motivo.RARA) }
         }
         return propuestas to false
@@ -394,12 +399,17 @@ internal object CorrectorPalabras {
         plegada: String,
         ordenados: List<Candidato>,
         lexicos: Map<String, LexicoCorrector>,
+        idioma: String,
+        propias: Set<String>,
     ): Pair<List<Candidato>, Boolean> {
         val mejor = ordenados[0]
         val segundo = ordenados.getOrNull(1)
         val topeCosto = if (plegada.length >= 7) 1.7 else 1.0
         val rango = rangoDe(mejor.palabra.substringBefore(' '), lexicos)
-        val segura = mejor.costo <= topeCosto &&
+        // Cambiar a una palabra que no es común en el idioma de las teclas pide que en el otro sea bien común.
+        val delOtroIdioma = mejor.motivo != Motivo.SEPARAR && mejor.palabra.lowercase(Locale.ROOT) !in propias &&
+            (lexicos[idioma]?.rango(mejor.palabra) ?: -1) !in 0..RANGO_MAXIMO_SEGURO
+        val segura = mejor.costo <= topeCosto && (!delOtroIdioma || rango in 0..RANGO_MAXIMO_OTRO_IDIOMA) &&
             (segundo == null || mejor.puntaje - segundo.puntaje >= MARGEN_SEGURO) &&
             (rango in 0..RANGO_MAXIMO_SEGURO || rango < 0 && mejor.puntaje > Double.NEGATIVE_INFINITY && mejor.motivo != Motivo.SEPARAR)
         return ordenados to segura

@@ -99,8 +99,8 @@ android {
         applicationId = "com.titanskeyboard.app"
         minSdk = 31
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.0.1-beta"
+        versionCode = 3
+        versionName = "1.0.2-beta"
         ndk { abiFilters += "arm64-v8a" }
     }
     // Firma de lanzamiento: SOLO desde variables de entorno (la llave nunca va al repositorio).

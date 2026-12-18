@@ -26,6 +26,7 @@ import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.PopupMenu
+import android.widget.Space
 import android.widget.TextView
 import kotlin.math.abs
 
@@ -473,13 +474,11 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
     private fun dibujarDividido() {
         val estadoTeclas = ime.teclas
         val mitades = TecladoDividido.mitades(estadoTeclas.filasBase(), estadoTeclas.simbolos)
-        val cuerpo = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            isBaselineAligned = false
-            isMotionEventSplittingEnabled = true
-        }
+        // v1.0.2: CuerpoDividido reparte el ancho con TecladoDividido.reparto (mitades pegadas a los bordes).
+        val cuerpo = CuerpoDividido(context, densidad)
         val izquierda = mitad(mitades.izquierda)
         cuerpo.addView(izquierda, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        cuerpo.addView(Space(context), LinearLayout.LayoutParams(0, 0, 0f))
         val columna = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             isMotionEventSplittingEnabled = true
@@ -498,6 +497,7 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
             columna.addView(boton, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
         }
         cuerpo.addView(columna, LinearLayout.LayoutParams(dp(TecladoDividido.ANCHO_CENTRO_DP), LayoutParams.MATCH_PARENT))
+        cuerpo.addView(Space(context), LinearLayout.LayoutParams(0, 0, 0f))
         val derecha = mitad(mitades.derecha)
         cuerpo.addView(derecha, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         teclas.addView(cuerpo, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
@@ -1168,6 +1168,31 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
     }
 
     @SuppressLint("ViewConstructor") // Anchos relativos medidos en la vista del IME.
+    /**
+     * v1.0.2: cuerpo del teclado dividido: mitad, hueco, columna central, hueco, mitad. Al medirse, toma su
+     * ancho real (ya sin márgenes ni lo que tapa Android) y pone los pesos de TecladoDividido.reparto: cada
+     * mitad pegada a su borde y el espacio sobrante vacío junto a la columna central. Así sigue bien al
+     * plegar, girar o cambiar los márgenes seguros sin redibujar las teclas.
+     */
+    private class CuerpoDividido(contexto: Context, private val densidad: Float) : LinearLayout(contexto) {
+        init {
+            orientation = HORIZONTAL
+            isBaselineAligned = false
+            isMotionEventSplittingEnabled = true
+        }
+
+        override fun onMeasure(ancho: Int, alto: Int) {
+            if (childCount == 5 && MeasureSpec.getMode(ancho) != MeasureSpec.UNSPECIFIED) {
+                val reparto = TecladoDividido.reparto(MeasureSpec.getSize(ancho) / densidad)
+                for ((indice, peso) in listOf(0 to reparto.fraccion, 1 to 1f - reparto.fraccion,
+                        3 to 1f - reparto.fraccion, 4 to reparto.fraccion)) {
+                    (getChildAt(indice).layoutParams as LayoutParams).weight = peso
+                }
+            }
+            super.onMeasure(ancho, alto)
+        }
+    }
+
     private class FilaProporcional(contexto: Context, private val proporcion: Float) : LinearLayout(contexto) {
         init {
             isMotionEventSplittingEnabled = true

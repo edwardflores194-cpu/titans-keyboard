@@ -38,6 +38,13 @@ internal sealed class PiezaDividida(open val peso: Float) {
 /** Una fila de una mitad. [proporcion]: parte del ancho de la mitad que ocupa (centrada). [numeros]: fila 1-0. */
 internal data class FilaDividida(val piezas: List<PiezaDividida>, val proporcion: Float, val numeros: Boolean)
 
+/**
+ * v1.0.2: cómo se reparte el ancho del teclado dividido. [fraccion]: parte de su lado que ocupa cada mitad;
+ * [anchoMitadDp]: ancho de cada mitad; [huecoDp]: espacio vacío entre cada mitad y la columna central;
+ * [anchoTeclaDp]: ancho de una tecla de letra (con su separación).
+ */
+internal data class RepartoDividido(val fraccion: Float, val anchoMitadDp: Float, val huecoDp: Float, val anchoTeclaDp: Float)
+
 internal data class MitadesTeclado(val izquierda: List<FilaDividida>, val derecha: List<FilaDividida>)
 
 /** Reglas puras (sin Android) del teclado dividido: cuándo se activa, qué va en cada mitad y en el centro. */
@@ -111,6 +118,31 @@ internal object TecladoDividido {
             PiezaDividida.Espacio(PESO_ESPACIO), PiezaDividida.Punto(PESO_PUNTO), PiezaDividida.Intro(PESO_INTRO),
         ), 1f, false)
         return MitadesTeclado(izquierda, derecha)
+    }
+
+    /**
+     * v1.0.2: cada mitad mide este tanto del ancho que tendría si llenara todo su lado (teclas ≈ 15 % más
+     * angostas; el alto no cambia). La mitad queda pegada a su borde (cerca del pulgar) y lo que sobra queda
+     * vacío entre la mitad y la columna central, que sigue igual y centrada.
+     */
+    const val FRACCION_ANCHO_MITAD = .85f
+
+    /** v1.0.2: la reducción nunca deja una tecla de letra más angosta que esto (dp); si haría falta, se reduce menos. */
+    const val ANCHO_MINIMO_TECLA_DP = 40f
+
+    /**
+     * v1.0.2: reparto del ancho del cuerpo dividido ([anchoDp], ya sin márgenes ni lo que tapa Android).
+     * Orden de izquierda a derecha: mitad, hueco, columna central ([ANCHO_CENTRO_DP]), hueco, mitad.
+     * Si la pantalla es angosta (teléfono con «Siempre»), la fracción sube hacia 1 (sin reducción) para que
+     * la tecla no baje de [ANCHO_MINIMO_TECLA_DP]; si ni sin reducción llega, se queda como antes (fracción 1).
+     */
+    fun reparto(anchoDp: Float): RepartoDividido {
+        val lado = ((anchoDp - ANCHO_CENTRO_DP) / 2f).coerceAtLeast(0f)
+        val teclaLlena = lado / CORTE
+        val fraccion = if (teclaLlena <= 0f) 1f
+        else (ANCHO_MINIMO_TECLA_DP / teclaLlena).coerceIn(FRACCION_ANCHO_MITAD, 1f)
+        val mitad = lado * fraccion
+        return RepartoDividido(fraccion, mitad, lado - mitad, mitad / CORTE)
     }
 
     /** Una fila con menos de 5 teclas (HJKL en inglés) se centra con el mismo ancho de tecla que las demás. */

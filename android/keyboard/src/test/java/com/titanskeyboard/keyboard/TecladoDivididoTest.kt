@@ -127,4 +127,62 @@ class TecladoDivididoTest {
         val alto = medidas.alturaNumeros + 4 * medidas.altura + 5 * medidas.separacionVertical
         assertTrue("alto=$alto", alto / TecladoDividido.CENTRO.size >= TecladoDividido.ALTO_MINIMO_BOTON_DP)
     }
+
+    // ---- v1.0.2: mitades pegadas a los bordes, teclas ≈ 15 % más angostas ----
+
+    /** Ancho del cuerpo dividido sin cortes de Android: como TecladoVista.margenesLaterales (tope de 1200 dp). */
+    private fun cuerpo(ancho: Int, alto: Int): Float =
+        (minOf(ancho, TecladoDividido.ANCHO_MAXIMO_DP) - 2 * ProporcionesTeclado.para(ancho, alto).margen).toFloat()
+
+    private fun antes(anchoCuerpo: Float) = (anchoCuerpo - TecladoDividido.ANCHO_CENTRO_DP) / 2f / TecladoDividido.CORTE
+
+    @Test fun elRepartoSumaElAnchoCompletoConLaColumnaCentralIgual() {
+        for (ancho in listOf(300f, 576f, 647f, 813f, 1172f)) {
+            val r = TecladoDividido.reparto(ancho)
+            assertEquals(ancho, 2 * r.anchoMitadDp + 2 * r.huecoDp + TecladoDividido.ANCHO_CENTRO_DP, .01f)
+            assertEquals(r.anchoMitadDp / TecladoDividido.CORTE, r.anchoTeclaDp, .001f)
+            assertTrue(r.huecoDp >= 0f)
+        }
+        assertEquals(76, TecladoDividido.ANCHO_CENTRO_DP)
+    }
+
+    @Test fun enPantallaAnchaLasTeclasSon15PorCientoMasAngostasYElSobranteQuedaEnMedio() {
+        // Fold abierto vertical, Fold abierto horizontal, tableta y el borde de 600 dp.
+        for ((ancho, alto) in listOf(673 to 841, 841 to 673, 1280 to 800, 600 to 900)) {
+            val c = cuerpo(ancho, alto)
+            val r = TecladoDividido.reparto(c)
+            assertEquals("$ancho", TecladoDividido.FRACCION_ANCHO_MITAD, r.fraccion, .001f)
+            assertEquals("$ancho", antes(c) * .85f, r.anchoTeclaDp, .01f)
+            assertTrue("$ancho tecla=${r.anchoTeclaDp}", r.anchoTeclaDp >= TecladoDividido.ANCHO_MINIMO_TECLA_DP)
+            assertTrue("$ancho hueco=${r.huecoDp}", r.huecoDp > 0f)
+        }
+        // Números concretos (dp), redondeados a 0.1.
+        fun r1(x: Float) = Math.round(x * 10) / 10f
+        TecladoDividido.reparto(cuerpo(673, 841)).let { assertEquals(48.5f, r1(it.anchoTeclaDp)); assertEquals(42.8f, r1(it.huecoDp)) }
+        TecladoDividido.reparto(cuerpo(841, 673)).let { assertEquals(62.6f, r1(it.anchoTeclaDp)); assertEquals(55.3f, r1(it.huecoDp)) }
+        TecladoDividido.reparto(cuerpo(1280, 800)).let { assertEquals(93.2f, r1(it.anchoTeclaDp)); assertEquals(82.2f, r1(it.huecoDp)) }
+        TecladoDividido.reparto(cuerpo(600, 900)).let { assertEquals(42.5f, r1(it.anchoTeclaDp)); assertEquals(37.5f, r1(it.huecoDp)) }
+    }
+
+    @Test fun laReduccionNuncaDejaTeclasDeMenosDe40dpNiCambiaLosTelefonosAngostos() {
+        // Teléfono con «Siempre»: las teclas ya eran de menos de 40 dp; no se reduce nada (igual que antes).
+        for (ancho in listOf(360, 412)) {
+            val r = TecladoDividido.reparto(cuerpo(ancho, 800))
+            assertEquals("$ancho", 1f, r.fraccion, .0001f)
+            assertEquals(0f, r.huecoDp, .0001f)
+        }
+        // Entre medio, la reducción se limita para que la tecla quede justo en 40 dp.
+        for (cuerpoDp in 400..1200) {
+            val r = TecladoDividido.reparto(cuerpoDp.toFloat())
+            val previo = antes(cuerpoDp.toFloat())
+            assertTrue(r.fraccion in TecladoDividido.FRACCION_ANCHO_MITAD..1f)
+            if (previo >= TecladoDividido.ANCHO_MINIMO_TECLA_DP) {
+                assertTrue("cuerpo=$cuerpoDp tecla=${r.anchoTeclaDp}", r.anchoTeclaDp >= TecladoDividido.ANCHO_MINIMO_TECLA_DP - .001f)
+            } else {
+                assertEquals(1f, r.fraccion, .0001f)
+            }
+        }
+        // Sin ancho conocido no se rompe.
+        assertEquals(1f, TecladoDividido.reparto(0f).fraccion, .0001f)
+    }
 }

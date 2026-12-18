@@ -643,9 +643,11 @@ class TitansInputMethodService : InputMethodService() {
         // v1.0.3 (revisión): si la IA puso otra palabra primera en la barra, no se cambia sola (lo que se ve es lo que se escribe).
         if (primeraDeIA != null && primeraDeIA != nueva) return false
         val id = generacionEditor
+        var seleccionada = false // v1.0.3 (revisión): si algo falla con la palabra seleccionada, el cursor vuelve
         conexion.beginBatchEdit()
         try {
             if (!conexion.setSelection(palabra.inicio, palabra.fin)) return false
+            seleccionada = true
             editor.actualizaSeleccion(palabra.inicio, palabra.fin) // v1.0.3 (revisión): la continuidad parte del inicio real
             if (conexion.getSelectedText(0)?.toString() != palabra.texto || id != generacionEditor || !editor.coincide(conexion) ||
                 !editor.insertar(conexion, "$nueva ")
@@ -657,13 +659,29 @@ class TitansInputMethodService : InputMethodService() {
                 }
                 return false
             }
+            seleccionada = false
             sesionCorrector.corregida(palabra.texto, nueva, " ", palabra.inicio + nueva.length + 1)
             tecleada.reemplazar(nueva) // se aprende la palabra bien escrita (si es una sola palabra)
             return true
         } catch (_: RuntimeException) {
+            if (seleccionada) devolverCursor(conexion, id, palabra.fin)
             return false // el anfitrión puede cerrar el editor entre las comprobaciones
         } finally {
             conexion.endBatchEdit()
+        }
+    }
+
+    /**
+     * v1.0.3 (revisión): algo falló (o lanzó una excepción) con la palabra seleccionada: el cursor vuelve a [pos] para que
+     * la palabra no quede seleccionada y la siguiente tecla no la reemplace. Protegido: el anfitrión puede haberse cerrado.
+     */
+    private fun devolverCursor(conexion: InputConnection, id: Long, pos: Int) {
+        try {
+            if (id == generacionEditor && editor.coincide(conexion)) {
+                conexion.setSelection(pos, pos)
+                editor.actualizaSeleccion(pos, pos)
+            }
+        } catch (_: RuntimeException) {
         }
     }
 
@@ -677,9 +695,11 @@ class TitansInputMethodService : InputMethodService() {
         if (pos != zona.selectionEnd || pos !in 0..zona.text.length || zona.offset < 0) return false
         val cursor = zona.offset + pos
         val cambio = sesionCorrector.deshacer(cursor, zona.text.subSequence(0, pos)) ?: return false
+        var seleccionada = false // v1.0.3 (revisión)
         conexion.beginBatchEdit()
         try {
             if (!conexion.setSelection(cursor - cambio.borrar, cursor)) return false
+            seleccionada = true
             editor.actualizaSeleccion(cursor - cambio.borrar, cursor) // v1.0.3 (revisión)
             if (conexion.getSelectedText(0)?.length != cambio.borrar || id != generacionEditor || !editor.coincide(conexion) ||
                 !editor.insertar(conexion, cambio.escribir)
@@ -690,9 +710,11 @@ class TitansInputMethodService : InputMethodService() {
                 }
                 return false
             }
+            seleccionada = false
             tecleada.reemplazar(cambio.escribir)
             return true
         } catch (_: RuntimeException) {
+            if (seleccionada) devolverCursor(conexion, id, cursor)
             return false
         } finally {
             conexion.endBatchEdit()
@@ -932,22 +954,27 @@ class TitansInputMethodService : InputMethodService() {
         palabraEnCurso = true
         vista?.sugerir(opciones, true)
         val idioma = teclas.idioma.name.lowercase()
+        var seleccionada = false // v1.0.3 (revisión)
         conexion.beginBatchEdit()
         try {
             if (!conexion.setSelection(palabra.inicio, palabra.fin)) return
+            seleccionada = true
             if (conexion.getSelectedText(0)?.toString() != palabra.texto || id != generacionEditor ||
                 !revisionPermitida() || !editor.coincide(conexion)
             ) {
                 if (id == generacionEditor && editor.coincide(conexion)) conexion.setSelection(palabra.fin, palabra.fin)
                 return
             }
-            if (editor.insertar(conexion, valor)) {
+            val escrito = editor.insertar(conexion, valor)
+            seleccionada = false
+            if (escrito) {
                 tecleada.reemplazar(valor) // v0.2.7 (corrección): la sugerencia tocada cuenta como tecleada
                 memoria.aceptar(valor, idioma)
                 revisarMayuscula()
             }
         } catch (_: RuntimeException) {
             // El anfitrión puede cerrar el editor entre las dos comprobaciones.
+            if (seleccionada) devolverCursor(conexion, id, palabra.fin) // v1.0.3 (revisión)
         } finally {
             conexion.endBatchEdit()
             sugerir()

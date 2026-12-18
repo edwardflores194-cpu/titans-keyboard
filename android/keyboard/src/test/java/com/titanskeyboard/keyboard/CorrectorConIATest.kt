@@ -319,4 +319,25 @@ class CorrectorConIATest {
         assertTrue(continuidad.continua(10, 10))
         assertFalse(continuidad.continua(18, 18))
     }
+
+    @Test fun siAlgoFallaConLaPalabraSeleccionadaElCursorVuelve() {
+        val servicio = java.io.File("src/main/java/com/titanskeyboard/keyboard/TitansInputMethodService.kt").readText()
+        val ayuda = servicio.substringAfter("private fun devolverCursor(").substringBefore("\n    }\n")
+        assertTrue(ayuda.contains("try {") && ayuda.contains("conexion.setSelection(pos, pos)"))
+        for ((inicio, fin) in listOf(
+            "private fun autocorregirAlEspacio(" to "private fun deshacerCorreccion(",
+            "private fun deshacerCorreccion(" to "/** La fila con sugerencias",
+            "internal fun aceptarSugerencia(" to "private fun aceptarSiguiente(",
+        )) {
+            val bloque = servicio.substringAfter(inicio).substringBefore(fin)
+            val captura = bloque.substringAfter("} catch (_: RuntimeException) {").substringBefore("} finally {")
+            assertTrue(inicio, captura.contains("if (seleccionada) devolverCursor(conexion, id,"))
+        }
+        // Y el aviso de privacidad de la app nombra la ayuda de la IA al corrector.
+        for (carpeta in listOf("values", "values-en")) {
+            val textos = java.io.File("../keyboard-app/src/main/res/$carpeta/strings.xml").readText()
+            val info = textos.substringAfter("name=\"tka_privacidad_info\"").substringBefore("</string>")
+            assertTrue(carpeta, "200" in info)
+        }
+    }
 }

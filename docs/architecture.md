@@ -12,6 +12,7 @@ Gradle modules in `android/`:
 
 - `TitansInputMethodService` — the `InputMethodService`: fields, language, private mode, dictation sessions, tools.
 - `TecladoVista`, `Teclas`, `DisposicionTeclado`, `TecladoDividido` — key layouts and drawing, including the split layout (Automatic ≥ 600 dp, Always, Never).
+- `MargenSeguro` (1.0.1) — keeps the whole keyboard window clear of the Android navigation/gesture bar, side navigation bars, display cutouts and rounded screen corners (Android 15 draws the keyboard window edge to edge when targeting SDK 35). `ProporcionesTeclado` also caps key height by screen height so open foldables and tablets in landscape do not lose half the screen.
 - Dictation: `CapturaDictado` (AudioRecord), `SesionDictado`, `SeguimientoDictado`, `MotorLocal` (engine choice and fallback), `VoskDictado` / `ModeloVoskEspanol`. Modes: *direct* (inserts as you speak) or *with review* (`PanelRevision`).
 - Review panel: `PanelRevision`, `TextoEnRevision`; local tools `RedaccionLocal`, `TraductorLocal`, `FrasesBilingues`; AI correction rules `CorreccionDictado`; reply helper `AsistenteRespuesta`.
 - Writing memory: `ManeraDeEscribir` + `MotorPrediccion` (learned words, encrypted), `MemoriaEscritura` (names and corrections, encrypted), `DiccionarioEscritura` + `assets/diccionario` (wordfreq lists), `Prediccion`.

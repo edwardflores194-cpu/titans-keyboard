@@ -14,7 +14,12 @@ internal data class ProporcionesTeclado(
     companion object {
         fun para(anchoDp: Int, altoDp: Int): ProporcionesTeclado {
             if (altoDp in 1..430) return ProporcionesTeclado(7, 5, 34, 28, 5, 40)
-            val altura = (.095 * anchoDp).roundToInt().coerceIn(34, 53)
+            // v1.0.1: la tecla también se limita por el alto de la pantalla. Así un plegable abierto en
+            // horizontal o una tableta acostada no quedan con el teclado tapando media pantalla. En un
+            // teléfono vertical (360 a 412 de ancho) manda el ancho, como antes.
+            val porAncho = .095 * anchoDp
+            val porAlto = if (altoDp > 0) ALTO_TECLA_POR_ALTO * altoDp else porAncho
+            val altura = minOf(porAncho, porAlto).roundToInt().coerceIn(34, 53)
             return ProporcionesTeclado(
                 margen = (.020 * anchoDp).roundToInt().coerceIn(6, 14),
                 separacion = (.016 * anchoDp).roundToInt().coerceIn(4, 8),
@@ -24,6 +29,9 @@ internal data class ProporcionesTeclado(
                 altoBarra = if (anchoDp >= 600) 46 else 44,
             )
         }
+
+        /** v1.0.1: la tecla no pasa del 6 % del alto de la pantalla (con el mínimo de 34 dp de siempre). */
+        const val ALTO_TECLA_POR_ALTO = .06
 
         fun anchoFila(indice: Int, idioma: Idioma, simbolos: Boolean): Float = when {
             simbolos -> 1f

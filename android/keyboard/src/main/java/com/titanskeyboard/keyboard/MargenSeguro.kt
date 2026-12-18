@@ -14,6 +14,12 @@ import kotlin.math.sqrt
  */
 internal data class EsquinaRedonda(val radio: Float, val centroX: Float, val centroY: Float)
 
+/** v1.0.1: un rectángulo en píxeles de la ventana (como android.graphics.Rect, pero sin Android, para probarlo). */
+internal data class CajaVentana(val izquierda: Int, val arriba: Int, val derecha: Int, val abajo: Int)
+
+/** v1.0.1: cuánto tapa el corte de la cámara cada lado del teclado (píxeles; 0 si no cae encima). */
+internal data class CortesVista(val izquierdo: Int, val derecho: Int, val inferior: Int)
+
 /**
  * v1.0.1: margen que se suma al teclado para que nada quede debajo de la barra de gestos o de los
  * botones de Android, ni cortado por las esquinas redondeadas de la pantalla.
@@ -55,6 +61,41 @@ internal data class MargenSeguro(val inferior: Int, val izquierdo: Int, val dere
             val izquierdo = esquinaIzquierda?.let { lateralNecesario(it, margenIzquierdo, inferior, holgura) } ?: 0
             val derecho = esquinaDerecha?.let { lateralNecesario(it, margenDerecho, inferior, holgura) } ?: 0
             return MargenSeguro(inferior, izquierdo.coerceIn(0, tope), derecho.coerceIn(0, tope))
+        }
+
+        /**
+         * Esquina de abajo a la izquierda vista desde el teclado: Android da el centro en píxeles de la
+         * ventana; aquí se pasa a distancias desde el borde izquierdo y el de abajo de la vista.
+         */
+        fun esquinaIzquierda(radio: Int, centroX: Int, centroY: Int, vista: CajaVentana) =
+            EsquinaRedonda(radio.toFloat(), (centroX - vista.izquierda).toFloat(), (vista.abajo - centroY).toFloat())
+
+        /** Igual para la esquina de abajo a la derecha: distancias desde el borde derecho y el de abajo. */
+        fun esquinaDerecha(radio: Int, centroX: Int, centroY: Int, vista: CajaVentana) =
+            EsquinaRedonda(radio.toFloat(), (vista.derecha - centroX).toFloat(), (vista.abajo - centroY).toFloat())
+
+        /**
+         * Reparte los cortes de la cámara ([cortes], en píxeles de la ventana) entre los lados de la [vista]:
+         * cada corte que cae encima del teclado cuenta para el borde que tenga más cerca. Los que no lo tocan
+         * (la cámara de arriba con el teléfono vertical) no cuentan.
+         */
+        fun clasificarCortes(vista: CajaVentana, cortes: List<CajaVentana>): CortesVista {
+            var izquierdo = 0
+            var derecho = 0
+            var inferior = 0
+            for (corte in cortes) {
+                if (corte.derecha <= vista.izquierda || corte.izquierda >= vista.derecha ||
+                    corte.abajo <= vista.arriba || corte.arriba >= vista.abajo) continue
+                val alIzquierdo = corte.izquierda - vista.izquierda
+                val alDerecho = vista.derecha - corte.derecha
+                val alInferior = vista.abajo - corte.abajo
+                when (minOf(alIzquierdo, alDerecho, alInferior)) {
+                    alIzquierdo -> izquierdo = maxOf(izquierdo, corte.derecha - vista.izquierda)
+                    alDerecho -> derecho = maxOf(derecho, vista.derecha - corte.izquierda)
+                    else -> inferior = maxOf(inferior, vista.abajo - corte.arriba)
+                }
+            }
+            return CortesVista(izquierdo, derecho, inferior)
         }
 
         /** Señal de «de lado no se arregla»: siempre mayor que cualquier tope. */

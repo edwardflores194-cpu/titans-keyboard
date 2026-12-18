@@ -13,7 +13,9 @@ internal data class ProporcionesTeclado(
 ) {
     companion object {
         fun para(anchoDp: Int, altoDp: Int): ProporcionesTeclado {
-            if (altoDp in 1..430) return ProporcionesTeclado(7, 5, 34, 28, 5, 40)
+            // v1.0.1: medidas compactas hasta 520 dp de alto (antes 430). Así los teléfonos grandes acostados
+            // (por ejemplo 853 x 480 o 997 x 448) no quedan con el teclado tapando más de la mitad.
+            if (altoDp in 1..ALTO_COMPACTO_DP) return ProporcionesTeclado(7, 5, 34, 28, 5, 40)
             // v1.0.1: la tecla también se limita por el alto de la pantalla. Así un plegable abierto en
             // horizontal o una tableta acostada no quedan con el teclado tapando media pantalla. En un
             // teléfono vertical (360 a 412 de ancho) manda el ancho, como antes.
@@ -32,6 +34,9 @@ internal data class ProporcionesTeclado(
 
         /** v1.0.1: la tecla no pasa del 6 % del alto de la pantalla (con el mínimo de 34 dp de siempre). */
         const val ALTO_TECLA_POR_ALTO = .06
+
+        /** v1.0.1: hasta este alto (dp) se usan las medidas compactas (teléfono acostado). */
+        const val ALTO_COMPACTO_DP = 520
 
         fun anchoFila(indice: Int, idioma: Idioma, simbolos: Boolean): Float = when {
             simbolos -> 1f

@@ -208,6 +208,12 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
         // v1.0.1: se guardan los insets que Android le da a esta vista y se recalcula el margen seguro.
         setOnApplyWindowInsetsListener { _, insets ->
             insetsRecibidos = insets
+            // El mínimo de abajo (barra de Android + 3 dp) se pone ya, en el mismo cuadro, para que el teclado
+            // no aparezca un instante más bajo y salte. Es seguro: MargenSeguro nunca da menos que esto.
+            val abajo = insets.getInsets(WindowInsets.Type.navigationBars() or WindowInsets.Type.captionBar()).bottom +
+                dp(BASE_INFERIOR_DP)
+            if (paddingBottom < abajo) setPadding(paddingLeft, paddingTop, paddingRight, abajo)
+            // Las esquinas necesitan saber dónde quedó la vista: se afinan después.
             revisarMargenSeguro()
             insets
         }
@@ -395,21 +401,13 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
         val arribaVista = ubicacion[1]
         val derechaVista = izquierdaVista + width
         val abajoVista = arribaVista + height
-        var corteIzquierdo = 0
-        var corteDerecho = 0
-        var corteInferior = 0
-        // El corte de la cámara solo cuenta si de verdad cae encima del teclado (en vertical nunca cae).
-        if (width > 0 && height > 0) ventana?.displayCutout?.boundingRects?.forEach { corte ->
-            if (corte.right <= izquierdaVista || corte.left >= derechaVista || corte.bottom <= arribaVista || corte.top >= abajoVista) return@forEach
-            val alIzquierdo = corte.left - izquierdaVista
-            val alDerecho = derechaVista - corte.right
-            val alInferior = abajoVista - corte.bottom
-            when (minOf(alIzquierdo, alDerecho, alInferior)) {
-                alIzquierdo -> corteIzquierdo = maxOf(corteIzquierdo, corte.right - izquierdaVista)
-                alDerecho -> corteDerecho = maxOf(corteDerecho, derechaVista - corte.left)
-                else -> corteInferior = maxOf(corteInferior, abajoVista - corte.top)
-            }
-        }
+        val vista = CajaVentana(izquierdaVista, arribaVista, derechaVista, abajoVista)
+        val cortes = if (width > 0 && height > 0) {
+            MargenSeguro.clasificarCortes(vista, ventana?.displayCutout?.boundingRects.orEmpty().map { CajaVentana(it.left, it.top, it.right, it.bottom) })
+        } else CortesVista(0, 0, 0)
+        val corteIzquierdo = cortes.izquierdo
+        val corteDerecho = cortes.derecho
+        val corteInferior = cortes.inferior
         val nuevoIzquierdo = maxOf(barras?.left ?: 0, corteIzquierdo)
         val nuevoDerecho = maxOf(barras?.right ?: 0, corteDerecho)
         if (nuevoIzquierdo != insetIzquierdo || nuevoDerecho != insetDerecho) {
@@ -418,10 +416,10 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
         }
         val (margenIzquierdo, margenDerecho) = if (width > 0) margenesLaterales(width) else paddingLeft to paddingRight
         val esquinaIzquierda = if (height > 0) ventana?.getRoundedCorner(android.view.RoundedCorner.POSITION_BOTTOM_LEFT)?.let {
-            EsquinaRedonda(it.radius.toFloat(), (it.center.x - izquierdaVista).toFloat(), (abajoVista - it.center.y).toFloat())
+            MargenSeguro.esquinaIzquierda(it.radius, it.center.x, it.center.y, vista)
         } else null
         val esquinaDerecha = if (height > 0) ventana?.getRoundedCorner(android.view.RoundedCorner.POSITION_BOTTOM_RIGHT)?.let {
-            EsquinaRedonda(it.radius.toFloat(), (derechaVista - it.center.x).toFloat(), (abajoVista - it.center.y).toFloat())
+            MargenSeguro.esquinaDerecha(it.radius, it.center.x, it.center.y, vista)
         } else null
         val nuevo = MargenSeguro.calcular(
             barraInferior = maxOf(barras?.bottom ?: 0, corteInferior),
@@ -453,12 +451,15 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
         if (!unaSola) filaInferiorDerecha?.let { fila ->
             if (fila.paddingRight != derecho) fila.setPadding(fila.paddingLeft, fila.paddingTop, derecho, fila.paddingBottom)
         }
-        // Dictado y «Escuchar» sin teclas, emojis y la Revisión ampliada ocupan el lugar de las teclas.
+        // Dictado y «Escuchar» sin teclas, emojis y la Revisión ampliada ocupan el lugar de las teclas. Solo
+        // el que quedó abajo del todo se estrecha; si las teclas siguen visibles debajo, ninguno.
+        val fondo = (panel.childCount - 1 downTo 0).map(panel::getChildAt).firstOrNull { it.visibility != GONE }
         for (vista in listOf<View>(zonaVoz, emojis, revision)) {
             val parametros = vista.layoutParams as? LinearLayout.LayoutParams ?: continue
-            if (parametros.leftMargin != izquierdo || parametros.rightMargin != derecho) {
-                parametros.leftMargin = izquierdo
-                parametros.rightMargin = derecho
+            val (lado1, lado2) = if (vista === fondo) izquierdo to derecho else 0 to 0
+            if (parametros.leftMargin != lado1 || parametros.rightMargin != lado2) {
+                parametros.leftMargin = lado1
+                parametros.rightMargin = lado2
                 vista.layoutParams = parametros
             }
         }
@@ -778,6 +779,7 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
         }
         acciones.visibility = if (fase == SesionDictado.Estado.LISTO || enCaptura) GONE else VISIBLE
         insertar.visibility = if (borrador) VISIBLE else GONE
+        aplicarLadosSeguros() // v1.0.1: el margen de las esquinas va solo a lo que quedó abajo del todo
     }
 
     private var manoAcciones = ManoTeclado.DERECHA

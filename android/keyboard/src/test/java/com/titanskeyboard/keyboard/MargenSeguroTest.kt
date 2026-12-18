@@ -105,11 +105,18 @@ class MargenSeguroTest {
     @Test fun tecladoNoTapaMediaPantallaEnPantallasObjetivo() {
         // (ancho, alto) en dp: Pixel/Galaxy normal, OnePlus, Fold cerrado, Fold abierto vertical y horizontal,
         // tableta acostada. Teléfono horizontal (alto <= 430) usa las medidas compactas de siempre.
-        val pantallas = listOf(360 to 800, 412 to 915, 344 to 882, 673 to 841, 841 to 673, 1280 to 800, 800 to 390)
+        val pantallas = listOf(
+            360 to 800, 412 to 915, 344 to 882, 673 to 841, 841 to 673, 1280 to 800, 800 to 390,
+            997 to 448, 853 to 480, // teléfonos grandes acostados (antes ~59 % y ~55 %)
+        )
         for ((ancho, alto) in pantallas) {
             val m = ProporcionesTeclado.para(ancho, alto)
             val total = m.altoBarra + ModoVoz.alturaEstimada(m)
-            val limite = if (alto <= 430) .62 else .45
+            val limite = when {
+                alto <= 430 -> .62
+                alto <= ProporcionesTeclado.ALTO_COMPACTO_DP -> .52
+                else -> .45
+            }
             assertTrue("$ancho x $alto: $total dp", total <= limite * alto)
             assertTrue(m.altura >= 34)
         }
@@ -119,5 +126,82 @@ class MargenSeguroTest {
         // El plegable abierto en horizontal ya no usa la tecla de 53 dp.
         assertEquals(40, ProporcionesTeclado.para(841, 673).altura)
         assertEquals(50, ProporcionesTeclado.para(673, 841).altura)
+        // Las medidas revisadas en la v1.0.1 no cambian con el corte compacto de 520 dp.
+        assertEquals(ProporcionesTeclado(7, 6, 34, 28, 9, 44), ProporcionesTeclado.para(360, 800))
+        assertEquals(ProporcionesTeclado(8, 7, 39, 32, 11, 44), ProporcionesTeclado.para(412, 915))
+        assertEquals(ProporcionesTeclado(14, 8, 48, 39, 11, 46), ProporcionesTeclado.para(1280, 800))
+        assertEquals(ProporcionesTeclado(7, 5, 34, 28, 5, 40), ProporcionesTeclado.para(853, 480))
+    }
+
+    @Test fun margenesYEsquinasDistintosEnCadaLado() {
+        // Margen izquierdo pequeño con esquina grande; derecho ancho con esquina pequeña.
+        val izq = esquina(40)
+        val der = esquina(16)
+        val m = MargenSeguro.calcular(0, base, px(4), px(30), izq, der, holgura, tope)
+        assertEquals(tope, m.izquierdo)
+        assertEquals(0, m.derecho)
+        assertTrue(dentro(izq, px(4) + m.izquierdo, m.inferior))
+        assertTrue(dentro(der, px(30) + m.derecho, m.inferior))
+    }
+
+    @Test fun barraNegativaSeTomaComoCero() {
+        assertEquals(MargenSeguro(base, 0, 0), calcular(-50))
+    }
+
+    @Test fun holguraMayorQueElRadioNoPideNada() {
+        val e = EsquinaRedonda(3f, 3f, 3f)
+        assertEquals(MargenSeguro(base, 0, 0), MargenSeguro.calcular(0, base, 0, 0, e, e, 10f, tope))
+    }
+
+    @Test fun densidadAltaTambienQuedaDentroDeLaCurva() {
+        val d = 3.5f
+        fun px35(dp: Int) = (dp * d).roundToInt()
+        val e = px35(44).toFloat().let { EsquinaRedonda(it, it, it) }
+        val margen = px35(7)
+        for (barra in listOf(0, px35(24), px35(48))) {
+            val m = MargenSeguro.calcular(barra, px35(3), margen, margen, e, e, px35(2).toFloat(), px35(12))
+            assertTrue(m.inferior >= barra + px35(3))
+            assertTrue(m.izquierdo <= px35(12))
+            val r = e.radio - px35(2)
+            val dx = (e.centroX - margen - m.izquierdo).coerceAtLeast(0f)
+            val dy = (e.centroY - m.inferior).coerceAtLeast(0f)
+            assertTrue("barra=$barra -> $m", m.inferior >= e.centroY || dx * dx + dy * dy <= (r + 1) * (r + 1))
+        }
+        // Con barra de gestos de 24 dp y esquina de 44 dp ya no hace falta estrechar.
+        assertEquals(0, MargenSeguro.calcular(px35(24), px35(3), margen, margen, e, e, px35(2).toFloat(), px35(12)).izquierdo)
+    }
+
+    @Test fun centroCorridoDeLaEsquina() {
+        // La vista no llega al borde de la pantalla: el centro queda más adentro y más arriba que el radio.
+        val radio = px(30).toFloat()
+        val e = EsquinaRedonda(radio, radio + px(10), radio + px(6))
+        val m = calcular(0, izquierda = e)
+        assertTrue(dentro(e, margenAngosto + m.izquierdo, m.inferior))
+        assertTrue(m.izquierdo in 0..tope)
+    }
+
+    @Test fun esquinasPasanDePixelesDeVentanaADistanciasDeLaVista() {
+        // Ventana de 1080 x 2092 px; el teclado ocupa de y = 1400 a 2092. Esquinas de 105 px.
+        val vista = CajaVentana(0, 1400, 1080, 2092)
+        assertEquals(EsquinaRedonda(105f, 105f, 105f), MargenSeguro.esquinaIzquierda(105, 105, 1987, vista))
+        assertEquals(EsquinaRedonda(105f, 105f, 105f), MargenSeguro.esquinaDerecha(105, 975, 1987, vista))
+        // Si Android dejó el teclado encima de una barra de 126 px, el centro queda debajo de la vista.
+        val encima = CajaVentana(0, 1274, 1080, 1966)
+        assertEquals(-21f, MargenSeguro.esquinaIzquierda(105, 105, 1987, encima).centroY)
+        // Vista corrida 40 px a la derecha en la ventana.
+        assertEquals(65f, MargenSeguro.esquinaIzquierda(105, 105, 1987, CajaVentana(40, 1400, 1080, 2092)).centroX)
+    }
+
+    @Test fun cortesDeCamaraSoloCuentanSiCaenEncimaDelTeclado() {
+        val vista = CajaVentana(0, 1400, 1080, 2092)
+        // Cámara arriba con el teléfono vertical: no toca el teclado.
+        assertEquals(CortesVista(0, 0, 0), MargenSeguro.clasificarCortes(vista, listOf(CajaVentana(500, 0, 580, 90))))
+        // Acostado: la cámara queda a la izquierda y cae sobre el teclado.
+        val acostado = CajaVentana(0, 500, 2092, 1080)
+        assertEquals(CortesVista(90, 0, 0), MargenSeguro.clasificarCortes(acostado, listOf(CajaVentana(0, 480, 90, 600))))
+        assertEquals(CortesVista(0, 90, 0), MargenSeguro.clasificarCortes(acostado, listOf(CajaVentana(2002, 480, 2092, 600))))
+        // Un corte abajo en el centro cuenta para abajo.
+        assertEquals(CortesVista(0, 0, 40), MargenSeguro.clasificarCortes(vista, listOf(CajaVentana(500, 2052, 580, 2092))))
+        assertEquals(CortesVista(0, 0, 0), MargenSeguro.clasificarCortes(vista, emptyList()))
     }
 }

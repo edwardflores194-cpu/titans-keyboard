@@ -1,0 +1,221 @@
+package com.titanskeyboard.keyboard
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/** v1.0.3 · Corrector de palabras sin Internet ni IA, con los diccionarios de verdad del teclado. */
+class CorrectorPalabrasTest {
+    private companion object {
+        val carpeta = File("src/main/assets/diccionario")
+        val es: LexicoCorrector by lazy { LexicoCorrector.desdeTexto(File(carpeta, "palabras-es.txt").readText()) }
+        val en: LexicoCorrector by lazy { LexicoCorrector.desdeTexto(File(carpeta, "palabras-en.txt").readText()) }
+        val ambos by lazy { mapOf("es" to es, "en" to en) }
+    }
+
+    private fun corregir(
+        palabra: String,
+        idioma: String = "es",
+        anterior: String? = null,
+        propias: Set<String> = emptySet(),
+        pares: (String) -> List<String> = { SiguientesBase.para(it, if (idioma == "en") Idioma.EN else Idioma.ES) },
+        alInicio: Boolean = false,
+    ) = CorrectorPalabras.corregir(palabra, anterior, idioma, ambos, propias, pares, alInicio)
+
+    private fun primera(palabra: String, idioma: String = "es") = corregir(palabra, idioma).mejor?.palabra
+
+    @Test fun corrigeErroresComunesEnEspanol() {
+        val kasa = corregir("kasa")
+        assertEquals("casa", kasa.mejor?.palabra)
+        assertTrue(kasa.segura)
+        assertFalse(kasa.palabraValida)
+        val trabjo = corregir("trabjo")
+        assertEquals("trabajo", trabjo.mejor?.palabra)
+        assertTrue(trabjo.segura)
+        assertEquals("gracias", primera("grasias"))
+        assertEquals("ciudad", primera("ciudda"))
+    }
+
+    @Test fun poneLaTildeQueFaltaAunqueLaListaTraigaLaFormaSinTilde() {
+        val r = corregir("tambien")
+        assertTrue(r.palabraValida) // la lista de frecuencias trae «tambien» (mal escrita)
+        assertEquals("también", r.mejor?.palabra)
+        assertTrue(r.segura)
+        assertEquals("mañana", primera("manana"))
+        assertEquals("después", primera("despues"))
+        assertTrue(corregir("informacion").segura)
+    }
+
+    @Test fun noCambiaSoloLosParesConYSinTildeQueSonPalabrasDistintas() {
+        for (p in listOf("esta", "como", "solo", "publico", "trabajo", "termino", "mas", "tu")) {
+            assertFalse("«$p» no debe corregirse solo", corregir(p).segura)
+        }
+    }
+
+    @Test fun ingles() {
+        val teh = corregir("teh", "en")
+        assertEquals("the", teh.mejor?.palabra)
+        assertTrue(teh.segura)
+        assertEquals("because", primera("becuase", "en"))
+        assertEquals("their", primera("thier", "en"))
+        assertTrue(corregir("thier", "en").segura)
+    }
+
+    @Test fun separaDosPalabrasPegadasConParConocido() {
+        val r = corregir("porfavor")
+        assertEquals("por favor", r.mejor?.palabra)
+        assertTrue(r.segura)
+    }
+
+    @Test fun noTocaPalabrasQueExisten() {
+        for (p in listOf("hola", "casa", "gracias", "mañana", "también", "trabajo", "pasa")) {
+            val r = corregir(p)
+            assertTrue("«$p» es válida", r.palabraValida)
+            assertFalse("«$p» no se corrige solo", r.segura)
+        }
+        assertFalse(corregir("house", "en").segura)
+    }
+
+    @Test fun noCorrigeLasDelOtroIdiomaAlMezclar() {
+        // Teclado en español, palabras en inglés (Edward escribe «collection», «charge»…).
+        for (p in listOf("collection", "charge", "late", "payment", "please", "the", "report")) {
+            val r = corregir(p, "es")
+            assertTrue("«$p» existe en inglés", r.palabraValida)
+            assertFalse("«$p» no se corrige", r.segura)
+        }
+        for (p in listOf("gracias", "casa", "hola")) assertFalse(corregir(p, "en").segura)
+    }
+
+    @Test fun nombresPropiosSiglasAbreviaturasYRisasNoSeTocan() {
+        assertTrue(corregir("Kasa").candidatos.isEmpty()) // mayúscula en medio de la oración: nombre propio
+        assertTrue(corregir("Destinny").candidatos.isEmpty())
+        assertTrue(corregir("CFPB").candidatos.isEmpty())
+        assertTrue(corregir("IRS").candidatos.isEmpty())
+        assertTrue(corregir("iPhone").candidatos.isEmpty())
+        for (p in listOf("xq", "tqm", "pls", "lol", "jajaja", "jejeje", "holaaa", "ok")) {
+            assertTrue("«$p»", corregir(p).candidatos.isEmpty())
+        }
+        // Al empezar la oración la mayúscula no es nombre: se corrige y se conserva la mayúscula.
+        val inicio = corregir("Kasa", alInicio = true)
+        assertEquals("Casa", inicio.mejor?.palabra)
+        assertTrue(inicio.segura)
+    }
+
+    @Test fun noCorrigeLoQueNoSonSoloLetrasNiLoMuyCorto() {
+        for (p in listOf("ab", "a", "h0la", "user@mail", "www", "123", "co-op")) {
+            assertFalse("«$p»", corregir(p).segura)
+        }
+        assertTrue(corregir("h0la").candidatos.isEmpty())
+    }
+
+    @Test fun lasPalabrasPropiasNoSeCorrigenYSubenComoCandidatas() {
+        val propias = setOf("Destinny", "Atlas", "titans")
+        val r = corregir("titans", propias = propias)
+        assertTrue(r.palabraValida)
+        assertTrue(r.candidatos.isEmpty())
+        // «titnas» se arregla con la propia (letras cruzadas).
+        assertEquals("titans", corregir("titnas", propias = propias).mejor?.palabra)
+    }
+
+    @Test fun elContextoDecideEntreDosCandidatos() {
+        // «vasa» queda a una letra de «casa», «pasa», «masa», «vaca»…
+        val casa = corregir("vasa", anterior = "mi", pares = { if (it == "mi") listOf("casa") else emptyList() })
+        assertEquals("casa", casa.mejor?.palabra)
+        val pasa = corregir("vasa", anterior = "que", pares = { if (it == "que") listOf("pasa") else emptyList() })
+        assertEquals("pasa", pasa.mejor?.palabra)
+        // Con los pares de fábrica: «buenas nocjes» → «noches».
+        assertEquals("noches", corregir("nocjes", anterior = "buenas").mejor?.palabra)
+    }
+
+    @Test fun palabrasLargasADosLetras() {
+        assertEquals("información", primera("imformasion"))
+        assertEquals("necesitamos", primera("nesesitamos"))
+    }
+
+    @Test fun teclasVecinasPesanMenos() {
+        assertTrue(Distancia.costo("cada", "cass") > Distancia.costo("casa", "cass"))
+        assertTrue(Distancia.vecinas('s', 'a'))
+        assertTrue(Distancia.vecinas('g', 'h'))
+        assertFalse(Distancia.vecinas('q', 'p'))
+        assertEquals(0.7, Distancia.costo("teh", "the"), 1e-9)
+        assertEquals(1, Distancia.osa("kasa", "casa", 2))
+        assertEquals(3, Distancia.osa("abc", "xyz", 2))
+    }
+
+    @Test fun esRapido() {
+        es; en
+        val palabras = listOf("kasa", "trabjo", "tambien", "nesesitamos", "imformasion", "porfavor", "hola", "grasias",
+            "ciudda", "quiero", "desafortunadamante", "responsabilidaz")
+        repeat(30) { palabras.forEach { corregir(it) } } // calentar (JIT)
+        val vueltas = 20
+        var peor = 0.0
+        var total = 0.0
+        for (p in palabras) {
+            val inicio = System.nanoTime()
+            repeat(vueltas) { corregir(p) }
+            val ms = (System.nanoTime() - inicio) / 1e6 / vueltas
+            total += ms
+            if (ms > peor) peor = ms
+        }
+        println("Corrector: %.3f ms por palabra (peor %.3f ms)".format(total / palabras.size, peor))
+        assertTrue("$peor ms en la peor palabra", peor < 10.0)
+    }
+
+    @Test fun sesionDeshaceUnaSolaVezYBloqueaLaPalabra() {
+        val s = SesionCorrector()
+        s.corregida("teh", "the", " ", cursor = 10)
+        assertNull(s.deshacer(11, "hello the ")) // el cursor se movió
+        s.corregida("teh", "the", " ", cursor = 10)
+        val d = s.deshacer(10, "hello the ")
+        assertNotNull(d)
+        assertEquals(Deshacer(4, "teh"), d)
+        assertTrue(s.bloqueada("teh"))
+        assertTrue(s.bloqueada("TEH"))
+        assertNull(s.deshacer(10, "hello the ")) // vale una sola vez
+        s.corregida("kasa", "casa", " ", 5)
+        s.olvidarPendiente()
+        assertNull(s.deshacer(5, "casa "))
+        s.corregida("kasa", "casa", " ", 5)
+        assertNull(s.deshacer(5, "cosa ")) // el texto cambió
+        s.reiniciar()
+        assertFalse(s.bloqueada("teh"))
+    }
+}
+
+/** v1.0.3 · Cómo entra la corrección en la barra de 3 sugerencias (sin Android). */
+class BarraConCorreccionTest {
+    private fun resultado(palabra: String, segura: Boolean, valida: Boolean) =
+        ResultadoCorreccion(listOf(Candidato(palabra, 0.0, 1.0, Motivo.ERROR)), segura, valida)
+
+    @Test fun sinPropuestaLaListaQuedaIgual() {
+        val lista = listOf("casa", "caso", "casi")
+        assertEquals(lista, Prediccion.conCorreccion(lista, null, "cas", false))
+        assertEquals(lista, Prediccion.conCorreccion(lista, ResultadoCorreccion.NADA, "cas", false))
+    }
+
+    @Test fun palabraMalEscritaSinCompletadosVaPrimera() {
+        assertEquals(listOf("casa"), Prediccion.conCorreccion(emptyList(), resultado("casa", false, false), "kasa", false))
+        assertEquals(listOf("trabajo", "trabajos"), Prediccion.conCorreccion(listOf("trabajos"), resultado("trabajo", true, false), "trabjo", false))
+    }
+
+    @Test fun conCompletadosPorPrefijoVaSegundaSalvoQueSeaSegura() {
+        val lista = listOf("trabajo", "trabajar", "trabaja")
+        assertEquals(listOf("trabajo", "trabajan", "trabajar"), Prediccion.conCorreccion(lista, resultado("trabajan", false, false), "trabaj", false))
+        assertEquals(listOf("trabajan", "trabajo", "trabajar"), Prediccion.conCorreccion(lista, resultado("trabajan", true, false), "trabaj", false))
+    }
+
+    @Test fun laCorreccionGuardadaSigueSiendoPrimera() {
+        assertEquals(listOf("Exclusive", "casa", "x"), Prediccion.conCorreccion(listOf("Exclusive", "x", "y"), resultado("casa", true, false), "kasa", true))
+    }
+
+    @Test fun palabraValidaSoloEntraSiEsSeguraOHaySitio() {
+        val llena = listOf("esta", "estas", "estaba")
+        assertEquals(llena, Prediccion.conCorreccion(llena, resultado("está", false, true), "esta", false))
+        assertEquals(listOf("estas", "está"), Prediccion.conCorreccion(listOf("estas"), resultado("está", false, true), "esta", false))
+        assertEquals(listOf("también", "tambien", "x"), Prediccion.conCorreccion(listOf("tambien", "x", "y"), resultado("también", true, true), "tambien", false))
+    }
+}

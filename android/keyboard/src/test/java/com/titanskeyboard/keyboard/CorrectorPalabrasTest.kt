@@ -78,10 +78,12 @@ class CorrectorPalabrasTest {
     }
 
     @Test fun noCambiaSoloAUnaPalabraPocoComunDelOtroIdioma() {
-        // Con las teclas en español, «destinny» propone «destiny» (inglés) pero no la cambia sola.
-        val r = corregir("destinny")
-        assertEquals("destiny", r.mejor?.palabra)
+        // Con las teclas en español, «colection» propone «collection» (inglés) pero no la cambia sola.
+        val r = corregir("colection")
+        assertEquals("collection", r.mejor?.palabra)
         assertFalse(r.segura)
+        // «destinny» está en la lista fija: ni se propone nada (REVISIÓN 2).
+        assertTrue(corregir("destinny").candidatos.isEmpty())
     }
 
     @Test fun separaDosPalabrasPegadasConParConocido() {
@@ -122,8 +124,8 @@ class CorrectorPalabrasTest {
         val inicio = corregir("Kasa", alInicio = true)
         assertEquals("Casa", inicio.mejor?.palabra)
         assertFalse(inicio.segura)
-        assertEquals("Destiny", corregir("Destinny", "en", alInicio = true).mejor?.palabra)
-        assertFalse(corregir("Destinny", "en", alInicio = true).segura)
+        assertTrue(corregir("Destinny", "en", alInicio = true).candidatos.isEmpty()) // lista fija (REVISIÓN 2)
+        assertFalse(corregir("Yanet", "es", alInicio = true).segura)
         val tambien = corregir("Tambien", alInicio = true)
         assertEquals("También", tambien.mejor?.palabra)
         assertTrue(tambien.segura)
@@ -168,6 +170,63 @@ class CorrectorPalabrasTest {
         assertEquals(0.7, Distancia.costo("teh", "the"), 1e-9)
         assertEquals(1, Distancia.osa("kasa", "casa", 2))
         assertEquals(3, Distancia.osa("abc", "xyz", 2))
+    }
+
+    // ---------- REVISIÓN 2 ----------
+
+    @Test fun revision2NoPoneTildesEspanolasAPalabrasInglesas() {
+        val inglesas = listOf("area", "decision", "union", "version", "region", "opinion", "television", "vision",
+            "extension", "conclusion", "reunion", "regimen", "frances", "jose", "peru", "nina")
+        for (p in inglesas) for (idioma in listOf("es", "en")) {
+            assertFalse("«$p» con teclas $idioma no se cambia sola", corregir(p, idioma).segura)
+        }
+        assertFalse(CorrectorPalabras.corregir("decision", null, "en", ambos).segura)
+        // Con teclas en inglés basta con que esté en la lista inglesa.
+        assertFalse(corregir("inversion", "en").segura)
+        // Se sigue proponiendo la tilde en la barra.
+        assertEquals("decisión", corregir("decision", "es").mejor?.palabra)
+    }
+
+    @Test fun revision2VerbosQueFaltanEnLaListaNoSeCambianSolos() {
+        val verbos = listOf("elimino", "autorizo", "organizo", "colaboro", "califico", "instalo", "adopto", "otorgo",
+            "finalizo", "determino", "revelo", "enfrento", "opero", "edito", "alego", "embarco", "insto", "ubico")
+        for (p in verbos) for (idioma in listOf("es", "en")) {
+            assertFalse("«$p» ($idioma)", corregir(p, idioma).segura)
+        }
+        assertEquals("eliminó", corregir("elimino").mejor?.palabra) // pero se propone
+    }
+
+    @Test fun revision2TerminosDeCreditoYNombresFijosNuncaSeTocan() {
+        val fijas = listOf("transunion", "equifax", "experian", "destinny", "exclusive", "atlas", "titans", "croa", "fcra",
+            "fdcpa", "cfpb", "tsr", "glba", "zelle", "venmo", "delaware", "collection", "chargeoff", "late", "payment",
+            "hard", "inquiry", "repossession", "bankruptcy")
+        for (p in fijas) for (forma in listOf(p, p.replaceFirstChar { it.uppercase() }, p.uppercase())) for (idioma in listOf("es", "en")) {
+            for (alInicio in listOf(false, true)) {
+                val r = corregir(forma, idioma, alInicio = alInicio)
+                assertTrue("«$forma» ($idioma) sin propuestas", r.candidatos.isEmpty())
+                assertFalse(r.segura)
+            }
+        }
+        assertTrue("transunion" in CorrectorPalabras.NUNCA_CORREGIR)
+    }
+
+    @Test fun revision2ADosLetrasSoloSePropone() {
+        // «imformasion» queda a dos cambios de «información»: se propone, pero no se cambia sola.
+        val r = corregir("imformasion")
+        assertEquals("información", r.mejor?.palabra)
+        assertFalse(r.segura)
+    }
+
+    @Test fun revision2NombresYPaisesSinTildeSoloSeProponen() {
+        for (p in listOf("jose", "Jose", "mexico", "Mexico", "peru", "Peru", "maria", "raul", "Rodriguez", "Gonzalez")) {
+            for (idioma in listOf("es", "en")) assertFalse("«$p» ($idioma)", corregir(p, idioma, alInicio = true).segura)
+        }
+    }
+
+    @Test fun revision2LaTildeVaPrimera() {
+        val r = corregir("buro")
+        assertEquals("buró", r.mejor?.palabra)
+        assertEquals("duro", r.candidatos.getOrNull(1)?.palabra)
     }
 
     @Test fun esRapido() {

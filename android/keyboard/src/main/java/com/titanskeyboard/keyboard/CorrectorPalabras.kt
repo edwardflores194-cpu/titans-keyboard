@@ -209,6 +209,38 @@ internal object CorrectorPalabras {
 
     private val SIN_RIESGO_DE_NOMBRE = setOf(Motivo.TILDE, Motivo.LETRAS_CRUZADAS, Motivo.SEPARAR)
 
+    /**
+     * REVISIÓN 2 · Palabras que NUNCA se corrigen ni reciben propuestas (en minúscula, con mayúscula inicial o TODO
+     * MAYÚSCULAS): marcas y nombres del trabajo de Edward, leyes y términos de crédito en inglés. Para ampliarla,
+     * añadir la palabra aquí (sin tildes y en minúscula).
+     */
+    val NUNCA_CORREGIR: Set<String> = setOf(
+        "transunion", "equifax", "experian", "destinny", "exclusive", "atlas", "titans", "croa", "fcra", "fdcpa", "cfpb",
+        "tsr", "glba", "zelle", "venmo", "delaware",
+        "collection", "collections", "charge", "chargeoff", "chargeoffs", "off", "late", "payment", "payments", "hard",
+        "inquiry", "inquiries", "repossession", "repossessions", "bankruptcy", "bankruptcies", "student", "loan", "loans",
+    )
+
+    /**
+     * REVISIÓN 2 · Nombres y lugares que en documentos de EE. UU. se escriben sin tilde: la forma con tilde solo se
+     * propone en la barra, nunca se pone sola.
+     */
+    private val NOMBRES_SIN_TILDE = setOf(
+        "jose", "maria", "raul", "ruben", "ivan", "adrian", "hector", "oscar", "martin", "ramon", "simon", "andres", "tomas",
+        "nicolas", "lucia", "sofia", "monica", "angel", "cesar", "jesus", "julian", "sebastian", "joaquin", "ines", "belen",
+        "efrain", "german", "ismael", "rafael", "angela", "veronica", "barbara", "beatriz", "dario", "fabian", "agustin",
+        "mexico", "peru", "panama", "canada", "haiti", "japon", "bogota", "medellin", "neuquen", "rodriguez", "gonzalez",
+        "hernandez", "martinez", "perez", "garcia", "lopez", "sanchez", "ramirez", "gomez", "diaz", "fernandez", "jimenez",
+        "alvarez", "gutierrez", "dominguez", "vazquez", "suarez", "mendez", "nunez", "ibanez", "benitez", "marquez",
+        "echevarria", "echeverria", "monzon", "leon", "colon", "galvan", "roman", "ruiz",
+    )
+
+    /**
+     * Rango en el otro idioma por debajo del cual una palabra se considera de ese idioma (y no se le ponen tildes
+     * solas). Si las teclas están en ese otro idioma, basta con que esté en su lista («inversion» con teclas en inglés).
+     */
+    private const val RANGO_OTRO_IDIOMA_PROTEGIDO = 20_000
+
     /** Abreviaturas y palabras de chat que no se corrigen. */
     private val ABREVIATURAS = setOf(
         "xq", "pq", "porq", "tb", "tmb", "tbn", "tqm", "tkm", "ntp", "npi", "bn", "xd", "dnd", "msj", "grax", "xfa",
@@ -240,6 +272,8 @@ internal object CorrectorPalabras {
         // Nombres propios, siglas, mayúsculas internas, abreviaturas, risas y letras alargadas: no se tocan.
         if (palabra.drop(1).any(Char::isUpperCase)) return ResultadoCorreccion(emptyList(), false, valida)
         if (palabra.first().isUpperCase() && !alInicioDeOracion) return ResultadoCorreccion(emptyList(), false, valida)
+        // REVISIÓN 2: la lista fija va antes que todo (también en TODO MAYÚSCULAS y con mayúscula inicial).
+        if (plegada in NUNCA_CORREGIR) return ResultadoCorreccion(emptyList(), false, true)
         if (esPropia || plegada in ABREVIATURAS || risa.matches(palabra) || letraTriple.containsMatchIn(palabra)) {
             return ResultadoCorreccion(emptyList(), false, valida)
         }
@@ -339,7 +373,7 @@ internal object CorrectorPalabras {
         if (ordenados.isEmpty()) return ResultadoCorreccion(emptyList(), false, valida)
 
         // ¿La palabra tecleada es válida? Entonces solo se proponen arreglos y casi nunca se corrige solo.
-        val (lista, segura) = if (valida) decidirValida(palabra, plegada, conTilde, rangos, lexicos, ordenados)
+        val (lista, segura) = if (valida) decidirValida(palabra, plegada, conTilde, rangos, lexicos, ordenados, idioma)
         else decidirInvalida(plegada, ordenados, lexicos, idioma, propiasMinus)
         val final = lista.take(maximo).map { it.copy(palabra = capitalizar(it.palabra, palabra)) }
         // Con mayúscula al empezar la oración puede ser un nombre («Destinny»): solo se corrige solo si el arreglo
@@ -355,6 +389,7 @@ internal object CorrectorPalabras {
         rangos: Map<String, Int>,
         lexicos: Map<String, LexicoCorrector>,
         ordenados: List<Candidato>,
+        idioma: String,
     ): Pair<List<Candidato>, Boolean> {
         val rangoTecleada = rangos.values.filter { it >= 0 }.minOrNull() ?: Int.MAX_VALUE
         val minus = palabra.lowercase(Locale.ROOT)
@@ -368,7 +403,11 @@ internal object CorrectorPalabras {
                 if (mejor in 0..3_000 && rt >= 8 * (mejor + 1)) {
                     val forma = l.forma(mejor)
                     val c = ordenados.firstOrNull { it.palabra.equals(forma, ignoreCase = true) } ?: continue
-                    return listOf(c) + ordenados.filter { it !== c && it.motivo == Motivo.TILDE } to true
+                    // REVISIÓN 2: si la palabra tecleada es común en el OTRO idioma («decision», «area», «version»)
+                    // o es un nombre o lugar que en EE. UU. va sin tilde («jose», «mexico»), solo se propone.
+                    val delOtro = rangos.any { (otro, r) -> otro != codigo && r >= 0 && (otro == idioma || r < RANGO_OTRO_IDIOMA_PROTEGIDO) }
+                    val segura = !delOtro && plegada !in NOMBRES_SIN_TILDE
+                    return listOf(c) + ordenados.filter { it !== c && it.motivo == Motivo.TILDE } to segura
                 }
             }
         }
@@ -402,10 +441,21 @@ internal object CorrectorPalabras {
         idioma: String,
         propias: Set<String>,
     ): Pair<List<Candidato>, Boolean> {
+        // REVISIÓN 2: si solo falta la tilde («buro» → «buró»), esa va primera aunque haya otra más común.
+        val tilde = ordenados.firstOrNull { it.motivo == Motivo.TILDE }
+        if (tilde != null && tilde !== ordenados[0]) {
+            val rIdioma = lexicos[idioma]?.rango(tilde.palabra) ?: -1
+            val lista = listOf(tilde) + ordenados.filter { it !== tilde }
+            return lista to (rIdioma in 0..RANGO_MAXIMO_SEGURO && plegada !in NOMBRES_SIN_TILDE && !verboPosible(plegada, lexicos))
+        }
         val mejor = ordenados[0]
         val segundo = ordenados.getOrNull(1)
-        val topeCosto = if (plegada.length >= 7) 1.7 else 1.0
+        // REVISIÓN 2: corregir solo pide costo ≤ 1 (a dos letras, «transunion» → «transición», solo se propone).
+        val topeCosto = 1.0
         val rango = rangoDe(mejor.palabra.substringBefore(' '), lexicos)
+        // Un verbo en -o que no está en la lista («elimino», «autorizo», «opero») nunca se cambia solo.
+        if (verboPosible(plegada, lexicos)) return ordenados to false
+        if (mejor.motivo == Motivo.TILDE && plegada in NOMBRES_SIN_TILDE) return ordenados to false
         // Cambiar a una palabra que no es común en el idioma de las teclas pide que en el otro sea bien común.
         val delOtroIdioma = mejor.motivo != Motivo.SEPARAR && mejor.palabra.lowercase(Locale.ROOT) !in propias &&
             (lexicos[idioma]?.rango(mejor.palabra) ?: -1) !in 0..RANGO_MAXIMO_SEGURO
@@ -425,6 +475,16 @@ internal object CorrectorPalabras {
             .map { it to LexicoCorrector.plegar(it) }
         cachePropias = propias to plegadas
         return plegadas
+    }
+
+    /**
+     * REVISIÓN 2: ¿puede ser un verbo válido que falta en la lista? Termina en -o y la raíz con -ó, -a, -as o -ar
+     * existe («elimino»: «eliminó», «elimina»; «opero»: «opera», «operar»).
+     */
+    private fun verboPosible(plegada: String, lexicos: Map<String, LexicoCorrector>): Boolean {
+        if (plegada.length < 4 || !plegada.endsWith('o')) return false
+        val raiz = plegada.dropLast(1)
+        return listOf("a", "as", "ar").any { fin -> lexicos.values.any { it.rangoPlegado(raiz + fin) >= 0 } }
     }
 
     private fun rangoDe(forma: String, lexicos: Map<String, LexicoCorrector>): Int =

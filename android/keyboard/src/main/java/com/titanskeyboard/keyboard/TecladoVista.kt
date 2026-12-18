@@ -1167,13 +1167,13 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
         const val MAXIMO_LATERAL_DP = 12
     }
 
-    @SuppressLint("ViewConstructor") // Anchos relativos medidos en la vista del IME.
     /**
      * v1.0.2: cuerpo del teclado dividido: mitad, hueco, columna central, hueco, mitad. Al medirse, toma su
      * ancho real (ya sin márgenes ni lo que tapa Android) y pone los pesos de TecladoDividido.reparto: cada
      * mitad pegada a su borde y el espacio sobrante vacío junto a la columna central. Así sigue bien al
      * plegar, girar o cambiar los márgenes seguros sin redibujar las teclas.
      */
+    @SuppressLint("ViewConstructor") // Se crea solo desde la vista del IME.
     private class CuerpoDividido(contexto: Context, private val densidad: Float) : LinearLayout(contexto) {
         init {
             orientation = HORIZONTAL
@@ -1193,6 +1193,7 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
         }
     }
 
+    @SuppressLint("ViewConstructor") // Anchos relativos medidos en la vista del IME.
     private class FilaProporcional(contexto: Context, private val proporcion: Float) : LinearLayout(contexto) {
         init {
             isMotionEventSplittingEnabled = true

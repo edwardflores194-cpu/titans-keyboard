@@ -52,3 +52,17 @@ name) is only auto-corrected for accents, swapped letters or two joined words; o
 The local engine uses no network and stores nothing: the list of words not to correct and the pending undo live in
 memory only and are cleared when the field changes. Learned words keep the same rules as before (encrypted,
 on the phone).
+
+## Optional AI helper ("Improve the spell checker with AI")
+
+- **Off by default** (`AjustesNube.PALABRAS_DE_FABRICA = false`); the app offers to turn it on once in
+  *Internet and keys*. Changing the factory value is that one constant (then update PRIVACY.md 2b and the
+  `tkn_corregir_palabras_*` texts).
+- Only with *Use internet* on, a key (or ChatGPT) and this switch on. Only for a word the local engine marks as
+  misspelled, with local candidates, no saved correction and no prefix completion, after a 350 ms pause.
+- What is sent: the current sentence (up to 200 characters before the cursor), the word and up to 5 local
+  candidates. Never in passwords, sensitive fields, username fields or security questions (mother's maiden
+  name), private mode, or if the sentence looks like private data. At most 20 requests a minute; 2 s timeout.
+- The AI can only reorder the candidates or propose one word within edit distance 2. It only changes the
+  suggestion bar; if it puts a different word first, autocorrect on space does not replace the word.
+- The short in-memory cache is cleared when the field changes or private mode is turned on.

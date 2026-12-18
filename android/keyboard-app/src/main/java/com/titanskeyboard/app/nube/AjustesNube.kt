@@ -83,23 +83,33 @@ class AjustesNube(private val cajon: Cajon) {
     }
 
     /**
-     * v1.0.3 · «Mejorar el corrector con IA»: ENCENDIDO de fábrica, pero solo actúa con «Usar Internet» encendido y
-     * algún proveedor con clave o ChatGPT conectado. «1» encendido, «0» apagado a propósito, sin guardar = de fábrica.
+     * v1.0.3 · «Mejorar el corrector con IA»: de fábrica según [PALABRAS_DE_FABRICA] (hoy APAGADO, hasta que Edward
+     * decida); solo actúa con «Usar Internet» encendido y algún proveedor con clave o ChatGPT conectado.
+     * «1» encendido, «0» apagado a propósito, sin guardar = el valor de fábrica. Lo guardado se respeta siempre.
      */
     var corregirPalabras: Boolean
-        get() = cajon.leer("corregir_palabras") != "0"
+        get() = when (cajon.leer("corregir_palabras")) {
+            "1" -> true
+            "0" -> false
+            else -> PALABRAS_DE_FABRICA
+        }
         set(valor) = cajon.guardar("corregir_palabras", if (valor) "1" else "0")
 
     /**
-     * v1.0.3 · Migración de una sola vez, igual que [migrar0210]: quien ya tenía claves o ChatGPT, o ya vio el aviso de
-     * Internet, y nunca guardó este interruptor, NO empieza a enviar oraciones mientras escribe sin enterarse: queda
-     * apagado y «Internet y claves» le muestra un aviso con «Encender». Una instalación nueva sigue encendida.
+     * v1.0.3 · Una sola vez, para quien nunca guardó este interruptor:
+     * - Apagado de fábrica ([PALABRAS_DE_FABRICA] falso): «Internet y claves» muestra una vez el aviso con «Encender».
+     * - Encendido de fábrica: igual que [migrar0210], quien ya tenía claves o ChatGPT, o ya vio el aviso de Internet,
+     *   NO empieza a enviar oraciones sin enterarse: queda apagado y con el aviso. Una instalación nueva queda encendida.
      */
     fun migrarPalabras(hayClavesOTokens: Boolean) {
         if (cajon.leer("migrado_palabras") == "1") return
-        if (cajon.leer("corregir_palabras") == null && (hayClavesOTokens || avisoVisto)) {
-            cajon.guardar("corregir_palabras", "0")
-            cajon.guardar("aviso_palabras", "1")
+        if (cajon.leer("corregir_palabras") == null) {
+            if (!PALABRAS_DE_FABRICA) {
+                cajon.guardar("aviso_palabras", "1")
+            } else if (hayClavesOTokens || avisoVisto) {
+                cajon.guardar("corregir_palabras", "0")
+                cajon.guardar("aviso_palabras", "1")
+            }
         }
         cajon.guardar("migrado_palabras", "1")
     }
@@ -213,4 +223,12 @@ class AjustesNube(private val cajon: Cajon) {
     var reconectarPlan: Boolean
         get() = cajon.leer("chatgpt_reconectar") == "1"
         set(valor) = cajon.guardar("chatgpt_reconectar", if (valor) "1" else null)
+
+    companion object {
+        /**
+         * v1.0.3 · Valor de fábrica de «Mejorar el corrector con IA». APAGADO hasta que Edward decida; para encenderlo de
+         * fábrica basta poner `true` aquí (y ajustar PRIVACY.md 2b, docs/word-correction.md y tkn_corregir_palabras_info).
+         */
+        const val PALABRAS_DE_FABRICA = false
+    }
 }

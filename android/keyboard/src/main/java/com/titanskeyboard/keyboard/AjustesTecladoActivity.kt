@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.RadioButton
@@ -64,9 +65,30 @@ class AjustesTecladoActivity : Activity() {
         }
         panel.addView(opciones)
         agregarPruebaHaptica(panel)
+        agregarCorrector(panel)
         setContentView(ScrollView(this).apply {
             setFillViewport(true)
             addView(panel)
+        })
+    }
+
+    /** v1.0.3: encender o apagar el corrector de palabras (encendido de fábrica). */
+    private fun agregarCorrector(panel: LinearLayout) {
+        val preferencias = getSharedPreferences("titans_keyboard", MODE_PRIVATE)
+        panel.addView(CheckBox(this).apply {
+            setText(R.string.tk_corrector)
+            setTextColor(BLANCO)
+            textSize = 17f
+            minHeight = dp(48)
+            buttonTintList = android.content.res.ColorStateList.valueOf(DORADO)
+            isChecked = AjustesCorrector.encendido(preferencias)
+            setOnCheckedChangeListener { _, valor -> AjustesCorrector.guardar(preferencias, valor) }
+            setPadding(paddingLeft, dp(20), paddingRight, paddingBottom)
+        })
+        panel.addView(TextView(this).apply {
+            setText(R.string.tk_corrector_info)
+            setTextColor(BLANCO)
+            setPadding(0, dp(4), 0, dp(12))
         })
     }
 

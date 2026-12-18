@@ -600,6 +600,89 @@ class TitansInputMethodService : InputMethodService() {
         return true
     }
 
+    // ---------- v1.0.3 · Corrector de palabras (sin Internet ni IA) ----------
+
+    /** La última autocorrección (para deshacerla con ⌫) y las palabras que no se vuelven a corregir en este campo. */
+    internal val sesionCorrector = SesionCorrector()
+
+    /**
+     * Solo donde hay sugerencias (nunca contraseñas, PIN, correos, enlaces, números, campos privados, modo
+     * privado ni incógnito), con el ajuste encendido y sin selección ni texto en composición.
+     */
+    private fun puedeCorregir(): Boolean = AjustesCorrector.encendido(preferencias) && mostrarSugerencias && !enRevision &&
+        revisionPermitida() && !leyendoCopiado && !editor.seleccion && !editor.composicion
+
+    /** Lo que propone el corrector para [palabra] (con la palabra anterior como contexto), o null. */
+    private fun corregirEnCursor(palabra: PalabraActual): ResultadoCorreccion? {
+        if (!puedeCorregir()) return null
+        val antes = try { currentInputConnection?.getTextBeforeCursor(64, 0) } catch (_: RuntimeException) { null } ?: return null
+        val escrita = ExtraerPalabras.alSeparar("$antes ") ?: return null
+        if (escrita.palabra != palabra.texto) return null
+        val idioma = teclas.idioma
+        return try {
+            prediccion.corregir(palabra.texto, escrita.anterior, escrita.alInicio, idioma, memoria.personales(palabra.texto, idioma.name.lowercase()))
+        } catch (_: RuntimeException) { null }
+    }
+
+    /**
+     * Al dar espacio: si el corrector está muy seguro, cambia la palabra y escribe el espacio en un solo paso
+     * (sin texto duplicado). Nunca en campos de usuario o nombre, ni con una palabra que el usuario ya deshizo.
+     */
+    private fun autocorregirAlEspacio(conexion: InputConnection?): Boolean {
+        if (conexion == null || !puedeCorregir() || PoliticaAprendizaje.pistaSinAprender(campo?.pistas.orEmpty())) return false
+        val palabra = palabraEnCursor() ?: return false
+        if (sesionCorrector.bloqueada(palabra.texto)) return false
+        val resultado = corregirEnCursor(palabra) ?: return false
+        val nueva = resultado.mejor?.palabra?.takeIf { resultado.segura && it != palabra.texto } ?: return false
+        val id = generacionEditor
+        conexion.beginBatchEdit()
+        try {
+            if (!conexion.setSelection(palabra.inicio, palabra.fin)) return false
+            if (conexion.getSelectedText(0)?.toString() != palabra.texto || id != generacionEditor || !editor.coincide(conexion) ||
+                !editor.insertar(conexion, "$nueva ")
+            ) {
+                // Se deja el cursor donde estaba, para que el espacio normal no reemplace la palabra.
+                if (id == generacionEditor && editor.coincide(conexion)) conexion.setSelection(palabra.fin, palabra.fin)
+                return false
+            }
+            sesionCorrector.corregida(palabra.texto, nueva, " ", palabra.inicio + nueva.length + 1)
+            tecleada.reemplazar(nueva) // se aprende la palabra bien escrita (si es una sola palabra)
+            return true
+        } catch (_: RuntimeException) {
+            return false // el anfitrión puede cerrar el editor entre las comprobaciones
+        } finally {
+            conexion.endBatchEdit()
+        }
+    }
+
+    /** ⌫ justo después de autocorregir: vuelve a lo tecleado (sin el espacio) y no la corrige más en este campo. */
+    private fun deshacerCorreccion(): Boolean {
+        val conexion = currentInputConnection ?: return false
+        if (editor.seleccion || editor.composicion || !editor.coincide(conexion)) return false
+        val id = generacionEditor
+        val zona = try { conexion.getSurroundingText(64, 0, 0) } catch (_: RuntimeException) { null } ?: return false
+        val pos = zona.selectionStart
+        if (pos != zona.selectionEnd || pos !in 0..zona.text.length || zona.offset < 0) return false
+        val cursor = zona.offset + pos
+        val cambio = sesionCorrector.deshacer(cursor, zona.text.subSequence(0, pos)) ?: return false
+        conexion.beginBatchEdit()
+        try {
+            if (!conexion.setSelection(cursor - cambio.borrar, cursor)) return false
+            if (conexion.getSelectedText(0)?.length != cambio.borrar || id != generacionEditor || !editor.coincide(conexion) ||
+                !editor.insertar(conexion, cambio.escribir)
+            ) {
+                if (id == generacionEditor && editor.coincide(conexion)) conexion.setSelection(cursor, cursor)
+                return false
+            }
+            tecleada.reemplazar(cambio.escribir)
+            return true
+        } catch (_: RuntimeException) {
+            return false
+        } finally {
+            conexion.endBatchEdit()
+        }
+    }
+
     /** La fila con sugerencias se queda mientras haya una palabra en curso, aunque no haya coincidencias. */
     private var palabraEnCurso = false
 
@@ -651,6 +734,7 @@ class TitansInputMethodService : InputMethodService() {
             // v0.2.7: corrección guardada, «mi manera de escribir», memoria personal y diccionario grande (máx. 3).
             opciones = prediccion.completar(
                 palabra.texto, teclas.idioma, memoria.correccion(palabra.texto, idioma), memoria.personales(palabra.texto, idioma),
+                corregirEnCursor(palabra), // v1.0.3: corrector de palabras sin Internet ni IA
             ) { memoria.sugerencias(palabra.texto, idioma) }
             palabraEnCurso = true
             vista?.sugerir(opciones, true)
@@ -753,6 +837,7 @@ class TitansInputMethodService : InputMethodService() {
 
     internal fun aceptarSugerencia(indice: Int) {
         val valor = opciones.getOrNull(indice) ?: return
+        sesionCorrector.olvidarPendiente() // v1.0.3
         if (actual == null && siguienteEn >= 0) {
             aceptarSiguiente(valor)
             return
@@ -802,7 +887,10 @@ class TitansInputMethodService : InputMethodService() {
         }
         interrumpirDirecto()
         val conexion = currentInputConnection
-        if (visible && editor.insertar(conexion, texto)) {
+        sesionCorrector.olvidarPendiente() // v1.0.3: el retroceso solo deshace justo después de corregir
+        // v1.0.3: al dar espacio, si el corrector está muy seguro, la palabra se cambia y el espacio va con ella.
+        val corregida = texto == " " && visible && autocorregirAlEspacio(conexion)
+        if (visible && (corregida || editor.insertar(conexion, texto))) {
             if (texto.any(Char::isLetter) && teclas.escribioLetra()) vista?.actualizarMayusculas()
             if (texto.all(Char::isLetter)) tecleada.escribio(texto) // v0.2.7 (corrección): solo teclas
             if (!BarraSugerencias.sigueLaPalabra(texto)) aprenderAlSeparar() // v0.2.7: «mi manera de escribir»
@@ -819,6 +907,13 @@ class TitansInputMethodService : InputMethodService() {
         if (enRevision) {
             if (revisionPermitida()) vista?.revision?.borrar()
         } else if (vigente()) {
+            // v1.0.3: ⌫ justo después de una autocorrección la deshace (queda lo que se tecleó).
+            if (sesionCorrector.hayPendiente && deshacerCorreccion()) {
+                sugerir()
+                revisarMayuscula()
+                return
+            }
+            sesionCorrector.olvidarPendiente()
             // v0.2.7 (corrección): ⌫ quita la última letra de la palabra en curso; con selección se empieza de nuevo.
             if (editor.seleccion || editor.composicion) tecleada.reiniciar() else tecleada.borroUna()
             editor.borrar(currentInputConnection)
@@ -830,6 +925,7 @@ class TitansInputMethodService : InputMethodService() {
     internal fun mover(derecha: Boolean) {
         interrumpirDirecto()
         descartarSugerencias()
+        sesionCorrector.olvidarPendiente() // v1.0.3
         if (enRevision) {
             if (revisionPermitida()) vista?.revision?.mover(derecha)
         } else if (vigente()) {
@@ -1181,6 +1277,7 @@ class TitansInputMethodService : InputMethodService() {
         opcionesCampo = 0
         politica = PoliticaEditor(false, false)
         editor.abrir(null, -1, -1)
+        sesionCorrector.reiniciar() // v1.0.3: la lista de «no corregir» y el deshacer viven solo en este campo
         vista?.emojis?.cerrar() // v0.2.7: al cambiar de campo se cierra el panel y se olvidan las frases en memoria
         cancelar()
     }

@@ -121,4 +121,7 @@
     <string name="tk_deshacer">Undo</string>
     <string name="tk_rehacer">Redo</string>
     <string name="tk_edicion_no_disponible">The field doesn’t support this action</string>
+    <!-- v1.0.3 · Corrector de palabras -->
+    <string name="tk_corrector">Correct misspelled words</string>
+    <string name="tk_corrector_info">No Internet and no AI: the closest word shows first in the bar and, when the keyboard is very sure, it is replaced when you press space. One backspace right after puts back what you typed. Never in passwords, email addresses, links or proper names.</string>
 </resources>

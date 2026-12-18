@@ -99,10 +99,15 @@ class CorrectorPalabrasTest {
         for (p in listOf("xq", "tqm", "pls", "lol", "jajaja", "jejeje", "holaaa", "ok")) {
             assertTrue("«$p»", corregir(p).candidatos.isEmpty())
         }
-        // Al empezar la oración la mayúscula no es nombre: se corrige y se conserva la mayúscula.
+        // Al empezar la oración se propone con la mayúscula, pero solo se cambia sola si no puede ser un nombre.
         val inicio = corregir("Kasa", alInicio = true)
         assertEquals("Casa", inicio.mejor?.palabra)
-        assertTrue(inicio.segura)
+        assertFalse(inicio.segura)
+        assertEquals("Destiny", corregir("Destinny", "en", alInicio = true).mejor?.palabra)
+        assertFalse(corregir("Destinny", "en", alInicio = true).segura)
+        val tambien = corregir("Tambien", alInicio = true)
+        assertEquals("También", tambien.mejor?.palabra)
+        assertTrue(tambien.segura)
     }
 
     @Test fun noCorrigeLoQueNoSonSoloLetrasNiLoMuyCorto() {
@@ -217,5 +222,41 @@ class BarraConCorreccionTest {
         assertEquals(llena, Prediccion.conCorreccion(llena, resultado("está", false, true), "esta", false))
         assertEquals(listOf("estas", "está"), Prediccion.conCorreccion(listOf("estas"), resultado("está", false, true), "esta", false))
         assertEquals(listOf("también", "tambien", "x"), Prediccion.conCorreccion(listOf("tambien", "x", "y"), resultado("también", true, true), "tambien", false))
+    }
+}
+
+/** v1.0.3 · Reglas de la integración que se pueden revisar sin teléfono (lectura del código, como ResponderTest). */
+class CorrectorIntegracionTest {
+    private val ruta = "src/main/java/com/titanskeyboard/keyboard/"
+
+    @Test fun elMotorEsPuroYNoUsaLaRed() {
+        val motor = File(ruta + "CorrectorPalabras.kt").readText()
+        for (prohibido in listOf("import android", "java.net", "okhttp", "URL(", "Socket", "HttpURLConnection")) {
+            assertFalse(prohibido, motor.contains(prohibido))
+        }
+    }
+
+    @Test fun soloCorrigeSoloDondeHaySugerenciasConElAjusteYSinPalabrasDeshechas() {
+        val servicio = File(ruta + "TitansInputMethodService.kt").readText()
+        val puede = servicio.substringAfter("private fun puedeCorregir()").substringBefore("/**")
+        for (regla in listOf("AjustesCorrector.encendido(preferencias)", "mostrarSugerencias", "revisionPermitida()", "!editor.seleccion", "!editor.composicion")) {
+            assertTrue(regla, puede.contains(regla))
+        }
+        val auto = servicio.substringAfter("private fun autocorregirAlEspacio(").substringBefore("private fun deshacerCorreccion(")
+        assertTrue(auto.contains("puedeCorregir()"))
+        assertTrue(auto.contains("PoliticaAprendizaje.pistaSinAprender("))
+        assertTrue(auto.contains("sesionCorrector.bloqueada(palabra.texto)"))
+        assertTrue(auto.contains("resultado.segura"))
+        assertTrue(auto.contains("sesionCorrector.corregida("))
+        // Cambiar de campo olvida el deshacer y la lista de «no corregir».
+        assertTrue(servicio.substringAfter("private fun cerrarEditor() {").substringBefore("\n    }").contains("sesionCorrector.reiniciar()"))
+    }
+
+    @Test fun elAjusteVieneEncendidoDeFabricaYTieneTextosEnLosDosIdiomas() {
+        assertTrue(File(ruta + "AjustesCorrector.kt").readText().contains("getBoolean(CLAVE, true)"))
+        for (carpeta in listOf("values", "values-en")) {
+            val textos = File("src/main/res/$carpeta/strings.xml").readText()
+            assertTrue(carpeta, textos.contains("name=\"tk_corrector\"") && textos.contains("name=\"tk_corrector_info\""))
+        }
     }
 }

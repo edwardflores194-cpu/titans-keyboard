@@ -29,11 +29,33 @@ internal class MotorPrediccion(private val contexto: Context) {
         idioma: Idioma,
         correccion: String?,
         personales: List<String>,
+        corregida: ResultadoCorreccion? = null,
         respaldo: () -> List<String>,
     ): List<String> {
         val diccionario = DiccionarioGrande.de(contexto, idioma)
         val delDiccionario = diccionario?.completar(palabra) ?: respaldo()
-        return Prediccion.completar(palabra, correccion, manera.completar(palabra), personales, delDiccionario)
+        val lista = Prediccion.completar(palabra, correccion, manera.completar(palabra), personales, delDiccionario)
+        // v1.0.3: la corrección del corrector (sin Internet ni IA) entra como primera opción cuando hace falta.
+        return Prediccion.conCorreccion(lista, corregida, palabra, correccion != null)
+    }
+
+    /**
+     * v1.0.3 · Corrector de palabras mal escritas (sin Internet ni IA). Usa los dos diccionarios (para no
+     * «corregir» palabras del otro idioma), las palabras propias del usuario y los pares de contexto.
+     * Mientras los diccionarios cargan devuelve [ResultadoCorreccion.NADA].
+     */
+    fun corregir(palabra: String, anterior: String?, alInicio: Boolean, idioma: Idioma, personales: List<String>): ResultadoCorreccion {
+        val lexicos = HashMap<String, LexicoCorrector>()
+        for (i in Idioma.entries) DiccionarioGrande.corrector(contexto, i)?.let { lexicos[i.name.lowercase()] = it }
+        if (lexicos[idioma.name.lowercase()] == null) return ResultadoCorreccion.NADA
+        // Lo que está en la memoria personal del usuario nunca se corrige.
+        if (personales.any { it.equals(palabra, ignoreCase = true) }) return ResultadoCorreccion(emptyList(), false, true)
+        val propias = manera.propias()
+        return CorrectorPalabras.corregir(
+            palabra, anterior, idioma.name.lowercase(), lexicos, propias,
+            pares = { a -> manera.siguientes(a) + SiguientesBase.para(a, idioma) },
+            alInicioDeOracion = alInicio,
+        )
     }
 
     fun siguientes(anterior: String, idioma: Idioma, mayuscula: Boolean): List<String> =
@@ -48,6 +70,8 @@ internal class MotorPrediccion(private val contexto: Context) {
 /** Carga perezosa de `assets/diccionario/palabras-<idioma>.txt`, en un hilo aparte (nunca en la tecla). */
 internal object DiccionarioGrande {
     private val cargados = ConcurrentHashMap<Idioma, LexicoGrande>()
+    /** v1.0.3: el índice del corrector se arma en este mismo hilo, justo después del diccionario. */
+    private val correctores = ConcurrentHashMap<Idioma, LexicoCorrector>()
     private val pedidos = ConcurrentHashMap.newKeySet<Idioma>()
     private val hilo = Executors.newSingleThreadExecutor { r -> Thread(r, "titans-diccionario").apply { isDaemon = true } }
 
@@ -60,6 +84,7 @@ internal object DiccionarioGrande {
                     val nombre = "diccionario/palabras-" + idioma.name.lowercase() + ".txt"
                     val texto = app.assets.open(nombre).use { it.readBytes() }.decodeToString()
                     cargados[idioma] = LexicoGrande.desdeTexto(texto)
+                    try { correctores[idioma] = LexicoCorrector.desdeTexto(texto) } catch (_: Throwable) { } // sin índice: sin corrector
                 } catch (_: Exception) {
                     // Sin diccionario se sigue con la lista corta de siempre; se puede reintentar luego.
                     pedidos.remove(idioma)
@@ -67,6 +92,13 @@ internal object DiccionarioGrande {
             }
         }
         return null
+    }
+
+    /** v1.0.3: el índice del corrector de [idioma] si ya está listo (si no, pide cargarlo y devuelve null). */
+    fun corrector(contexto: Context, idioma: Idioma): LexicoCorrector? {
+        correctores[idioma]?.let { return it }
+        de(contexto, idioma)
+        return correctores[idioma]
     }
 }
 
@@ -111,6 +143,23 @@ class AlmacenManera private constructor(private val app: Application) {
         if (!encendido) return emptyList()
         val m = modelo ?: return emptyList()
         return synchronized(m) { m.siguientes(anterior) }
+    }
+
+    /**
+     * v1.0.3: las palabras aprendidas (las que llegaron al umbral), para que el corrector no las toque y
+     * las proponga. Se arma de nuevo como mucho cada [CADA_PROPIAS_MS] y se reutiliza la misma lista.
+     */
+    @Volatile private var propiasCache: Pair<Long, Set<String>> = 0L to emptySet()
+
+    internal fun propias(): Set<String> {
+        if (!encendido) return emptySet()
+        val m = modelo ?: return emptySet()
+        val ahora = System.currentTimeMillis()
+        val (cuando, lista) = propiasCache
+        if (ahora - cuando < CADA_PROPIAS_MS) return lista
+        val nueva = synchronized(m) { m.aprendidas().mapTo(HashSet()) { it.forma } }
+        propiasCache = ahora to nueva
+        return nueva
     }
 
     /** Lo que ve la pantalla: copia de las palabras aprendidas (no los pares). */
@@ -255,6 +304,7 @@ class AlmacenManera private constructor(private val app: Application) {
         private const val IV = 12
         private const val MAXIMO_BYTES = 1_000_000
         private const val ESPERA_GUARDAR_MS = 4_000L
+        private const val CADA_PROPIAS_MS = 30_000L
         @Volatile private var compartida: AlmacenManera? = null
 
         fun de(contexto: Context): AlmacenManera =

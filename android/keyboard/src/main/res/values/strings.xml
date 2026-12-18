@@ -127,4 +127,7 @@
     <string name="tk_deshacer">Deshacer</string>
     <string name="tk_rehacer">Rehacer</string>
     <string name="tk_edicion_no_disponible">El campo no admite esta acción</string>
+    <!-- v1.0.3 · Corrector de palabras -->
+    <string name="tk_corrector">Corregir palabras mal escritas</string>
+    <string name="tk_corrector_info">Sin Internet y sin IA: la palabra más parecida sale primera en la barra y, si el teclado está muy seguro, se cambia sola al dar espacio. Un retroceso justo después la deja como la escribiste. Nunca en contraseñas, correos, enlaces ni nombres propios.</string>
 </resources>

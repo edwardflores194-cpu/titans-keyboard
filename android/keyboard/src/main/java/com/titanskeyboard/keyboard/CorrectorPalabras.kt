@@ -205,6 +205,8 @@ internal object CorrectorPalabras {
         "rio", "sabia", "seria", "papa", "mama", "secretaria", "animo", "domino", "deposito", "calculo", "transito",
     )
 
+    private val SIN_RIESGO_DE_NOMBRE = setOf(Motivo.TILDE, Motivo.LETRAS_CRUZADAS, Motivo.SEPARAR)
+
     /** Abreviaturas y palabras de chat que no se corrigen. */
     private val ABREVIATURAS = setOf(
         "xq", "pq", "porq", "tb", "tmb", "tbn", "tqm", "tkm", "ntp", "npi", "bn", "xd", "dnd", "msj", "grax", "xfa",
@@ -338,7 +340,10 @@ internal object CorrectorPalabras {
         val (lista, segura) = if (valida) decidirValida(palabra, plegada, conTilde, rangos, lexicos, ordenados)
         else decidirInvalida(plegada, ordenados, lexicos)
         val final = lista.take(maximo).map { it.copy(palabra = capitalizar(it.palabra, palabra)) }
-        return ResultadoCorreccion(final, segura && final.isNotEmpty(), valida)
+        // Con mayúscula al empezar la oración puede ser un nombre («Destinny»): solo se corrige solo si el arreglo
+        // es de tilde, de letras cruzadas o de palabras pegadas; lo demás queda como propuesta en la barra.
+        val nombrePosible = palabra.first().isUpperCase() && final.firstOrNull()?.motivo !in SIN_RIESGO_DE_NOMBRE
+        return ResultadoCorreccion(final, segura && final.isNotEmpty() && !nombrePosible, valida)
     }
 
     private fun decidirValida(

@@ -31,6 +31,32 @@ internal object Prediccion {
         return salida
     }
 
+    /**
+     * v1.0.3 · Junta la lista de siempre con lo que propone el corrector (sin Internet ni IA):
+     * - Sin propuesta, la lista queda igual que antes.
+     * - Con una corrección guardada por el usuario (va primero), la propuesta va segunda.
+     * - Palabra mal escrita: la propuesta va primera si el corrector está seguro o si ninguna opción
+     *   completa lo tecleado; si hay completados por prefijo, va segunda (mientras se escribe, completar gana).
+     * - Palabra que existe: solo entra si es segura (falta de tilde muy clara, «porfavor») o si queda sitio.
+     */
+    fun conCorreccion(lista: List<String>, resultado: ResultadoCorreccion?, prefijo: String, guardada: Boolean): List<String> {
+        val propuesta = resultado?.mejor?.palabra ?: return lista
+        if (propuesta.equals(prefijo, ignoreCase = true)) return lista
+        val sin = lista.filterNot { it.equals(propuesta, ignoreCase = true) }
+        val buscar = LexicoCorrector.plegar(prefijo)
+        val completa = sin.any { LexicoCorrector.plegar(it).startsWith(buscar) }
+        val posicion = when {
+            guardada -> 1
+            resultado.segura -> 0
+            !resultado.palabraValida -> if (completa) 1 else 0
+            sin.size < MAXIMO -> sin.size
+            else -> return lista
+        }
+        val salida = sin.toMutableList()
+        salida.add(minOf(posicion, salida.size), propuesta)
+        return salida.take(MAXIMO)
+    }
+
     /** La palabra que sigue: primero los pares del usuario, después los comunes del idioma. */
     fun siguientes(aprendidas: List<String>, comunes: List<String>, mayuscula: Boolean = false): List<String> {
         val salida = mutableListOf<String>()

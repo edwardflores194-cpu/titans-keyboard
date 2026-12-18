@@ -66,7 +66,7 @@ class InternetActivity : PantallaTeclado() {
         }
         raiz.addView(corregir)
         raiz.descripcion(R.string.tkn_corregir_dictado_info)
-        // v1.0.3 · «Mejorar el corrector con IA» (apagado de fábrica): solo sale la oración en curso, la palabra y las opciones.
+        // v1.0.3 · «Mejorar el corrector con IA» (encendido de fábrica; sin Internet ni clave no hace nada): solo sale la oración en curso, la palabra y las opciones.
         palabras = CheckBox(this).apply {
             setText(R.string.tkn_corregir_palabras)
             textSize = 17f
@@ -264,7 +264,7 @@ class InternetActivity : PantallaTeclado() {
             .setTitle(R.string.tkn_aviso_titulo)
             .setMessage(R.string.tkn_aviso)
             .setPositiveButton(R.string.tkn_entendido, null)
-            // v1.0.3: después, el aviso para encender «Mejorar el corrector con IA» (viene apagado).
+            // v1.0.3: después, el aviso para encender «Mejorar el corrector con IA» si quedó apagado por la migración.
             .setOnDismissListener { if (!isFinishing && app.ajustesNube.avisoPalabrasPendiente) avisoPalabras() }
             .show()
     }
@@ -315,8 +315,8 @@ class InternetActivity : PantallaTeclado() {
     }
 
     /**
-     * v1.0.3: «Mejorar el corrector con IA» queda apagado hasta que la persona lo encienda aquí, después de leer qué
-     * sale (la oración en curso, la palabra y las opciones; nunca el audio).
+     * v1.0.3: quien ya usaba Internet o claves tiene «Mejorar el corrector con IA» apagado hasta que lo encienda aquí,
+     * después de leer qué sale (la oración en curso, la palabra y las opciones; nunca el audio).
      */
     private fun avisoPalabras() {
         val ajustes = app.ajustesNube

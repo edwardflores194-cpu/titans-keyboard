@@ -55,8 +55,9 @@ on the phone).
 
 ## Optional AI helper ("Improve the spell checker with AI")
 
-- **Off by default** (`AjustesNube.PALABRAS_DE_FABRICA = false`); the app offers to turn it on once in
-  *Internet and keys*. Changing the factory value is that one constant (then update PRIVACY.md 2b and the
+- **On by default** (`AjustesNube.PALABRAS_DE_FABRICA = true`), but nothing is sent without internet **and** an AI
+  key or ChatGPT connected. Installs that already had keys or had seen the internet notice start off and get a
+  one-time "Turn on" notice. Changing the factory value is that one constant (then update PRIVACY.md 2b and the
   `tkn_corregir_palabras_*` texts).
 - Only with *Use internet* on, a key (or ChatGPT) and this switch on. Only for a word the local engine marks as
   misspelled, with local candidates, no saved correction and no prefix completion, after a 350 ms pause.

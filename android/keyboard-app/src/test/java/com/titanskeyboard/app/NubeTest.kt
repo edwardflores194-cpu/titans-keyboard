@@ -959,16 +959,22 @@ class NubeTest {
 
     // ---------- v1.0.3 · «Mejorar el corrector con IA» ----------
 
-    @Test fun corregirPalabrasVieneApagadoYSeOfreceUnaVez() {
-        assertFalse(AjustesNube.PALABRAS_DE_FABRICA) // hasta que Edward decida
-        for (hay in listOf(false, true)) {
-            val nueva = CajonMemoria()
-            assertFalse(AjustesNube(nueva).corregirPalabras)
-            AjustesNube(nueva).migrarPalabras(hayClavesOTokens = hay)
-            assertFalse(AjustesNube(nueva).corregirPalabras)
-            assertTrue(AjustesNube(nueva).avisoPalabrasPendiente) // el aviso con «Encender», una vez
-            assertEquals("1", nueva.datos["migrado_palabras"])
-        }
+    @Test fun corregirPalabrasVieneEncendidoYSeMigraComoElDictado() {
+        assertTrue(AjustesNube.PALABRAS_DE_FABRICA) // decidido por Edward (18 dic. 2026)
+        // Instalación nueva: encendido y sin aviso.
+        val nueva = CajonMemoria()
+        assertTrue(AjustesNube(nueva).corregirPalabras)
+        AjustesNube(nueva).migrarPalabras(hayClavesOTokens = false)
+        assertTrue(AjustesNube(nueva).corregirPalabras)
+        assertFalse(AjustesNube(nueva).avisoPalabrasPendiente)
+        // Quien ya tenía claves o ChatGPT, o ya vio el aviso de Internet: apagado y con el aviso único «Encender».
+        val conClaves = CajonMemoria()
+        AjustesNube(conClaves).migrarPalabras(hayClavesOTokens = true)
+        assertFalse(AjustesNube(conClaves).corregirPalabras)
+        assertTrue(AjustesNube(conClaves).avisoPalabrasPendiente)
+        val vio = CajonMemoria().apply { datos["aviso_visto"] = "1" }
+        AjustesNube(vio).migrarPalabras(hayClavesOTokens = false)
+        assertFalse(AjustesNube(vio).corregirPalabras)
         // Un valor guardado se respeta y no hay aviso.
         for (valor in listOf("1", "0")) {
             val guardado = CajonMemoria().apply { datos["corregir_palabras"] = valor }
@@ -976,10 +982,8 @@ class NubeTest {
             assertEquals(valor == "1", AjustesNube(guardado).corregirPalabras)
             assertFalse(AjustesNube(guardado).avisoPalabrasPendiente)
         }
-        // Una sola vez: encenderlo se respeta.
-        val cajon = CajonMemoria()
-        val ajustes = AjustesNube(cajon)
-        ajustes.migrarPalabras(hayClavesOTokens = false)
+        // Una sola vez: encenderlo después se respeta.
+        val ajustes = AjustesNube(conClaves)
         ajustes.corregirPalabras = true
         ajustes.avisoPalabrasPendiente = false
         ajustes.migrarPalabras(hayClavesOTokens = true)
@@ -988,6 +992,27 @@ class NubeTest {
         val app = File("src/main/java/com/titanskeyboard/app/MotoresAplicacion.kt").readText()
         assertTrue("it.migrarPalabras(hay)" in app)
         assertTrue("override fun corregirPalabras()" in app)
+    }
+
+    @Test fun encendidoDeFabricaSinClaveNiInternetNoHayNingunPedido() {
+        val pedido = PedidoNube("Frase: hola cmo\nPalabra escrita: cmo\nOpciones: como | cómo", Idioma.ES, traducir = false, corregirPalabra = true)
+        // Sin ninguna clave guardada: la cadena no tiene a quién pedir y no toca la red.
+        val (ajustes, claves, _) = montar()
+        assertTrue(ajustes.corregirPalabras)
+        val red = TransporteFalso(mapOf("groq.com" to { ok("cómo") }))
+        val nube = nube(ajustes, claves, red)
+        assertFalse(nube.encendida())
+        var respuesta: RespuestaNube? = null
+        nube.pedir(pedido) { respuesta = it }
+        assertEquals(RespuestaNube(null, null), respuesta)
+        assertEquals(0, red.intentos.size)
+        // Con clave pero «Usar Internet» apagado: tampoco.
+        claves.guardar(ProveedorNube.GROQ, claveFalsa)
+        ajustes.usarInternet = false
+        assertFalse(nube.encendida())
+        nube.pedir(pedido) { respuesta = it }
+        assertEquals(RespuestaNube(null, null), respuesta)
+        assertEquals(0, red.intentos.size)
     }
 
     @Test fun losAvisosDeInternetDicenQueSaleLaOracion() {
@@ -1008,11 +1033,7 @@ class NubeTest {
         val nube = nube(ajustes, claves, red)
         val pedido = PedidoNube("Frase: hola cmo\nPalabra escrita: cmo\nOpciones: como | cómo", Idioma.ES, traducir = false, corregirPalabra = true)
         var respuesta: RespuestaNube? = null
-        // Apagado de fábrica: no sale.
-        nube.pedir(pedido) { respuesta = it }
-        assertEquals(RespuestaNube(null, null), respuesta)
-        assertEquals(0, red.intentos.size)
-        ajustes.corregirPalabras = true
+        // Encendido de fábrica y con clave: sale.
         nube.pedir(pedido) { respuesta = it }
         assertEquals("cómo | como", respuesta?.texto)
         assertEquals(1, red.intentos.size)

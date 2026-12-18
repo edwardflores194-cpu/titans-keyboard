@@ -83,8 +83,8 @@ class AjustesNube(private val cajon: Cajon) {
     }
 
     /**
-     * v1.0.3 · «Mejorar el corrector con IA»: de fábrica según [PALABRAS_DE_FABRICA] (hoy APAGADO, hasta que Edward
-     * decida); solo actúa con «Usar Internet» encendido y algún proveedor con clave o ChatGPT conectado.
+     * v1.0.3 · «Mejorar el corrector con IA»: de fábrica según [PALABRAS_DE_FABRICA] (ENCENDIDO, decidido por Edward
+     * el 18 dic. 2026); solo actúa con «Usar Internet» encendido y algún proveedor con clave o ChatGPT conectado.
      * «1» encendido, «0» apagado a propósito, sin guardar = el valor de fábrica. Lo guardado se respeta siempre.
      */
     var corregirPalabras: Boolean
@@ -226,9 +226,10 @@ class AjustesNube(private val cajon: Cajon) {
 
     companion object {
         /**
-         * v1.0.3 · Valor de fábrica de «Mejorar el corrector con IA». APAGADO hasta que Edward decida; para encenderlo de
-         * fábrica basta poner `true` aquí (y ajustar PRIVACY.md 2b, docs/word-correction.md y tkn_corregir_palabras_info).
+         * v1.0.3 · Valor de fábrica de «Mejorar el corrector con IA»: ENCENDIDO (Edward, 18 dic. 2026). Sin Internet o sin
+         * clave no sale nada. Quien ya tenía claves o vio el aviso empieza apagado con el aviso único ([migrarPalabras]).
+         * Cambiarlo es solo esta constante (y ajustar PRIVACY.md 2b, docs/word-correction.md y tkn_corregir_palabras_*).
          */
-        const val PALABRAS_DE_FABRICA = false
+        const val PALABRAS_DE_FABRICA = true
     }
 }

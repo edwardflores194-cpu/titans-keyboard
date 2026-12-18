@@ -378,6 +378,11 @@ class TitansInputMethodService : InputMethodService() {
         // v0.2.7 (corrección): el cursor se movió por algo que no es una tecla (un toque en otro lado,
         // pegar, la app): la palabra en curso ya no es solo de teclas.
         if (composicion || !editor.cursorContinuo(newStart, newEnd) && !editor.escrituraReciente()) tecleada.reiniciar()
+        // v1.0.3 (revisión): un toque en otro lado (no una escritura del teclado) anula el deshacer pendiente,
+        // aunque después se vuelva al mismo punto.
+        if (sesionCorrector.hayPendiente && (composicion || !editor.cursorContinuo(newStart, newEnd) && !editor.escrituraReciente())) {
+            sesionCorrector.olvidarPendiente()
+        }
         editor.actualizaSeleccion(newStart, newEnd, composicion)
         // v0.2.2 (I-3): si el cursor se movió fuera de la palabra que el teclado espera, se vuelve a
         // mirar dónde está; sin palabra en curso, la fila vuelve a los iconos (nunca se queda escondida).
@@ -448,7 +453,7 @@ class TitansInputMethodService : InputMethodService() {
         preferencias.edit().putBoolean(AjustesBarra.PRIVADO, privado).apply()
     }
     internal val enPrivado: Boolean get() = privado
-    private fun aplicarPrivado(nuevo: Boolean) { cancelar(); privado = nuevo; revisarMayuscula(); presentar() }
+    private fun aplicarPrivado(nuevo: Boolean) { cancelar(); correctorIA.olvidar(); privado = nuevo; revisarMayuscula(); presentar() }
 
     // v0.2.7 · Constructor 1: emojis, estilo en un toque y frases rápidas (PanelEmojis.kt, EstiloRapido.kt, FrasesRapidas.kt).
     internal fun refrescarTeclado() = presentar()
@@ -610,7 +615,8 @@ class TitansInputMethodService : InputMethodService() {
      * privado ni incógnito), con el ajuste encendido y sin selección ni texto en composición.
      */
     private fun puedeCorregir(): Boolean = AjustesCorrector.encendido(preferencias) && mostrarSugerencias && !enRevision &&
-        revisionPermitida() && !leyendoCopiado && !editor.seleccion && !editor.composicion
+        revisionPermitida() && !leyendoCopiado && !editor.seleccion && !editor.composicion &&
+        !PoliticaAprendizaje.pistaSinAprender(campo?.pistas.orEmpty()) // v1.0.3 (revisión): ni usuario ni preguntas de seguridad
 
     /** Lo que propone el corrector para [palabra] (con la palabra anterior como contexto), o null. */
     private fun corregirEnCursor(palabra: PalabraActual): ResultadoCorreccion? {
@@ -634,15 +640,21 @@ class TitansInputMethodService : InputMethodService() {
         if (sesionCorrector.bloqueada(palabra.texto)) return false
         val resultado = corregirEnCursor(palabra) ?: return false
         val nueva = resultado.mejor?.palabra?.takeIf { resultado.segura && it != palabra.texto } ?: return false
+        // v1.0.3 (revisión): si la IA puso otra palabra primera en la barra, no se cambia sola (lo que se ve es lo que se escribe).
+        if (primeraDeIA != null && primeraDeIA != nueva) return false
         val id = generacionEditor
         conexion.beginBatchEdit()
         try {
             if (!conexion.setSelection(palabra.inicio, palabra.fin)) return false
+            editor.actualizaSeleccion(palabra.inicio, palabra.fin) // v1.0.3 (revisión): la continuidad parte del inicio real
             if (conexion.getSelectedText(0)?.toString() != palabra.texto || id != generacionEditor || !editor.coincide(conexion) ||
                 !editor.insertar(conexion, "$nueva ")
             ) {
                 // Se deja el cursor donde estaba, para que el espacio normal no reemplace la palabra.
-                if (id == generacionEditor && editor.coincide(conexion)) conexion.setSelection(palabra.fin, palabra.fin)
+                if (id == generacionEditor && editor.coincide(conexion)) {
+                    conexion.setSelection(palabra.fin, palabra.fin)
+                    editor.actualizaSeleccion(palabra.fin, palabra.fin)
+                }
                 return false
             }
             sesionCorrector.corregida(palabra.texto, nueva, " ", palabra.inicio + nueva.length + 1)
@@ -668,10 +680,14 @@ class TitansInputMethodService : InputMethodService() {
         conexion.beginBatchEdit()
         try {
             if (!conexion.setSelection(cursor - cambio.borrar, cursor)) return false
+            editor.actualizaSeleccion(cursor - cambio.borrar, cursor) // v1.0.3 (revisión)
             if (conexion.getSelectedText(0)?.length != cambio.borrar || id != generacionEditor || !editor.coincide(conexion) ||
                 !editor.insertar(conexion, cambio.escribir)
             ) {
-                if (id == generacionEditor && editor.coincide(conexion)) conexion.setSelection(cursor, cursor)
+                if (id == generacionEditor && editor.coincide(conexion)) {
+                    conexion.setSelection(cursor, cursor)
+                    editor.actualizaSeleccion(cursor, cursor)
+                }
                 return false
             }
             tecleada.reemplazar(cambio.escribir)
@@ -761,11 +777,15 @@ class TitansInputMethodService : InputMethodService() {
         })
     }
 
+    /** La palabra que la IA puso primera en la barra para la palabra en curso (null si no cambió nada). */
+    private var primeraDeIA: String? = null
+
     /** La pregunta a la IA que espera la pausa tras la última tecla. */
     private var pausaIA: Runnable? = null
 
     /** Corta la pausa y el pedido en curso (otra tecla, espacio, cambio de campo…). */
     private fun cortarIA() {
+        primeraDeIA = null
         pausaIA?.let { vista?.removeCallbacks(it) }
         pausaIA = null
         correctorIA.cancelar()
@@ -791,6 +811,7 @@ class TitansInputMethodService : InputMethodService() {
             correctorIA.mejorar(palabra.texto, candidatos, antes, idioma) { mejor ->
                 if (turno != versionSugerencias || actual?.texto != palabra.texto) return@mejorar
                 opciones = (mejor + opciones).distinctBy { it.lowercase() }.take(Prediccion.MAXIMO)
+                primeraDeIA = opciones.firstOrNull()
                 vista?.sugerir(opciones, true)
             }
         }
@@ -1335,6 +1356,7 @@ class TitansInputMethodService : InputMethodService() {
         politica = PoliticaEditor(false, false)
         editor.abrir(null, -1, -1)
         sesionCorrector.reiniciar() // v1.0.3: la lista de «no corregir» y el deshacer viven solo en este campo
+        correctorIA.olvidar() // v1.0.3 (revisión): las oraciones recordadas no pasan a otro campo
         vista?.emojis?.cerrar() // v0.2.7: al cambiar de campo se cierra el panel y se olvidan las frases en memoria
         cancelar()
     }

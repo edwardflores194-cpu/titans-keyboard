@@ -254,6 +254,13 @@ class CorrectorConIA(
         return true
     }
 
+    /** Cambio de campo o modo privado: corta lo que haya y vacía la memoria de oraciones. */
+    fun olvidar() {
+        cancelar()
+        memoria.clear()
+        recientes.clear()
+    }
+
     /** Corta el pedido en curso (y la conexión) y olvida su respuesta. */
     fun cancelar() {
         turno++

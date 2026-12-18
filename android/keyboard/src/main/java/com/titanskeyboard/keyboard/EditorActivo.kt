@@ -20,7 +20,9 @@ internal data class PoliticaEditor(val permiteDictado: Boolean, val multilínea:
                 // R-6: identificaciones de impuestos y de identidad, y datos bancarios.
                 """itin|ein|tax ?id|tin number|pasaporte|passport|licencia de (?:conducir|manejo|manejar)|""" +
                 """numero de licencia|driver(?:'|’)?s? licen[cs]e|drivers? lic|dl number|""" +
-                """cuenta bancaria|bank account|iban|pregunta de seguridad|security question)\b"""
+                """cuenta bancaria|bank account|iban|pregunta de seguridad|security question|""" +
+                // v1.0.3 (revisión): apellido de soltera de la madre (pregunta de seguridad de bancos).
+                """maiden|maiden name|soltera|madre|apellido de (?:la )?madre|mother(?:'|’)?s? maiden|mothers? name)\b"""
         )
 
         /** Frases comunes que contienen una pista pero no son secretas (búsquedas por palabra clave). */

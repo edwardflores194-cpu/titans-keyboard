@@ -273,4 +273,50 @@ class CorrectorConIATest {
         assertTrue(mejorar.contains("guardada"))
         assertTrue(mejorar.contains("ReglasCorrectorIA.PAUSA_TECLAS_MS"))
     }
+
+    // ---------- v1.0.3 (revisión) ----------
+
+    @Test fun apellidoDeSolteraYPreguntasDeSeguridadSonSensibles() {
+        for (pista in listOf("mothersMaidenName", "mother's maiden name", "maiden_name", "apellido_de_soltera", "Apellido de la madre", "nombreMadre")) {
+            assertTrue(pista, PoliticaEditor.esSensible(pista))
+        }
+        assertFalse(PoliticaEditor.esSensible("mensaje"))
+        assertFalse(PoliticaEditor.esSensible("comentario"))
+    }
+
+    @Test fun olvidarVaciaLaMemoriaDeOraciones() {
+        val (corrector, ayuda, _) = montar()
+        corrector.mejorar("cmo", listOf("como", "cómo"), "dime cmo", Idioma.ES) { }
+        ayuda.pendiente!!(RespuestaNube("cómo", "Groq"))
+        corrector.mejorar("cmo", listOf("como", "cómo"), "dime cmo", Idioma.ES) { }
+        assertEquals(1, ayuda.pedidos.size) // de la memoria
+        corrector.olvidar()
+        corrector.mejorar("cmo", listOf("como", "cómo"), "dime cmo", Idioma.ES) { }
+        assertEquals(2, ayuda.pedidos.size) // ya no estaba en memoria
+    }
+
+    @Test fun elServicioCumpleLasReglasDeLaRevision() {
+        val servicio = java.io.File("src/main/java/com/titanskeyboard/keyboard/TitansInputMethodService.kt").readText()
+        val puede = servicio.substringAfter("private fun puedeCorregir()").substringBefore("/**")
+        assertTrue(puede.contains("PoliticaAprendizaje.pistaSinAprender("))
+        assertTrue(servicio.substringAfter("private fun aplicarPrivado(").substringBefore("\n").contains("correctorIA.olvidar()"))
+        assertTrue(servicio.substringAfter("private fun cerrarEditor() {").substringBefore("\n    }").contains("correctorIA.olvidar()"))
+        val auto = servicio.substringAfter("private fun autocorregirAlEspacio(").substringBefore("private fun deshacerCorreccion(")
+        assertTrue(auto.contains("primeraDeIA != null && primeraDeIA != nueva"))
+        assertTrue(auto.contains("editor.actualizaSeleccion(palabra.inicio, palabra.fin)"))
+        val deshacer = servicio.substringAfter("private fun deshacerCorreccion(").substringBefore("/**")
+        assertTrue(deshacer.contains("editor.actualizaSeleccion(cursor - cambio.borrar, cursor)"))
+        val seleccion = servicio.substringAfter("override fun onUpdateSelection(").substringBefore("override fun onUpdateCursorAnchorInfo(")
+        assertTrue(seleccion.contains("sesionCorrector.olvidarPendiente()"))
+    }
+
+    @Test fun laContinuidadEsperaElFinalRealTrasReemplazar() {
+        // «porfavor» (cursor en 8) → «por favor »: se selecciona 0..8 y se escriben 10 caracteres.
+        val continuidad = ContinuidadCursor { 0L }
+        continuidad.abrir(8, 8)
+        continuidad.seleccion(0, 8)
+        continuidad.escribio("por favor ".length)
+        assertTrue(continuidad.continua(10, 10))
+        assertFalse(continuidad.continua(18, 18))
+    }
 }

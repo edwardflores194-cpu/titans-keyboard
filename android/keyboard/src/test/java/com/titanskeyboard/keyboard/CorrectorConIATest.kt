@@ -260,4 +260,17 @@ class CorrectorConIATest {
         assertFalse(ayuda.corregirPalabras())
         assertEquals(ReglasCorrectorIA.Decision.NO, ReglasCorrectorIA.decidir("cmo", "dime cmo", true, ayuda))
     }
+
+    @Test fun laAutocorreccionNuncaUsaLaIA() {
+        val servicio = java.io.File("src/main/java/com/titanskeyboard/keyboard/TitansInputMethodService.kt").readText()
+        val auto = servicio.substringAfter("private fun autocorregirAlEspacio(").substringBefore("private fun deshacerCorreccion(")
+        assertFalse(auto.contains("correctorIA"))
+        assertFalse(auto.contains("CorrectorConIA"))
+        // La IA solo pregunta donde el corrector puede actuar, y solo por palabras mal escritas sin corrección guardada.
+        assertTrue(servicio.contains("CorrectorConIA({ ReglasNube.de(this) }, { puedeCorregir() }"))
+        val mejorar = servicio.substringAfter("private fun mejorarConIA(").substringBefore("\n    }\n")
+        assertTrue(mejorar.contains("corregida.palabraValida"))
+        assertTrue(mejorar.contains("guardada"))
+        assertTrue(mejorar.contains("ReglasCorrectorIA.PAUSA_TECLAS_MS"))
+    }
 }

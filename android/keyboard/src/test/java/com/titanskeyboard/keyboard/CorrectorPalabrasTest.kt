@@ -28,6 +28,16 @@ class CorrectorPalabrasTest {
 
     private fun primera(palabra: String, idioma: String = "es") = corregir(palabra, idioma).mejor?.palabra
 
+    @Test fun calculadoaSeCorrigeAcalculadora() {
+        val r = corregir("calculadoa")
+        assertEquals("calculadora", r.mejor?.palabra)
+        assertTrue(r.segura)
+        val may = corregir("Calculadoa", anterior = "mi")
+        assertEquals("Calculadora", may.mejor?.palabra)
+        assertFalse(may.segura) // mayúscula a mitad de frase: se sugiere, no se cambia sola
+        assertEquals("Calculadora", corregir("Calculadoa", alInicio = true).mejor?.palabra)
+    }
+
     @Test fun corrigeErroresComunesEnEspanol() {
         val kasa = corregir("kasa")
         assertEquals("casa", kasa.mejor?.palabra)
@@ -112,7 +122,10 @@ class CorrectorPalabrasTest {
     }
 
     @Test fun nombresPropiosSiglasAbreviaturasYRisasNoSeTocan() {
-        assertTrue(corregir("Kasa").candidatos.isEmpty()) // mayúscula en medio de la oración: nombre propio
+        // 0.2.12: con mayúscula en medio de la oración se sugiere (conservando la mayúscula) pero nunca se corrige sola.
+        val kasaMedio = corregir("Kasa")
+        assertEquals("Casa", kasaMedio.mejor?.palabra)
+        assertFalse(kasaMedio.segura)
         assertTrue(corregir("Destinny").candidatos.isEmpty())
         assertTrue(corregir("CFPB").candidatos.isEmpty())
         assertTrue(corregir("IRS").candidatos.isEmpty())

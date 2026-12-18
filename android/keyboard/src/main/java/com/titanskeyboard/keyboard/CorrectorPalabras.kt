@@ -191,6 +191,7 @@ internal object CorrectorPalabras {
     private const val RANGO_PROPIA = 3_000
     /** Ventaja mínima del primero sobre el segundo para corregir solo. */
     private const val MARGEN_SEGURO = 1.5
+    private const val AJUSTE_OMISION = 1.8
     /** Solo se busca a 2 letras de distancia entre las más comunes (palabras de 7 letras o más). */
     private const val TOPE_DISTANCIA_DOS = 20_000
     /** Una corrección automática nunca lleva a una palabra rarísima. */
@@ -271,7 +272,7 @@ internal object CorrectorPalabras {
         val valida = esPropia || rangos.values.any { it >= 0 }
         // Nombres propios, siglas, mayúsculas internas, abreviaturas, risas y letras alargadas: no se tocan.
         if (palabra.drop(1).any(Char::isUpperCase)) return ResultadoCorreccion(emptyList(), false, valida)
-        if (palabra.first().isUpperCase() && !alInicioDeOracion) return ResultadoCorreccion(emptyList(), false, valida)
+        // 0.2.12: con mayúscula a mitad de frase («Calculadoa») ya se sugiere (conservando la mayúscula), pero nunca se corrige sola.
         // REVISIÓN 2: la lista fija va antes que todo (también en TODO MAYÚSCULAS y con mayúscula inicial).
         if (plegada in NUNCA_CORREGIR) return ResultadoCorreccion(emptyList(), false, true)
         if (esPropia || plegada in ABREVIATURAS || risa.matches(palabra) || letraTriple.containsMatchIn(palabra)) {
@@ -310,7 +311,11 @@ internal object CorrectorPalabras {
             val primera = forma.substringBefore(' ')
             val enContexto = LexicoCorrector.plegar(if (motivo == Motivo.SEPARAR) primera else forma) in contexto ||
                 motivo == Motivo.SEPARAR && LexicoCorrector.plegar(ultima) in pares(primera).map { LexicoCorrector.plegar(it) }
-            val puntaje = f - PESO_COSTO * costo + if (enContexto) BONO_CONTEXTO else 0.0
+            // 0.2.12: en palabras de 6+ letras, olvidar una letra («calculadoa» → «calculadora») es más común que
+            // sobrar una al final («calculado»): la que añade una letra va un poco antes.
+            val ajuste = if (motivo != Motivo.SEPARAR && plegada.length >= 6 && forma.length == minus.length + 1 &&
+                lexicos[idioma]?.rango(forma)?.let { it >= 0 } == true && soloDeEsteIdioma(forma, lexicos, idioma)) AJUSTE_OMISION else 0.0
+            val puntaje = f - PESO_COSTO * costo + ajuste + if (enContexto) BONO_CONTEXTO else 0.0
             val previo = cand[minusForma]
             if (previo == null || previo.puntaje < puntaje) cand[minusForma] = Candidato(forma, puntaje, costo, motivo)
         }
@@ -378,7 +383,7 @@ internal object CorrectorPalabras {
         val final = lista.take(maximo).map { it.copy(palabra = capitalizar(it.palabra, palabra)) }
         // Con mayúscula al empezar la oración puede ser un nombre («Destinny»): solo se corrige solo si el arreglo
         // es de tilde, de letras cruzadas o de palabras pegadas; lo demás queda como propuesta en la barra.
-        val nombrePosible = palabra.first().isUpperCase() && final.firstOrNull()?.motivo !in SIN_RIESGO_DE_NOMBRE
+        val nombrePosible = palabra.first().isUpperCase() && (!alInicioDeOracion || final.firstOrNull()?.motivo !in SIN_RIESGO_DE_NOMBRE)
         return ResultadoCorreccion(final, segura && final.isNotEmpty() && !nombrePosible, valida)
     }
 
@@ -458,10 +463,10 @@ internal object CorrectorPalabras {
         if (mejor.motivo == Motivo.TILDE && plegada in NOMBRES_SIN_TILDE) return ordenados to false
         // Cambiar a una palabra que no es común en el idioma de las teclas pide que en el otro sea bien común.
         val delOtroIdioma = mejor.motivo != Motivo.SEPARAR && mejor.palabra.lowercase(Locale.ROOT) !in propias &&
-            (lexicos[idioma]?.rango(mejor.palabra) ?: -1) !in 0..RANGO_MAXIMO_SEGURO
+            (lexicos[idioma]?.rango(mejor.palabra) ?: -1).let { it !in 0..RANGO_MAXIMO_SEGURO && !(it in 0..40_000 && soloDeEsteIdioma(mejor.palabra, lexicos, idioma)) }
         val segura = mejor.costo <= topeCosto && (!delOtroIdioma || rango in 0..RANGO_MAXIMO_OTRO_IDIOMA) &&
             (segundo == null || mejor.puntaje - segundo.puntaje >= MARGEN_SEGURO) &&
-            (rango in 0..RANGO_MAXIMO_SEGURO || rango < 0 && mejor.puntaje > Double.NEGATIVE_INFINITY && mejor.motivo != Motivo.SEPARAR)
+            (rango in 0..RANGO_MAXIMO_SEGURO || ((lexicos[idioma]?.rango(mejor.palabra) ?: -1) in 0..40_000 && soloDeEsteIdioma(mejor.palabra, lexicos, idioma)) || rango < 0 && mejor.puntaje > Double.NEGATIVE_INFINITY && mejor.motivo != Motivo.SEPARAR)
         return ordenados to segura
     }
 
@@ -486,6 +491,10 @@ internal object CorrectorPalabras {
         val raiz = plegada.dropLast(1)
         return listOf("a", "as", "ar").any { fin -> lexicos.values.any { it.rangoPlegado(raiz + fin) >= 0 } }
     }
+
+    /** 0.2.12: la palabra está en el diccionario del idioma de las teclas y no en el otro (no es un préstamo dudoso). */
+    private fun soloDeEsteIdioma(forma: String, lexicos: Map<String, LexicoCorrector>, idioma: String): Boolean =
+        lexicos.none { (c, l) -> c != idioma && l.rango(forma) >= 0 }
 
     private fun rangoDe(forma: String, lexicos: Map<String, LexicoCorrector>): Int =
         lexicos.values.map { it.rango(forma) }.filter { it >= 0 }.minOrNull() ?: -1

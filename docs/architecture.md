@@ -16,6 +16,7 @@ Gradle modules in `android/`:
 - Dictation: `CapturaDictado` (AudioRecord), `SesionDictado`, `SeguimientoDictado`, `MotorLocal` (engine choice and fallback), `VoskDictado` / `ModeloVoskEspanol`. Modes: *direct* (inserts as you speak) or *with review* (`PanelRevision`).
 - Review panel: `PanelRevision`, `TextoEnRevision`; local tools `RedaccionLocal`, `TraductorLocal`, `FrasesBilingues`; AI correction rules `CorreccionDictado`; reply helper `AsistenteRespuesta`.
 - Writing memory: `ManeraDeEscribir` + `MotorPrediccion` (learned words, encrypted), `MemoriaEscritura` (names and corrections, encrypted), `DiccionarioEscritura` + `assets/diccionario` (wordfreq lists), `Prediccion`.
+- Word correction (since 1.0.3, offline, no AI): `CorrectorPalabras` (pure Kotlin: `LexicoCorrector` index, `CorrectorPalabras.corregir`, `SesionCorrector` for undo), wired in `MotorPrediccion` / `Prediccion.conCorreccion` and `TitansInputMethodService` (suggestion bar, autocorrect on space, undo with backspace), switch in `AjustesCorrector`. See [word-correction.md](word-correction.md).
 - Emojis and GIFs: `PanelEmojis`, `CatalogoEmojis`, `MisGifs`, `ProveedorGifs` (non-exported `ContentProvider`, authority `${applicationId}.misgifs`).
 - Listening: `LecturaCopiada`, `LectorLocal` (phone TTS), `VozMejorada` (rules for the optional cloud voice).
 - Sensitive fields: `EditorActivo` and `PoliticaEditor` (input type and field hints in Spanish and English) decide when tools, learning and internet are blocked.

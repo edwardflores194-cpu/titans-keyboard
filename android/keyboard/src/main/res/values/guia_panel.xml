@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 0.2.12 · Guía de pantalla: menú del teclado y pantallita «Copiar / Insertar» (Constructor 2). -->
+    <string name="tkg_menu_guiame">Guíame</string>
+    <string name="tkg_menu_leer">Lee mi pantalla</string>
+    <string name="tkg_menu_traducir">Tradúcelo</string>
+    <string name="tkg_menu_parar">Parar la guía</string>
+    <string name="tkg_menu_desc">Mantén pulsado para Guíame, Lee mi pantalla o Tradúcelo</string>
+    <string name="tkg_di_meta">Dime qué quieres hacer, por ejemplo: «abrir mi correo».</string>
+    <string name="tkg_guia_privado">En modo privado la guía no usa la IA. «Lee mi pantalla» sí funciona.</string>
+    <string name="tkg_sin_microfono">No pude abrir el micrófono para escuchar tu meta.</string>
+    <string name="tkg_guia">Guía</string>
+    <string name="tkg_paso">paso %1$d</string>
+    <string name="tkg_con">con %1$s</string>
+    <string name="tkg_continuar">Continúa</string>
+    <string name="tkg_parar">Parar</string>
+    <string name="tkg_copiar">Copiar</string>
+    <string name="tkg_insertar">Insertar</string>
+    <string name="tkg_cerrar">Cerrar</string>
+    <string name="tkg_entendido">Entendido</string>
+    <string name="tkg_copiado">Copiado. Pégalo donde quieras.</string>
+    <string name="tkg_no_copiado">No se pudo copiar.</string>
+    <string name="tkg_no_insertado">No puedo escribir en este campo. Usa «Copiar».</string>
+    <string name="tkg_aviso_primera_vez">Antes de empezar: para guiarte, Titans lee el texto que se ve en tu pantalla en ese momento y se lo manda a la IA que tú conectaste (su empresa lo recibe). No lee contraseñas, no guarda nada y tú tocas y escribes todo. Tus datos personales los escribes tú.</string>
+</resources>

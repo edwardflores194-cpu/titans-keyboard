@@ -64,6 +64,8 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
         isMotionEventSplittingEnabled = true
     }
     val revision = PanelRevision(contexto, ime)
+    /** 0.2.12 · Guía de pantalla: la pantallita con «Copiar / Insertar» y «Continúa / Parar». */
+    val guia = com.titanskeyboard.keyboard.guia.PanelCopiar(contexto) { ime.insertarDeGuia(it) }
     private val edicion = android.widget.HorizontalScrollView(contexto).apply {
         val fila = LinearLayout(contexto)
         val accionesCampo = listOf(
@@ -242,6 +244,7 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
         panel.addView(acciones)
         panel.addView(edicion)
         panel.addView(revision)
+        panel.addView(guia) // 0.2.12
         revision.alturaExterna = { if (estado.visibility == VISIBLE) estado.measuredHeight else 0 }
         panel.addView(zonaVoz, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(ModoVoz.alturaEstimada(medidas))))
         panel.addView(emojis, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(ModoVoz.alturaEstimada(medidas))))
@@ -823,6 +826,21 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
                 AccionTeclado.EMOJI -> { ime.alternarEmojis(); haptica.pulsar() }
                 AccionTeclado.DICTAR -> ime.microfono()
                 else -> ime.revisar(accion)
+            }
+        }
+        // 0.2.12 · Guía de pantalla: mantener pulsado ✨ IA abre «Guíame / Lee mi pantalla / Tradúcelo».
+        if (accion == AccionTeclado.IA) {
+            setOnLongClickListener {
+                haptica.pulsar()
+                ime.menuGuia(this)
+                true
+            }
+            accessibilityDelegate = object : View.AccessibilityDelegate() {
+                override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+                    super.onInitializeAccessibilityNodeInfo(host, info)
+                    info.addAction(AccessibilityNodeInfo.AccessibilityAction(AccessibilityNodeInfo.ACTION_LONG_CLICK,
+                        context.getString(R.string.tkg_menu_desc)))
+                }
             }
         }
         // v0.2.8: el escudo salió de la fila; mantener pulsado el engranaje activa o quita el modo privado.

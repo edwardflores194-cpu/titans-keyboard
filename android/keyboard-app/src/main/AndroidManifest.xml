@@ -83,6 +83,9 @@
         </activity>
         <activity android:name=".InternetActivity" android:exported="false"
             android:label="@string/tkn_titulo" android:windowSoftInputMode="adjustResize" />
+        <!-- v0.2.12 · Aviso a pantalla completa para encender el Modo abierto de la Guía de pantalla. -->
+        <activity android:name=".ModoAbiertoActivity" android:exported="false"
+            android:label="@string/tkv_modo_abierto" android:excludeFromRecents="true" />
         <activity android:name=".PreferenciasActivity"
             android:label="@string/tka_ajustes"
             android:exported="true" />

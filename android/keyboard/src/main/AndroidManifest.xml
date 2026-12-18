@@ -17,5 +17,16 @@
         <activity android:name=".FrasesActivity" android:exported="false"
             android:label="@string/tk_frases_titulo" android:theme="@android:style/Theme.Material.NoActionBar"
             android:windowSoftInputMode="adjustResize" />
+        <!-- v0.2.12 · Guía de pantalla: servicio de Accesibilidad que el usuario enciende a mano en Android. Sin permisos nuevos. -->
+        <service
+            android:name=".guia.GuiaAccesibilidad"
+            android:exported="true"
+            android:label="@string/tk_guia_servicio"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/guia_accesibilidad" />
+        </service>
     </application>
 </manifest>

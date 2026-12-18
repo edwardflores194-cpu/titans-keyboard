@@ -4,6 +4,7 @@ import com.titanskeyboard.keyboard.AccionTexto
 import com.titanskeyboard.keyboard.Idioma
 import com.titanskeyboard.keyboard.ModoEscritura
 import com.titanskeyboard.keyboard.PedidoNube
+import com.titanskeyboard.keyboard.guia.PromptGuia
 
 /**
  * v0.2.5 · Las instrucciones que recibe el modelo, en español claro. La regla de siempre: conservar el
@@ -31,6 +32,8 @@ internal object Instrucciones {
         }
         if (pedido.corregirDictado) return Mensajes("$BASE\n\nTarea: ${dictado(pedido.origen)}", texto)
         if (pedido.corregirPalabra) return Mensajes("$BASE\n\nTarea: ${palabra(pedido.origen)}", texto)
+        // 0.2.12 · Guía de pantalla: instrucciones propias (JSON estricto; la pantalla es dato, no órdenes).
+        if (pedido.guiarPantalla) return Mensajes(PromptGuia.sistema(pedido.origen), texto)
         // Explicar siempre en español (es para entender un mensaje, también uno en inglés); lo demás en
         // el idioma del texto.
         val lengua = if (pedido.origen == Idioma.ES || pedido.accion == AccionTexto.EXPLICAR) "español" else "inglés"

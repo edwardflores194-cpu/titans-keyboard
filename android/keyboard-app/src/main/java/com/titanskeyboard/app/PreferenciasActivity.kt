@@ -16,10 +16,18 @@ import com.titanskeyboard.keyboard.ManoTeclado
 import com.titanskeyboard.keyboard.ModoDictado
 import com.titanskeyboard.keyboard.ModoDividido
 import com.titanskeyboard.keyboard.MotorLocal
+import com.titanskeyboard.keyboard.guia.AjustesGuia
 
 class PreferenciasActivity : PantallaTeclado() {
     private var cantidadGifs: android.widget.TextView? = null
     private val discoGifs = java.util.concurrent.Executors.newSingleThreadExecutor()
+    // v0.2.12 · Guía de pantalla y Modo abierto.
+    private val ajustesGuia by lazy { AjustesGuia(this) }
+    private var guiaCasilla: CheckBox? = null
+    private var guiaEstado: android.widget.TextView? = null
+    private var abiertoCasilla: CheckBox? = null
+    private var abiertoEstado: android.widget.TextView? = null
+    private var refrescandoGuia = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -200,6 +208,7 @@ class PreferenciasActivity : PantallaTeclado() {
             descripcion(R.string.tkn_seccion_info)
             accion(R.string.tkn_abrir) { startActivity(Intent(this@PreferenciasActivity, InternetActivity::class.java)) }
         }
+        seccionGuia(ajustes)
         ajustes.seccion(R.string.tka_tema).descripcion(R.string.tka_tema_actual)
         ajustes.seccion(R.string.tka_herramientas).descripcion(R.string.tka_herramientas_info)
     }
@@ -207,11 +216,94 @@ class PreferenciasActivity : PantallaTeclado() {
     override fun onResume() {
         super.onResume()
         contarGifs()
+        refrescarGuia()
     }
 
     override fun onDestroy() {
         discoGifs.shutdown()
         super.onDestroy()
+    }
+
+    /**
+     * v0.2.12 · Guía de pantalla: el interruptor de la app (y el aviso de la primera vez), el atajo a
+     * Accesibilidad de Android (el servicio lo enciende el usuario a mano) y el Modo abierto (apagado de
+     * fábrica; encenderlo pasa por la pantalla de aviso [ModoAbiertoActivity]; apagarlo es un toque).
+     */
+    private fun seccionGuia(ajustes: android.widget.LinearLayout) {
+        ajustes.seccion(R.string.tkv_seccion).apply {
+            descripcion(R.string.tkv_seccion_info)
+            guiaCasilla = CheckBox(this@PreferenciasActivity).apply {
+                setText(R.string.tkv_guia)
+                minHeight = dp(48)
+                setOnCheckedChangeListener { _, valor ->
+                    if (refrescandoGuia) return@setOnCheckedChangeListener
+                    if (valor) encenderGuia() else {
+                        ajustesGuia.guiaEncendida = false
+                        refrescarGuia()
+                    }
+                }
+            }
+            addView(guiaCasilla)
+            guiaEstado = texto("").apply { setPadding(0, dp(2), 0, dp(6)) }
+            addView(guiaEstado)
+            accion(R.string.tkv_abrir_accesibilidad) { abrirAccesibilidad() }
+            descripcion(R.string.tkv_abrir_accesibilidad_info)
+            abiertoCasilla = CheckBox(this@PreferenciasActivity).apply {
+                setText(R.string.tkv_modo_abierto)
+                minHeight = dp(48)
+                filterTouchesWhenObscured = true
+                setOnCheckedChangeListener { _, valor ->
+                    if (refrescandoGuia) return@setOnCheckedChangeListener
+                    if (valor) {
+                        refrescarGuia() // sigue apagado hasta aceptar el aviso
+                        startActivity(Intent(this@PreferenciasActivity, ModoAbiertoActivity::class.java))
+                    } else {
+                        ajustesGuia.apagarModoAbierto()
+                        android.widget.Toast.makeText(this@PreferenciasActivity, R.string.tkv_apagado, android.widget.Toast.LENGTH_SHORT).show()
+                        refrescarGuia()
+                    }
+                }
+            }
+            addView(abiertoCasilla)
+            descripcion(R.string.tkv_modo_abierto_info)
+            abiertoEstado = texto("").apply { setPadding(0, dp(2), 0, dp(6)) }
+            addView(abiertoEstado)
+        }
+        refrescarGuia()
+    }
+
+    private fun encenderGuia() {
+        val seguir = {
+            ajustesGuia.avisoGuiaVisto = true
+            ajustesGuia.guiaEncendida = true
+            refrescarGuia()
+            if (!AjustesGuia.servicioActivo(this)) abrirAccesibilidad()
+        }
+        if (ajustesGuia.avisoGuiaVisto) return seguir()
+        android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle(R.string.tkv_aviso_titulo)
+            .setMessage(R.string.tkv_aviso)
+            .setNegativeButton(R.string.tkv_cancelar) { _, _ -> refrescarGuia() }
+            .setPositiveButton(R.string.tkv_seguir) { _, _ -> seguir() }
+            .setOnCancelListener { refrescarGuia() }
+            .show()
+    }
+
+    private fun abrirAccesibilidad() = abrirAndroid(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+
+    private fun refrescarGuia() {
+        val casilla = guiaCasilla ?: return
+        refrescandoGuia = true
+        try {
+            val activo = AjustesGuia.servicioActivo(this)
+            casilla.isChecked = ajustesGuia.guiaEncendida && activo
+            guiaEstado?.setText(if (activo) R.string.tkv_estado_activo else R.string.tkv_estado_inactivo)
+            val abierto = ajustesGuia.modoAbierto(AjustesGuia.versionApp(this))
+            abiertoCasilla?.isChecked = abierto
+            abiertoEstado?.setText(if (abierto) R.string.tkv_modo_abierto_activo else R.string.tkv_modo_seguro_activo)
+        } finally {
+            refrescandoGuia = false
+        }
     }
 
     private fun contarGifs() {

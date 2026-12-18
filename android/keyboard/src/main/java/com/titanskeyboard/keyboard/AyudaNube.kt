@@ -53,6 +53,8 @@ data class PedidoNube(
     val corregirDictado: Boolean = false,
     /** v1.0.3: elegir entre los candidatos del corrector local según la oración en curso ([ReglasCorrectorIA]). */
     val corregirPalabra: Boolean = false,
+    /** Guía de pantalla: [texto] es la meta, los pasos dados y la pantalla ya tapada (guia.PromptGuia). */
+    val guiarPantalla: Boolean = false,
 )
 
 /** [proveedor]: nombre visible de quien respondió (null si no respondió nadie). */

@@ -453,7 +453,7 @@ class TitansInputMethodService : InputMethodService() {
         preferencias.edit().putBoolean(AjustesBarra.PRIVADO, privado).apply()
     }
     internal val enPrivado: Boolean get() = privado
-    private fun aplicarPrivado(nuevo: Boolean) { cancelar(); correctorIA.olvidar(); privado = nuevo; revisarMayuscula(); presentar() }
+    private fun aplicarPrivado(nuevo: Boolean) { cancelar(); correctorIA.olvidar(); if (nuevo) guia?.parar(); privado = nuevo; revisarMayuscula(); presentar() }
 
     // v0.2.7 · Constructor 1: emojis, estilo en un toque y frases rápidas (PanelEmojis.kt, EstiloRapido.kt, FrasesRapidas.kt).
     internal fun refrescarTeclado() = presentar()
@@ -604,6 +604,69 @@ class TitansInputMethodService : InputMethodService() {
         cancelar()
         return true
     }
+
+    // ---------- 1.1.0 · Guía de pantalla: solo se añade; la guía vive en guia/ ----------
+
+    /** La guía, solo si alguien ya la usó (abrir el teclado no la crea). */
+    private val guia: com.titanskeyboard.keyboard.guia.ControlGuia?
+        get() = com.titanskeyboard.keyboard.guia.ControlGuia.siExiste()
+
+    /** Mantener pulsado ✨ IA: «Guíame», «Lee mi pantalla», «Tradúcelo» (y «Parar la guía» si está guiando). */
+    internal fun menuGuia(ancla: android.view.View) {
+        val control = com.titanskeyboard.keyboard.guia.ControlGuia.de(this)
+        val panel = vista?.guia ?: return
+        panel.enganchar()
+        android.widget.PopupMenu(this, ancla).apply {
+            menu.add(0, 1, 1, R.string.tkg_menu_guiame)
+            menu.add(0, 2, 2, R.string.tkg_menu_leer)
+            menu.add(0, 3, 3, R.string.tkg_menu_traducir)
+            if (control.bucle.activa) menu.add(0, 4, 4, R.string.tkg_menu_parar)
+            setOnMenuItemClickListener { item ->
+                when (item.itemId) {
+                    1 -> if (privado) avisoGuia(R.string.tkg_guia_privado) else panel.conAviso { guiarPorVoz() }
+                    2 -> control.leerPantalla()
+                    3 -> if (privado) avisoGuia(R.string.tkg_guia_privado) else panel.conAviso { control.traducirPantalla() }
+                    4 -> control.parar()
+                }
+                true
+            }
+            show()
+        }
+    }
+
+    private fun avisoGuia(mensaje: Int) {
+        aviso = mensaje
+        presentar()
+    }
+
+    /**
+     * «Guíame»: abre el dictado de siempre para escuchar la meta (igual que «Dictar respuesta»). Solo el dictado que
+     * arranca este toque se toma como meta; si no arranca, no queda nada esperando.
+     */
+    private fun guiarPorVoz() {
+        val control = com.titanskeyboard.keyboard.guia.ControlGuia.de(this)
+        if (enRevision) cancelar()
+        val antes = turnoDictado
+        control.esperarMeta()
+        microfono()
+        val nuevo = turnoDictado
+        if (nuevo != null && nuevo !== antes) {
+            control.dictadoArranco(nuevo)
+            aviso = R.string.tkg_di_meta
+            presentar()
+        } else {
+            control.dictadoArranco(null)
+            avisoGuia(R.string.tkg_sin_microfono)
+        }
+    }
+
+    /** «Insertar» del panel de la guía: con las mismas reglas que la Revisión (nunca en contraseñas ni en privado). */
+    internal fun insertarDeGuia(texto: String): Boolean {
+        if (!revisionPermitida() || enRevision || leyendoCopiado || texto.isBlank()) return false
+        val conexion = currentInputConnection ?: return false
+        return try { conexion.commitText(texto, 1) } catch (_: RuntimeException) { false }
+    }
+
 
     // ---------- v1.0.3 · Corrector de palabras (sin Internet ni IA) ----------
 
@@ -1090,7 +1153,9 @@ class TitansInputMethodService : InputMethodService() {
         modoEscritura = ModoEscritura.entries.find { it.name == preferencias.getString("redaccion", null) }
             ?: ModoEscritura.NATURAL
         // v0.2.7 · Responder: la idea dictada siempre va a la revisión (nunca directo al campo).
-        val pedido = if (avanzado && !respuesta.esperandoIdea() && modoEscritura == ModoEscritura.NATURAL && !preferencias.getBoolean("puntuar", false)) {
+        // 0.2.12 · Guía de pantalla: la meta o una orden («continúa», «para») nunca se escriben directo en el campo.
+        val pedido = if (avanzado && !respuesta.esperandoIdea() && modoEscritura == ModoEscritura.NATURAL && !preferencias.getBoolean("puntuar", false) &&
+            guia?.quiereVoz() != true) {
             ModoDictado.leer(this)
         } else ModoDictado.REVISION
         val original = generacionEditor
@@ -1255,7 +1320,10 @@ class TitansInputMethodService : InputMethodService() {
                         sesion.invalidar()
                         ampliado = false
                         llevoRespuesta = deRespuesta && texto.isNotBlank()
-                        vista?.revision?.abrir(
+                        // 0.2.12 · Guía de pantalla: la meta de «Guíame» o una orden de la guía no abren la Revisión.
+                        if (!deRespuesta && guia?.tomarDictado(captura, texto) == true) {
+                            destinoRevision = null
+                        } else vista?.revision?.abrir(
                             texto, null, modoEscritura, preferencias.getBoolean("puntuar", false), idiomaCaptura, crudo,
                             dictado = captura,
                         )
@@ -1275,6 +1343,7 @@ class TitansInputMethodService : InputMethodService() {
                 } else invalidarConAviso()
             }
             if (deRespuesta && !llevoRespuesta) respuesta.olvidar()
+            guia?.finDictado(captura) // 0.2.12: un «Guíame» sin texto no deja nada esperando
             presentar()
         }
     }

@@ -6,6 +6,7 @@ import com.titanskeyboard.keyboard.PedidoNube
 import com.titanskeyboard.keyboard.ReglasCorrectorIA
 import com.titanskeyboard.keyboard.ReglasNube
 import com.titanskeyboard.keyboard.RespuestaNube
+import com.titanskeyboard.keyboard.guia.PromptGuia
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -31,7 +32,7 @@ class NubeTeclado(
         val texto = pedido.texto
         // Segunda guarda (la primera está en el panel): apagado o fuera de tamaño, no sale nada.
         // v0.2.10: la corrección del dictado además necesita su interruptor encendido.
-        if (!ajustes.usarInternet || texto.isBlank() || texto.length > ReglasNube.MAXIMO ||
+        if (!ajustes.usarInternet || texto.isBlank() || texto.length > (if (pedido.guiarPantalla) PromptGuia.MAXIMO_PEDIDO else ReglasNube.MAXIMO) ||
             pedido.corregirDictado && !ajustes.corregirDictado ||
             // v1.0.3: la ayuda al corrector necesita su interruptor y un pedido corto.
             pedido.corregirPalabra && (!ajustes.corregirPalabras || texto.length > ReglasCorrectorIA.MAXIMO_PEDIDO)

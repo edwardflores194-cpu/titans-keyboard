@@ -1,0 +1,7 @@
+<resources>
+    <!-- v0.2.12 · Screen guide (accessibility service). -->
+    <string name="tk_guia_servicio">Titans Keyboard · Screen guide</string>
+    <string name="tk_guia_servicio_resumen">Reads the screen only when you ask “Guide me”, “Read my screen” or “Translate it”.</string>
+    <string name="tk_guia_servicio_descripcion">With “Guide me”, Titans Keyboard reads the visible text on the screen at that moment, sends it to the AI you connected and marks where to tap with a gold circle, telling you out loud. You tap and type: the guide doesn’t tap anything for you. “Read my screen” works without internet. It only looks when you ask, saves nothing and never reads passwords. In Safe mode (the default) it also doesn’t read banking or payment apps or the phone’s settings, and it removes anything that looks like a key, a Social Security number or a card.</string>
+    <string name="tk_guia_distintivo">Open mode on</string>
+</resources>

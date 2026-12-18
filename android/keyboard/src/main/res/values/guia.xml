@@ -1,0 +1,7 @@
+<resources>
+    <!-- v0.2.12 · Guía de pantalla (servicio de Accesibilidad). -->
+    <string name="tk_guia_servicio">Titans Keyboard · Guía de pantalla</string>
+    <string name="tk_guia_servicio_resumen">Lee la pantalla solo cuando le pides «Guíame», «Lee mi pantalla» o «Tradúcelo».</string>
+    <string name="tk_guia_servicio_descripcion">Con «Guíame», Titans Keyboard lee el texto visible de la pantalla en ese momento, se lo manda a la IA que tú conectaste y te marca con un círculo dorado dónde tocar, diciéndotelo en voz alta. Tú tocas y escribes: la guía no toca nada por ti. «Lee mi pantalla» funciona sin Internet. Solo mira cuando se lo pides, no guarda nada y nunca lee contraseñas. En Modo seguro (de fábrica) tampoco lee apps de bancos ni pagos, ni los ajustes del teléfono, y quita del texto lo que parezca una clave, un Seguro Social o una tarjeta.</string>
+    <string name="tk_guia_distintivo">Modo abierto activo</string>
+</resources>

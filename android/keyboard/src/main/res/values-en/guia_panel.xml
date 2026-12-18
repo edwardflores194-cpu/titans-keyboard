@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 0.2.12 · Screen guide: keyboard menu and the small “Copy / Insert” panel (Builder 2). -->
+    <string name="tkg_menu_guiame">Guide me</string>
+    <string name="tkg_menu_leer">Read my screen</string>
+    <string name="tkg_menu_traducir">Translate it</string>
+    <string name="tkg_menu_parar">Stop the guide</string>
+    <string name="tkg_menu_desc">Press and hold for Guide me, Read my screen or Translate it</string>
+    <string name="tkg_di_meta">Tell me what you want to do, for example: “open my email”.</string>
+    <string name="tkg_guia_privado">In private mode the guide doesn’t use the AI. “Read my screen” still works.</string>
+    <string name="tkg_sin_microfono">I couldn’t open the microphone to hear your goal.</string>
+    <string name="tkg_guia">Guide</string>
+    <string name="tkg_paso">step %1$d</string>
+    <string name="tkg_con">with %1$s</string>
+    <string name="tkg_continuar">Continue</string>
+    <string name="tkg_parar">Stop</string>
+    <string name="tkg_copiar">Copy</string>
+    <string name="tkg_insertar">Insert</string>
+    <string name="tkg_cerrar">Close</string>
+    <string name="tkg_entendido">Got it</string>
+    <string name="tkg_copiado">Copied. Paste it wherever you want.</string>
+    <string name="tkg_no_copiado">Couldn’t copy.</string>
+    <string name="tkg_no_insertado">I can’t type in this field. Use “Copy”.</string>
+    <string name="tkg_aviso_primera_vez">Before we start: to guide you, Titans reads the text shown on your screen at that moment and sends it to the AI you connected (its company receives it). It doesn’t read passwords, doesn’t save anything, and you do all the tapping and typing. You type your personal information yourself.</string>
+</resources>

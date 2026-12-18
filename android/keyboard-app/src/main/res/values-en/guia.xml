@@ -1,0 +1,30 @@
+<resources>
+    <!-- v0.2.12 · Screen guide and Open mode (settings and warning). -->
+    <string name="tkv_seccion">Screen guide</string>
+    <string name="tkv_seccion_info">Say “Guide me” and a goal (for example, “open my credit report”): the keyboard reads what’s on the screen, sends it to the AI you connected in “Internet and keys” and marks where to tap with a gold circle, telling you out loud. You tap and type; the guide doesn’t tap anything for you. Also: “Read my screen” (no internet) and “Translate it”.</string>
+    <string name="tkv_guia">Screen guide</string>
+    <string name="tkv_estado_activo">Turned on in Android.</string>
+    <string name="tkv_estado_inactivo">Still needs to be turned on in Android: Settings → Accessibility → Titans Keyboard · Screen guide.</string>
+    <string name="tkv_abrir_accesibilidad">Open Android Accessibility</string>
+    <string name="tkv_abrir_accesibilidad_info">Android requires you to turn it on yourself. To turn it off completely, turn it off there.</string>
+    <string name="tkv_aviso_titulo">Before using the guide</string>
+    <string name="tkv_aviso">When you ask “Guide me”, the text on the screen at that moment is sent to the AI you connected (and its provider) to work out the next step. It only looks when you ask, saves nothing and never reads passwords.\n\nIn Safe mode (the default) it also doesn’t read banking, payment or wallet apps, phone settings or password managers, and it removes anything that looks like a key, a Social Security number, a card or a date of birth. You type your personal information yourself.</string>
+    <string name="tkv_seguir">Continue</string>
+    <string name="tkv_cancelar">Cancel</string>
+    <string name="tkv_modo_abierto">Open mode</string>
+    <string name="tkv_modo_abierto_info">Off by default. Removes the Safe mode limits so you can see how the guide behaves on any screen. Only for a test phone. Turning it off takes you back to Safe mode.</string>
+    <string name="tkv_modo_abierto_activo">Open mode on: the guide can read any screen. You’ll see the “Open mode on” badge at the top while the guide is on.</string>
+    <string name="tkv_modo_seguro_activo">Safe mode on.</string>
+    <string name="tkv_apagado">Open mode off. You’re back in Safe mode.</string>
+
+    <!-- Open mode full-screen warning. -->
+    <string name="tkv_riesgo_titulo">Open mode: read this first</string>
+    <string name="tkv_riesgo_intro">Open mode removes the Safe mode protections. You’re turning it on because you want to, knowing what can happen:</string>
+    <string name="tkv_riesgo_1">• The text of ANY screen can go to the AI and its provider when you ask “Guide me”: banks, payments, chats, emails, phone settings and passwords shown in plain letters.</string>
+    <string name="tkv_riesgo_2">• A malicious page or message can try to trick the AI into guiding you wrong (for example, to tap something you didn’t want). Always check before you tap.</string>
+    <string name="tkv_riesgo_3">• Only use it on a test phone, or if you understand and accept the risk.</string>
+    <string name="tkv_riesgo_siempre">Even in Open mode, the guide never taps anything for you, never reads what’s in a password field, never sends anything that looks like an API key and never reads Titans Keyboard’s own screens. One tap turns it off and you’re back in Safe mode. If the app updates to a major version, it turns off and asks for this warning again.</string>
+    <string name="tkv_riesgo_acepto">I understand and accept the risk</string>
+    <string name="tkv_riesgo_encender">Turn on Open mode</string>
+    <string name="tkv_riesgo_volver">Stay in Safe mode</string>
+</resources>

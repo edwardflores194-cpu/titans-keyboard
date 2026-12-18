@@ -29,6 +29,7 @@ Nothing below happens unless *Use internet* is on **and** at least one provider 
 
 1. **AI and Translate buttons.** When you tap them, the text in the Review panel (typed, dictated, or the text you had selected in the field, which is copied into the panel when you open it; up to 4,000 characters) is sent to the first provider on your list that answers. Only *Insert* writes the result into the app you are using.
 2. **Fix dictation with AI** (on by default; turn it off in *Internet and keys*). When you finish a dictation *with review*, the dictated text in the panel is sent to fix misheard words, punctuation and capitalization. It is **not** sent if it looks like private data (card or account numbers, Social Security numbers, codes of 6 or more digits, keys), if it is longer than 4,000 characters, or in the cases listed under "never". If the AI changes too much, the original text is kept. *Direct* dictation does not go through the AI.
+2b. **Improve the spell checker with AI** (from 1.0.3; on by default for new installs; turn it off in *Internet and keys*; if you already had keys or ChatGPT, it starts off and the app asks you once). The spell checker itself works on the phone without internet. When you type a word it thinks is misspelled, the **sentence you are typing** (only the current sentence, up to 200 characters before the cursor), that word and the phone's suggestions for it are sent so the AI can pick the suggestion that fits the sentence. The AI can only reorder those suggestions or propose one similar word; autocorrect on space never uses the AI's answer. It is **not** sent in the cases listed under "never", if the sentence looks like private data, if the field does not allow suggestions, or more than 20 times a minute. If the AI takes more than 2 seconds or fails, the phone's suggestions stay.
 3. **Reply** (dictate a reply to a copied message). Only your idea for the reply is sent, never the copied message, and not if it looks like private data.
 4. **Enhanced voice** (off by default). If you turn it on and tap *Listen* without selecting anything, the text you last copied (up to 1,500 characters) is sent to OpenRouter to turn it into speech. By default the voice model is Google Gemini through OpenRouter; if you change the model, the provider of that model receives the text through OpenRouter. Copied text marked as private by Android, and text that looks like a key or password, is not sent. The audio that comes back is played from memory and not saved.
 5. **ChatGPT sign-in** (experimental). Opens OpenAI's sign-in page in your browser; the app receives the sign-in on a one-time local address on the phone (127.0.0.1). The tokens are stored encrypted as described above.
@@ -40,7 +41,7 @@ Nothing below happens unless *Use internet* is on **and** at least one provider 
 
 - Microphone audio.
 - Anything while the field is a **password**, PIN or other sensitive field, while **private mode** is on, or while the phone is locked.
-- What you type in the app you are using (outside the Review panel).
+- What you type in the app you are using (outside the Review panel), except the current sentence when *Improve the spell checker with AI* is on, as described in point 2b.
 - Copied text, except with *Enhanced voice* on as described in point 4.
 - Your learned words, quick phrases, GIFs and settings.
 
@@ -84,6 +85,7 @@ Nada de esto pasa a menos que *Usar Internet* esté encendido **y** haya al meno
 
 1. **Botones IA y Traducir.** Al tocarlos, el texto del panel de Revisión (escrito, dictado, o el que tenías seleccionado en el campo, que se copia al panel al abrirlo; hasta 4.000 caracteres) va al primer proveedor de tu lista que conteste. Solo *Insertar* escribe el resultado en la app que estás usando.
 2. **Corregir el dictado con IA** (viene encendido; se apaga en *Internet y claves*). Al terminar un dictado *con revisión*, el texto dictado del panel sale para arreglar palabras mal oídas, puntuación y mayúsculas. **No** sale si parece un dato privado (números de tarjeta o cuenta, Seguro Social, códigos de 6 cifras o más, claves), si pasa de 4.000 caracteres, ni en los casos de la lista de «nunca». Si la IA cambia demasiado, se queda el texto original. El dictado *directo* no pasa por la IA.
+2b. **Mejorar el corrector con IA** (desde la 1.0.3; viene encendido en instalaciones nuevas; se apaga en *Internet y claves*; si ya tenías claves o ChatGPT, empieza apagado y la app te pregunta una vez). El corrector funciona en el teléfono sin Internet. Cuando escribes una palabra que parece mal escrita, sale **la oración que estás escribiendo** (solo la oración en curso, hasta 200 caracteres antes del cursor), esa palabra y las sugerencias del teléfono, para que la IA escoja la que encaja con la oración. La IA solo puede reordenar esas sugerencias o proponer una palabra parecida; la autocorrección al dar espacio nunca usa su respuesta. **No** sale en los casos de la lista de «nunca», si la oración parece un dato privado, si el campo no permite sugerencias, ni más de 20 veces por minuto. Si la IA tarda más de 2 segundos o falla, se quedan las sugerencias del teléfono.
 3. **Responder** (dictar la respuesta a un mensaje copiado). Solo sale tu idea para la respuesta, nunca el mensaje copiado, y no sale si parece un dato privado.
 4. **Voz mejorada** (viene apagada). Si la enciendes y tocas *Escuchar* sin seleccionar nada, el último texto que copiaste (hasta 1.500 caracteres) va a OpenRouter para convertirlo en voz. De fábrica el modelo de voz es Google Gemini vía OpenRouter; si cambias el modelo, lo recibe el proveedor de ese modelo a través de OpenRouter. No se envía lo copiado que Android marca como privado ni lo que parezca una clave o contraseña. El audio que regresa se oye desde la memoria y no se guarda.
 5. **Conexión con ChatGPT** (experimental). Abre en tu navegador la página de inicio de sesión de OpenAI; la app recibe el regreso en una dirección local de un solo uso dentro del teléfono (127.0.0.1). Las fichas se guardan cifradas como se dijo arriba.
@@ -95,7 +97,7 @@ Nada de esto pasa a menos que *Usar Internet* esté encendido **y** haya al meno
 
 - El audio del micrófono.
 - Nada mientras el campo es de **contraseña**, PIN u otro dato sensible, mientras está el **modo privado** o con el teléfono bloqueado.
-- Lo que escribes en la app que estás usando (fuera del panel de Revisión).
+- Lo que escribes en la app que estás usando (fuera del panel de Revisión), salvo la oración en curso cuando *Mejorar el corrector con IA* está encendido, como dice el punto 2b.
 - Lo copiado, salvo con *Voz mejorada* encendida como dice el punto 4.
 - Tus palabras aprendidas, frases rápidas, GIFs y ajustes.
 

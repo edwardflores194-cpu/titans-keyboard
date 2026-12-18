@@ -30,6 +30,12 @@ interface AyudaNube {
      * efecto si además [encendida] es verdadero. Otra app que aloje el teclado: apagado.
      */
     fun corregirDictado(): Boolean = false
+
+    /**
+     * v1.0.3: el interruptor «Mejorar el corrector con IA» (encendido de fábrica en la app). Solo tiene efecto si
+     * además [encendida] es verdadero. Otra app que aloje el teclado: apagado.
+     */
+    fun corregirPalabras(): Boolean = false
 }
 
 fun interface CancelarNube {
@@ -45,6 +51,8 @@ data class PedidoNube(
     val accion: AccionTexto? = null,
     /** v0.2.10: solo arreglar palabras mal oídas, puntuación y mayúsculas de un dictado. */
     val corregirDictado: Boolean = false,
+    /** v1.0.3: elegir entre los candidatos del corrector local según la oración en curso ([ReglasCorrectorIA]). */
+    val corregirPalabra: Boolean = false,
 )
 
 /** [proveedor]: nombre visible de quien respondió (null si no respondió nadie). */

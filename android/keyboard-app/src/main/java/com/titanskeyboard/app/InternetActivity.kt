@@ -27,6 +27,7 @@ class InternetActivity : PantallaTeclado() {
     private val app get() = application as MotoresAplicacion
     private var usar: CheckBox? = null
     private var corregir: CheckBox? = null
+    private var palabras: CheckBox? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -36,6 +37,7 @@ class InternetActivity : PantallaTeclado() {
             when {
                 app.ajustesNube.avisoEncenderPendiente -> avisoParaEncender()
                 app.ajustesNube.avisoCorregirPendiente -> avisoCorregir()
+                app.ajustesNube.avisoPalabrasPendiente -> avisoPalabras()
                 !app.ajustesNube.avisoVisto -> avisoPrimeraVez()
             }
         }
@@ -64,6 +66,16 @@ class InternetActivity : PantallaTeclado() {
         }
         raiz.addView(corregir)
         raiz.descripcion(R.string.tkn_corregir_dictado_info)
+        // v1.0.3 · «Mejorar el corrector con IA»: encendido de fábrica; solo sale la oración en curso, la palabra y las opciones.
+        palabras = CheckBox(this).apply {
+            setText(R.string.tkn_corregir_palabras)
+            textSize = 17f
+            minHeight = dp(52)
+            isChecked = ajustes.corregirPalabras
+            setOnCheckedChangeListener { _, valor -> ajustes.corregirPalabras = valor }
+        }
+        raiz.addView(palabras)
+        raiz.descripcion(R.string.tkn_corregir_palabras_info)
         raiz.descripcion(R.string.tkn_gratis_aviso)
         raiz.descripcion(R.string.tkn_gasto_aviso)
         vozMejorada(raiz)
@@ -273,7 +285,10 @@ class InternetActivity : PantallaTeclado() {
             }
             .setNegativeButton(R.string.tkn_ahora_no, null)
             // v0.2.10 (revisión): si además falta avisar de la corrección del dictado, va justo después.
-            .setOnDismissListener { if (ajustes.avisoCorregirPendiente && !isFinishing) avisoCorregir() }
+            .setOnDismissListener {
+                if (isFinishing) return@setOnDismissListener
+                if (ajustes.avisoCorregirPendiente) avisoCorregir() else if (ajustes.avisoPalabrasPendiente) avisoPalabras()
+            }
             .show()
     }
 
@@ -290,6 +305,26 @@ class InternetActivity : PantallaTeclado() {
             .setPositiveButton(R.string.tkn_encender) { _, _ ->
                 ajustes.corregirDictado = true
                 corregir?.isChecked = true
+            }
+            .setNegativeButton(R.string.tkn_ahora_no, null)
+            // v1.0.3: si además falta avisar de la ayuda al corrector, va justo después.
+            .setOnDismissListener { if (ajustes.avisoPalabrasPendiente && !isFinishing) avisoPalabras() }
+            .show()
+    }
+
+    /**
+     * v1.0.3: quien ya usaba Internet o claves tiene «Mejorar el corrector con IA» apagado hasta que lo encienda aquí,
+     * después de leer qué sale (la oración en curso, la palabra y las opciones; nunca el audio).
+     */
+    private fun avisoPalabras() {
+        val ajustes = app.ajustesNube
+        ajustes.avisoPalabrasPendiente = false
+        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle(R.string.tkn_corregir_palabras)
+            .setMessage(getString(R.string.tkn_corregir_palabras_aviso) + "\n\n" + getString(R.string.tkn_corregir_palabras_info))
+            .setPositiveButton(R.string.tkn_encender) { _, _ ->
+                ajustes.corregirPalabras = true
+                palabras?.isChecked = true
             }
             .setNegativeButton(R.string.tkn_ahora_no, null)
             .show()

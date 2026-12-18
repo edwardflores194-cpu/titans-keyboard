@@ -689,6 +689,7 @@ class TitansInputMethodService : InputMethodService() {
     /** Espacio, signo, cambio de campo o de idioma: la fila vuelve a los iconos. */
     private fun descartarSugerencias() {
         versionSugerencias++
+        cortarIA() // v1.0.3
         opciones = emptyList()
         actual = null
         palabraEnCurso = false
@@ -709,6 +710,7 @@ class TitansInputMethodService : InputMethodService() {
         // respuesta nueva; así los iconos y las sugerencias no parpadean al escribir rápido. Un toque
         // sobre una sugerencia vieja no hace nada, porque opciones queda vacía.
         versionSugerencias++
+        cortarIA() // v1.0.3
         opciones = emptyList()
         actual = null
         if (!mostrarSugerencias || enRevision) {
@@ -732,13 +734,68 @@ class TitansInputMethodService : InputMethodService() {
             val idioma = teclas.idioma.name.lowercase()
             actual = palabra
             // v0.2.7: corrección guardada, «mi manera de escribir», memoria personal y diccionario grande (máx. 3).
+            val guardada = memoria.correccion(palabra.texto, idioma)
+            val corregida = corregirEnCursor(palabra) // v1.0.3: corrector de palabras sin Internet ni IA
             opciones = prediccion.completar(
-                palabra.texto, teclas.idioma, memoria.correccion(palabra.texto, idioma), memoria.personales(palabra.texto, idioma),
-                corregirEnCursor(palabra), // v1.0.3: corrector de palabras sin Internet ni IA
+                palabra.texto, teclas.idioma, guardada, memoria.personales(palabra.texto, idioma),
+                corregida,
             ) { memoria.sugerencias(palabra.texto, idioma) }
             palabraEnCurso = true
             vista?.sugerir(opciones, true)
+            mejorarConIA(turno, palabra, corregida, guardada != null) // v1.0.3: la IA solo reordena la barra, si llega a tiempo
         }, 65)
+    }
+
+    // ---------- v1.0.3 · Constructor 2: la IA ayuda al corrector (opcional) ----------
+
+    /**
+     * Con «Usar Internet», una clave y «Mejorar el corrector con IA» encendidos, la IA reordena las sugerencias del
+     * corrector según la oración en curso. La autocorrección al dar espacio nunca la espera ni la usa.
+     */
+    private val correctorIA by lazy {
+        val principal = android.os.Handler(android.os.Looper.getMainLooper())
+        CorrectorConIA({ ReglasNube.de(this) }, { puedeCorregir() }, { ms, accion ->
+            val tarea = Runnable { accion() }
+            principal.postDelayed(tarea, ms)
+            CancelarNube { principal.removeCallbacks(tarea) }
+        })
+    }
+
+    /** La pregunta a la IA que espera la pausa tras la última tecla. */
+    private var pausaIA: Runnable? = null
+
+    /** Corta la pausa y el pedido en curso (otra tecla, espacio, cambio de campo…). */
+    private fun cortarIA() {
+        pausaIA?.let { vista?.removeCallbacks(it) }
+        pausaIA = null
+        correctorIA.cancelar()
+    }
+
+    /**
+     * Solo para una palabra mal escrita con propuestas del motor local, sin corrección guardada y sin opciones que la
+     * completen (si algo la completa, la persona sigue escribiendo). Pregunta tras una pausa y, si la respuesta llega
+     * con la misma palabra en curso, vuelve a dibujar la barra.
+     */
+    private fun mejorarConIA(turno: Long, palabra: PalabraActual, corregida: ResultadoCorreccion?, guardada: Boolean) {
+        val candidatos = corregida?.candidatos?.map { it.palabra }.orEmpty()
+        if (corregida == null || corregida.palabraValida || candidatos.isEmpty() || guardada) return
+        val prefijo = LexicoCorrector.plegar(palabra.texto)
+        if (opciones.any { it.length > palabra.texto.length && LexicoCorrector.plegar(it).startsWith(prefijo) }) return
+        val antes = try {
+            currentInputConnection?.getTextBeforeCursor(ReglasCorrectorIA.MAXIMO_FRASE + 40, 0)?.toString()
+        } catch (_: RuntimeException) { null } ?: return
+        val idioma = teclas.idioma
+        val tarea = Runnable {
+            pausaIA = null
+            if (turno != versionSugerencias || actual?.texto != palabra.texto) return@Runnable
+            correctorIA.mejorar(palabra.texto, candidatos, antes, idioma) { mejor ->
+                if (turno != versionSugerencias || actual?.texto != palabra.texto) return@mejorar
+                opciones = (mejor + opciones).distinctBy { it.lowercase() }.take(Prediccion.MAXIMO)
+                vista?.sugerir(opciones, true)
+            }
+        }
+        pausaIA = tarea
+        vista?.postDelayed(tarea, ReglasCorrectorIA.PAUSA_TECLAS_MS)
     }
 
     // ---------- v0.2.7 · Constructor 2: autocompletar, «mi manera de escribir» y Responder ----------

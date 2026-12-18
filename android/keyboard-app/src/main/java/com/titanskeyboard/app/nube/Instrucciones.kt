@@ -30,6 +30,7 @@ internal object Instrucciones {
             return Mensajes("$BASE\n\nTarea: $tarea Devuelve solo la traducción.", texto)
         }
         if (pedido.corregirDictado) return Mensajes("$BASE\n\nTarea: ${dictado(pedido.origen)}", texto)
+        if (pedido.corregirPalabra) return Mensajes("$BASE\n\nTarea: ${palabra(pedido.origen)}", texto)
         // Explicar siempre en español (es para entender un mensaje, también uno en inglés); lo demás en
         // el idioma del texto.
         val lengua = if (pedido.origen == Idioma.ES || pedido.accion == AccionTexto.EXPLICAR) "español" else "inglés"
@@ -61,6 +62,21 @@ internal object Instrucciones {
             "No reescribas, no cambies el estilo ni el orden, no resumas, no agregues ni quites ideas y no respondas al " +
             "texto. Si una palabra puede estar bien, déjala igual. Conserva el idioma del texto ($lengua; si mezcla " +
             "idiomas, deja cada parte en el suyo), los nombres propios, las cifras y los enlaces. Devuelve solo el texto corregido."
+    }
+
+    /**
+     * v1.0.3 · «Mejorar el corrector con IA»: escoger, por el sentido de la oración, entre las opciones del corrector
+     * del teléfono. El teclado solo acepta opciones de la lista o, si ninguna sirve, una palabra parecida a la escrita
+     * (ReglasCorrectorIA.interpretar); cualquier otra cosa se ignora.
+     */
+    internal fun palabra(origen: Idioma): String {
+        val lengua = if (origen == Idioma.ES) "español" else "inglés"
+        return "Recibes la oración que la persona está escribiendo (en $lengua), una palabra que escribió mal y las " +
+            "opciones que propone el corrector del teléfono. Escoge, por el sentido de la oración, qué palabra quiso " +
+            "escribir. Responde SOLO con las opciones en orden, de la más probable a la menos, separadas por « | » y " +
+            "copiadas exactas de la lista. Si ninguna opción encaja, responde una sola palabra parecida a la escrita " +
+            "(que cambie una o dos letras como mucho). Si la palabra escrita ya está bien, respóndela igual. No " +
+            "expliques, no completes la oración y no corrijas otras palabras."
     }
 
     /** Para «Probar»: un texto fijo, nunca algo de la persona. */

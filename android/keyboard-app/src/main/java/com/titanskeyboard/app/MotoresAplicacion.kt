@@ -65,6 +65,7 @@ class MotoresAplicacion : Application(), MotoresLocales, AyudaNube, VozMejorada 
                 val hay = clavesNube.hayAlguna() || almacenPlan.hayGuardado()
                 it.migrar(hay)
                 it.migrar0210(hay) // v0.2.10: la corrección del dictado no empieza sola para quien ya usaba Internet
+                it.migrarPalabras(hay) // v1.0.3: la ayuda al corrector tampoco
             }
     }
     /**
@@ -93,6 +94,8 @@ class MotoresAplicacion : Application(), MotoresLocales, AyudaNube, VozMejorada 
     override fun encendida(): Boolean = nube.encendida()
     /** v0.2.10: «Corregir el dictado con IA» (encendido de fábrica; sin Internet ni claves no hace nada). */
     override fun corregirDictado(): Boolean = ajustesNube.corregirDictado
+    /** v1.0.3: «Mejorar el corrector con IA» (encendido de fábrica; sin Internet ni claves no hace nada). */
+    override fun corregirPalabras(): Boolean = ajustesNube.corregirPalabras
     override fun pedir(pedido: PedidoNube, alTerminar: (RespuestaNube) -> Unit): CancelarNube = nube.pedir(pedido, alTerminar)
     override fun avisoClaves(): String? = when {
         nube.clavesIlegibles() -> getString(R.string.tkn_claves_perdidas)

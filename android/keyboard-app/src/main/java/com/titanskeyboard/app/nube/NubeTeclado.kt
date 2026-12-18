@@ -3,6 +3,7 @@ package com.titanskeyboard.app.nube
 import com.titanskeyboard.keyboard.AyudaNube
 import com.titanskeyboard.keyboard.CancelarNube
 import com.titanskeyboard.keyboard.PedidoNube
+import com.titanskeyboard.keyboard.ReglasCorrectorIA
 import com.titanskeyboard.keyboard.ReglasNube
 import com.titanskeyboard.keyboard.RespuestaNube
 import java.util.concurrent.Executor
@@ -31,7 +32,9 @@ class NubeTeclado(
         // Segunda guarda (la primera está en el panel): apagado o fuera de tamaño, no sale nada.
         // v0.2.10: la corrección del dictado además necesita su interruptor encendido.
         if (!ajustes.usarInternet || texto.isBlank() || texto.length > ReglasNube.MAXIMO ||
-            pedido.corregirDictado && !ajustes.corregirDictado
+            pedido.corregirDictado && !ajustes.corregirDictado ||
+            // v1.0.3: la ayuda al corrector necesita su interruptor y un pedido corto.
+            pedido.corregirPalabra && (!ajustes.corregirPalabras || texto.length > ReglasCorrectorIA.MAXIMO_PEDIDO)
         ) {
             principal(Runnable { if (!cancelado.get()) alTerminar(RespuestaNube(null, null)) })
             return CancelarNube { cancelado.set(true) }

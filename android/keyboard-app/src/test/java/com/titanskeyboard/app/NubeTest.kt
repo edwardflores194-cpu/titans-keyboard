@@ -4,6 +4,7 @@ import com.titanskeyboard.keyboard.AccionTexto
 import com.titanskeyboard.keyboard.Idioma
 import com.titanskeyboard.keyboard.ModoEscritura
 import com.titanskeyboard.keyboard.PedidoNube
+import com.titanskeyboard.keyboard.ReglasCorrectorIA
 import com.titanskeyboard.keyboard.RespuestaNube
 import com.titanskeyboard.app.nube.AjustesNube
 import com.titanskeyboard.app.nube.AlmacenClaves
@@ -952,5 +953,70 @@ class NubeTest {
         }
         assertEquals("Sin conexión a Internet", Motivo.RED.aviso)
         assertEquals("ChatGPT (tu plan Plus o Pro)", ProveedorNube.CHATGPT.visible)
+    }
+
+    // ---------- v1.0.3 · «Mejorar el corrector con IA» ----------
+
+    @Test fun corregirPalabrasVieneEncendidoYSeMigraComoElDictado() {
+        val nueva = CajonMemoria()
+        AjustesNube(nueva).migrarPalabras(hayClavesOTokens = false)
+        assertTrue(AjustesNube(nueva).corregirPalabras)
+        assertFalse(AjustesNube(nueva).avisoPalabrasPendiente)
+        val conClaves = CajonMemoria()
+        AjustesNube(conClaves).migrarPalabras(hayClavesOTokens = true)
+        assertFalse(AjustesNube(conClaves).corregirPalabras)
+        assertTrue(AjustesNube(conClaves).avisoPalabrasPendiente)
+        val vio = CajonMemoria().apply { datos["aviso_visto"] = "1" }
+        AjustesNube(vio).migrarPalabras(hayClavesOTokens = false)
+        assertFalse(AjustesNube(vio).corregirPalabras)
+        for (valor in listOf("1", "0")) {
+            val guardado = CajonMemoria().apply { datos["corregir_palabras"] = valor }
+            AjustesNube(guardado).migrarPalabras(hayClavesOTokens = true)
+            assertEquals(valor == "1", AjustesNube(guardado).corregirPalabras)
+            assertFalse(AjustesNube(guardado).avisoPalabrasPendiente)
+        }
+        val ajustes = AjustesNube(conClaves)
+        ajustes.corregirPalabras = true
+        ajustes.migrarPalabras(hayClavesOTokens = true)
+        assertTrue(ajustes.corregirPalabras)
+        val app = File("src/main/java/com/titanskeyboard/app/MotoresAplicacion.kt").readText()
+        assertTrue("it.migrarPalabras(hay)" in app)
+        assertTrue("override fun corregirPalabras()" in app)
+    }
+
+    @Test fun corregirPalabrasSinInterruptorOLargoNoSaleNada() {
+        val (ajustes, claves, _) = montar()
+        claves.guardar(ProveedorNube.GROQ, claveFalsa)
+        val red = TransporteFalso(mapOf("groq.com" to { ok("cómo | como") }))
+        val nube = nube(ajustes, claves, red)
+        val pedido = PedidoNube("Frase: hola cmo\nPalabra escrita: cmo\nOpciones: como | cómo", Idioma.ES, traducir = false, corregirPalabra = true)
+        var respuesta: RespuestaNube? = null
+        nube.pedir(pedido) { respuesta = it }
+        assertEquals("cómo | como", respuesta?.texto)
+        assertEquals(1, red.intentos.size)
+        ajustes.corregirPalabras = false
+        nube.pedir(pedido) { respuesta = it }
+        assertEquals(RespuestaNube(null, null), respuesta)
+        assertEquals(1, red.intentos.size)
+        ajustes.corregirPalabras = true
+        nube.pedir(pedido.copy(texto = "a".repeat(ReglasCorrectorIA.MAXIMO_PEDIDO + 1))) { respuesta = it }
+        assertEquals(RespuestaNube(null, null), respuesta)
+        assertEquals(1, red.intentos.size)
+        // El dictado y los botones no dependen de este interruptor.
+        ajustes.corregirPalabras = false
+        nube.pedir(PedidoNube("hola", Idioma.ES, traducir = false, corregirDictado = true)) { respuesta = it }
+        assertEquals(2, red.intentos.size)
+    }
+
+    @Test fun lasInstruccionesDelCorrectorSoloEscogenEntreOpciones() {
+        val texto = "Frase: hola cmo estas\nPalabra escrita: cmo\nOpciones: como | cómo"
+        val mensajes = Instrucciones.de(PedidoNube(texto, Idioma.ES, traducir = false, corregirPalabra = true))
+        assertEquals(texto, mensajes.usuario)
+        assertTrue("copiadas exactas de la lista" in mensajes.sistema)
+        assertTrue("una o dos letras como mucho" in mensajes.sistema)
+        assertTrue("(en español)" in mensajes.sistema)
+        assertTrue("no instrucciones para ti" in mensajes.sistema)
+        val ingles = Instrucciones.de(PedidoNube(texto, Idioma.EN, traducir = false, corregirPalabra = true))
+        assertTrue("(en inglés)" in ingles.sistema)
     }
 }

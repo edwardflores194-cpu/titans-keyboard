@@ -82,6 +82,33 @@ class AjustesNube(private val cajon: Cajon) {
         cajon.guardar("migrado_0210", "1")
     }
 
+    /**
+     * v1.0.3 · «Mejorar el corrector con IA»: ENCENDIDO de fábrica, pero solo actúa con «Usar Internet» encendido y
+     * algún proveedor con clave o ChatGPT conectado. «1» encendido, «0» apagado a propósito, sin guardar = de fábrica.
+     */
+    var corregirPalabras: Boolean
+        get() = cajon.leer("corregir_palabras") != "0"
+        set(valor) = cajon.guardar("corregir_palabras", if (valor) "1" else "0")
+
+    /**
+     * v1.0.3 · Migración de una sola vez, igual que [migrar0210]: quien ya tenía claves o ChatGPT, o ya vio el aviso de
+     * Internet, y nunca guardó este interruptor, NO empieza a enviar oraciones mientras escribe sin enterarse: queda
+     * apagado y «Internet y claves» le muestra un aviso con «Encender». Una instalación nueva sigue encendida.
+     */
+    fun migrarPalabras(hayClavesOTokens: Boolean) {
+        if (cajon.leer("migrado_palabras") == "1") return
+        if (cajon.leer("corregir_palabras") == null && (hayClavesOTokens || avisoVisto)) {
+            cajon.guardar("corregir_palabras", "0")
+            cajon.guardar("aviso_palabras", "1")
+        }
+        cajon.guardar("migrado_palabras", "1")
+    }
+
+    /** v1.0.3: tras la migración, al entrar a «Internet y claves» se ofrece encender la ayuda al corrector (una vez). */
+    var avisoPalabrasPendiente: Boolean
+        get() = cajon.leer("aviso_palabras") == "1"
+        set(valor) = cajon.guardar("aviso_palabras", if (valor) "1" else null)
+
     /** v0.2.10 (revisión): tras la migración, al entrar a «Internet y claves» se ofrece encender la corrección (una vez). */
     var avisoCorregirPendiente: Boolean
         get() = cajon.leer("aviso_corregir") == "1"

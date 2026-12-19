@@ -5,13 +5,15 @@ Only user-visible changes. What leaves the phone is described in [PRIVACY.md](..
 ## 1.2.0-beta (versionCode 6)
 
 **Screen guide that can act** (still optional and off until you turn it on)
+- Updating from 1.1.x turns the guide's in-app switch off once (the Android Accessibility service is left as it was), so you see the new warning before the guide can act. *Open mode* accepted in 1.1.x also turns off: its acceptance now counts per "major.minor" version (1.1 → 1.2 asks again; 1.2.0 → 1.2.1 does not).
+- On a new install the guide's switch, Open mode and the bubble are off.
 - During a guide you asked for, it can open an app by name ("open WhatsApp"), go back, go home, scroll and tap the element it marked, using Android's accessibility click and scroll actions. No gestures, no screenshots, no new permissions.
 - *Safe mode* (default) asks before anything sensitive (send, delete, confirm, allow, post, call…) and only does it after a "yes" within 45 seconds; *Open mode* does those steps without asking.
 - In any mode it never taps password, PIN or code screens, anything involving money, Android settings (including Security and Accessibility), permission prompts, the installer, password managers, uninstall, or the keyboard's own app. Opening a banking, system or password-manager app proposed by the AI needs a "yes".
 - Limits: 12 steps per goal, 25 AI calls a minute, 30 actions per guide. It does nothing with the phone locked, in private mode or during a call; "stop" or the shortcut stops it at once.
 
 **Accessibility shortcut, guide bubble and gold menu**
-- The Accessibility shortcut, or a movable gold "T" bubble (setting *Guide bubble*, on by default), opens a menu: *Guide me*, *Read my screen*, *Translate it*, *Stop the guide*, and *Yes, tap it* when the guide is waiting for your "yes".
+- The Accessibility shortcut, or a movable gold "T" bubble (setting *Guide bubble*, off by default; turning it on asks "Are you sure?"), opens a menu: *Guide me*, *Read my screen*, *Translate it*, *Stop the guide*, and *Yes, tap it* when the guide is waiting for your "yes".
 - *Guide me* from the menu listens for your goal with the keyboard's offline dictation in a small window, without opening the keyboard.
 - The bubble hides while the keyboard is showing and while the phone is locked.
 

@@ -985,7 +985,7 @@ class NubeTest {
     // ---------- v1.0.3 · «Mejorar el corrector con IA» ----------
 
     @Test fun corregirPalabrasVieneEncendidoYSeMigraComoElDictado() {
-        assertTrue(AjustesNube.PALABRAS_DE_FABRICA) // decidido por Edward (18 dic. 2026)
+        assertTrue(AjustesNube.PALABRAS_DE_FABRICA) // decisión de producto (18 dic. 2026)
         // Instalación nueva: encendido y sin aviso.
         val nueva = CajonMemoria()
         assertTrue(AjustesNube(nueva).corregirPalabras)

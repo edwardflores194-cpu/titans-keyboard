@@ -286,7 +286,7 @@ class PreferenciasActivity : PantallaTeclado() {
             descripcion(R.string.tkv_modo_abierto_info)
             abiertoEstado = estadoCorto()
             addView(abiertoEstado)
-            // v1.2.0 · Burbuja de la guía (encendida de fábrica); encenderla pide «¿Seguro?», apagarla es un toque.
+            // v1.2.0 · Burbuja de la guía (apagada de fábrica); encenderla pide «¿Seguro?», apagarla es un toque.
             addView(CheckBox(this@PreferenciasActivity).apply {
                 setText(R.string.tkv_burbuja)
                 minHeight = dp(48)

@@ -5,7 +5,7 @@ import android.widget.CheckBox
 import com.titanskeyboard.keyboard.guia.AjustesGuia
 
 /**
- * v0.2.12 · Guía de pantalla · Aviso a pantalla completa para encender el Modo abierto (decisión de Edward:
+ * v0.2.12 · Guía de pantalla · Aviso a pantalla completa para encender el Modo abierto (decisión de producto:
  * apagado de fábrica; quien quiera lo enciende sabiendo los riesgos). En español o inglés según el idioma
  * del teléfono (recursos `values` / `values-en`). Dos pasos: marcar «Entiendo y acepto el riesgo» y tocar
  * «Encender Modo abierto». Los botones ignoran toques si otra app dibuja encima (contra trampas de toques).

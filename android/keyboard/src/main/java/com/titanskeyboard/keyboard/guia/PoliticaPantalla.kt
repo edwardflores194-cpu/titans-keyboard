@@ -91,7 +91,7 @@ object PoliticaPantalla {
     /** Partes del nombre del paquete que delatan una app de dinero (p. ej. «com.mibanco.app», «xyz.wallet»). */
     private val palabrasFinanzas = Regex("""(?:^|[._])[a-z0-9]*(?:bank|banco|bancaria|wallet|billetera|crypto|cripto|brokerage|creditunion)[a-z0-9]*(?:[._]|$)""")
 
-    /** Prefijos del propio teclado (y de Exclusive Atlas, que lo integra). */
+    /** Prefijos del propio teclado. */
     private val prefijosPropios = listOf("com.titanskeyboard.")
 
     enum class Decision { LEER, APP_SENSIBLE, SISTEMA_O_CLAVES, PROPIA_APP }

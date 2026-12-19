@@ -864,7 +864,7 @@ object OrdenesGuia {
         "tap on", "tap", "click on", "click", "press", "select",
     )
     private val relleno = Regex("""^(?:(?:el|la|los|las|en|al|a|the|on|boton|button|opcion|option)\s+)+""")
-    private val saludos = setOf("ok", "okay", "oye", "atlas", "titans", "titan", "por favor", "please", "hey")
+    private val saludos = setOf("ok", "okay", "oye", "titans", "titan", "por favor", "please", "hey")
 
     fun de(texto: String): Orden? {
         var t = Normalizer.normalize(texto.lowercase(Locale.ROOT), Normalizer.Form.NFD)

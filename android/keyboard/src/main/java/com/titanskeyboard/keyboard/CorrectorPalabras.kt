@@ -212,11 +212,11 @@ internal object CorrectorPalabras {
 
     /**
      * REVISIÓN 2 · Palabras que NUNCA se corrigen ni reciben propuestas (en minúscula, con mayúscula inicial o TODO
-     * MAYÚSCULAS): marcas y nombres del trabajo de Edward, leyes y términos de crédito en inglés. Para ampliarla,
+     * MAYÚSCULAS): marcas, nombres de burós y leyes de crédito, y términos de crédito en inglés. Para ampliarla,
      * añadir la palabra aquí (sin tildes y en minúscula).
      */
     val NUNCA_CORREGIR: Set<String> = setOf(
-        "transunion", "equifax", "experian", "destinny", "exclusive", "atlas", "titans", "croa", "fcra", "fdcpa", "cfpb",
+        "transunion", "equifax", "experian", "titans", "croa", "fcra", "fdcpa", "cfpb",
         "tsr", "glba", "zelle", "venmo", "delaware",
         "collection", "collections", "charge", "chargeoff", "chargeoffs", "off", "late", "payment", "payments", "hard",
         "inquiry", "inquiries", "repossession", "repossessions", "bankruptcy", "bankruptcies", "student", "loan", "loans",
@@ -381,7 +381,7 @@ internal object CorrectorPalabras {
         val (lista, segura) = if (valida) decidirValida(palabra, plegada, conTilde, rangos, lexicos, ordenados, idioma)
         else decidirInvalida(plegada, ordenados, lexicos, idioma, propiasMinus)
         val final = lista.take(maximo).map { it.copy(palabra = capitalizar(it.palabra, palabra)) }
-        // Con mayúscula al empezar la oración puede ser un nombre («Destinny»): solo se corrige solo si el arreglo
+        // Con mayúscula al empezar la oración puede ser un nombre («Yanet»): solo se corrige solo si el arreglo
         // es de tilde, de letras cruzadas o de palabras pegadas; lo demás queda como propuesta en la barra.
         val nombrePosible = palabra.first().isUpperCase() && (!alInicioDeOracion || final.firstOrNull()?.motivo !in SIN_RIESGO_DE_NOMBRE)
         return ResultadoCorreccion(final, segura && final.isNotEmpty() && !nombrePosible, valida)

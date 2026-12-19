@@ -145,7 +145,7 @@ class GuiaPantallaTest {
         assertTrue(EscrituraWeb.esBusqueda("reporte de crédito gratis"))
         assertFalse(EscrituraWeb.esBusqueda("mi seguro 123-45-6789"))
         assertFalse(EscrituraWeb.esBusqueda("llamar 302 555 1234"))
-        assertFalse(EscrituraWeb.esBusqueda("edward@correo.com"))
+        assertFalse(EscrituraWeb.esBusqueda("persona@correo.com"))
         assertFalse(EscrituraWeb.esBusqueda("a b c d e f g h i j k l m n"))
     }
 
@@ -168,7 +168,7 @@ class GuiaPantallaTest {
     // ---------------- Órdenes de voz ----------------
 
     @Test fun ordenes() {
-        assertEquals(OrdenesGuia.Orden.CONTINUAR, OrdenesGuia.de("Ok, Atlas, continúa."))
+        assertEquals(OrdenesGuia.Orden.CONTINUAR, OrdenesGuia.de("Ok, Titans, continúa."))
         assertEquals(OrdenesGuia.Orden.CONTINUAR, OrdenesGuia.de("¿Cuál es el siguiente paso?"))
         assertEquals(OrdenesGuia.Orden.CONTINUAR, OrdenesGuia.de("next"))
         assertEquals(OrdenesGuia.Orden.PARAR, OrdenesGuia.de("Ya"))

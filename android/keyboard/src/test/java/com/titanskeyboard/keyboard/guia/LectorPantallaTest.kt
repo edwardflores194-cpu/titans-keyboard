@@ -65,12 +65,12 @@ class LectorPantallaTest {
     }
 
     @Test fun campoPrivadoEnModoSeguroYNormalEnModoAbierto() {
-        val ssn = Falso(texto = "Edward", pista = "Mother's maiden name", editable = true)
+        val ssn = Falso(texto = "Rosales", pista = "Mother's maiden name", editable = true)
         val seguro = LectorPantalla.extraer(raiz(ssn), false).elementos.single().texto
         assertTrue(seguro, seguro.startsWith("[campo privado]"))
-        assertFalse(seguro, seguro.contains("Edward"))
+        assertFalse(seguro, seguro.contains("Rosales"))
         val abierto = LectorPantalla.extraer(raiz(ssn), true).elementos.single().texto
-        assertTrue(abierto, abierto.contains("Edward"))
+        assertTrue(abierto, abierto.contains("Rosales"))
     }
 
     @Test fun campoNormalMuestraPistaYContenidoLimpio() {

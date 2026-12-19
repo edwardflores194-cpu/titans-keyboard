@@ -26,7 +26,7 @@ The user-facing description is [PRIVACY.md](../PRIVACY.md). This page explains h
 - *Use internet*: on when nothing is saved and there are no keys or tokens (`AjustesNube.usarInternet`). With no key pasted and ChatGPT not connected, `NubeTeclado.encendida()` is false and nothing is sent.
 - *Fix dictation with AI*: on (`AjustesNube.corregirDictado`), effective only with *Use internet* and a ready provider.
 - *Enhanced voice*: off.
-- *Autofill passwords and codes*: on (`AjustesAutollenado`). Screen guide: off; guide bubble: on, but it only shows while the guide's Accessibility service is on.
+- *Autofill passwords and codes*: on (`AjustesAutollenado`). Screen guide: off until both its Android Accessibility service (turned on by hand) and its in-app switch (`AjustesGuia.guiaEncendida`, default off, turned on through the "Are you sure?" window) are on. Guide bubble: off. Open mode: off. `AjustesGuia.migrar` (key `guia_migrado_1_2_0`) runs once: it turns the switch, the seen warning and Open mode off when updating from 1.1.x, without touching the Accessibility service. Open mode acceptance is stored per "major.minor" version (`ReglasModoAbierto.versionMayor`).
 - `AjustesNube.migrar` / `migrar0210`: one-time migrations. If keys or ChatGPT tokens are already saved when they run and the user never set these switches, the new options start "off" and a notice offers to turn them on. On a fresh install nothing is saved yet, so they change nothing and the defaults above apply.
 
 ## Guarding the texts

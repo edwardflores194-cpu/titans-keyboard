@@ -9,25 +9,51 @@ import android.provider.Settings
  * v0.2.12 · Guía de pantalla · Ajustes, en el mismo archivo privado del teclado («titans_keyboard»,
  * excluido de las copias de seguridad como el resto).
  *
- * - [guiaEncendida]: el interruptor de la app (encendido de fábrica). Además hace falta que el usuario
- *   encienda a mano el servicio en Accesibilidad de Android ([servicioActivo]); la app solo abre esa pantalla.
- * - Modo abierto: APAGADO de fábrica. Solo vale si se aceptó el aviso EN ESTA versión mayor
- *   ([versionMayor]); tras una actualización mayor vuelve a estar apagado hasta aceptar de nuevo.
+ * - [guiaEncendida]: el interruptor de la app (1.2.0: APAGADO de fábrica; se enciende pasando por «¿Seguro?»).
+ *   Además hace falta que el usuario encienda a mano el servicio en Accesibilidad de Android ([servicioActivo]);
+ *   la app solo abre esa pantalla.
+ * - Modo abierto: APAGADO de fábrica. Solo vale si se aceptó el aviso EN ESTA versión «mayor.menor»
+ *   ([ReglasModoAbierto.versionMayor]); al actualizar a otra (p. ej. 1.2 → 1.3) vuelve a estar apagado hasta aceptar.
+ * - 1.2.0 · [migrar]: una sola vez, al actualizar desde la 1.1.x (o en una instalación nueva), apaga el interruptor
+ *   de la guía, olvida su aviso y apaga el Modo abierto, porque la guía ahora puede tocar. El servicio de
+ *   Accesibilidad de Android no se toca.
  * - [avisoGuiaVisto]: el aviso de la primera vez (el texto de la pantalla va a la IA conectada).
  * - [paquetesExtra]: apps que el usuario añade a la lista de no leer (Modo seguro).
  */
 class AjustesGuia(private val preferencias: SharedPreferences) {
     constructor(contexto: Context) : this(contexto.getSharedPreferences(ARCHIVO, Context.MODE_PRIVATE))
 
+    init {
+        migrar()
+    }
+
+    /**
+     * 1.2.0 · Migración de una sola vez (clave [MIGRADO_120]): la guía de la 1.1.x solo señalaba; la de la 1.2.0
+     * puede tocar. Quien la tenía encendida debe volver a pasar por la ventana «¿Seguro?» con el texto nuevo.
+     * Apaga el interruptor de la app (no el servicio de Accesibilidad), olvida el aviso visto y apaga el Modo
+     * abierto. Devuelve verdadero si migró ahora.
+     */
+    fun migrar(): Boolean {
+        if (preferencias.getBoolean(MIGRADO_120, false)) return false
+        preferencias.edit()
+            .putBoolean(GUIA, false)
+            .putBoolean(AVISO, false)
+            .putBoolean(ABIERTO, false)
+            .remove(ACEPTO)
+            .putBoolean(MIGRADO_120, true)
+            .apply()
+        return true
+    }
+
     var guiaEncendida: Boolean
-        get() = preferencias.getBoolean(GUIA, true)
+        get() = preferencias.getBoolean(GUIA, false)
         set(valor) = preferencias.edit().putBoolean(GUIA, valor).apply()
 
     var avisoGuiaVisto: Boolean
         get() = preferencias.getBoolean(AVISO, false)
         set(valor) = preferencias.edit().putBoolean(AVISO, valor).apply()
 
-    /** La versión mayor en que se aceptó el riesgo del Modo abierto (vacío = nunca). */
+    /** La versión «mayor.menor» en que se aceptó el riesgo del Modo abierto (vacío = nunca). */
     val aceptoRiesgoVersion: String get() = preferencias.getString(ACEPTO, "").orEmpty()
 
     /** Lo guardado en el interruptor, sin mirar la versión. */
@@ -56,9 +82,9 @@ class AjustesGuia(private val preferencias: SharedPreferences) {
 
     // ---- 1.2.0 · Burbuja de la guía ----
 
-    /** «Burbuja de la guía» (encendida de fábrica): se ve con la guía encendida y el teclado escondido. */
+    /** «Burbuja de la guía» (APAGADA de fábrica; se enciende con «¿Seguro?»): se ve con la guía encendida y el teclado escondido. */
     var burbujaGuia: Boolean
-        get() = preferencias.getBoolean(BURBUJA, true)
+        get() = preferencias.getBoolean(BURBUJA, false)
         set(valor) = preferencias.edit().putBoolean(BURBUJA, valor).apply()
 
     /** Dónde quedó la burbuja (fracción 0..1 de la pantalla; de fábrica a la derecha, un poco arriba del centro). */
@@ -83,6 +109,7 @@ class AjustesGuia(private val preferencias: SharedPreferences) {
         const val ABIERTO = "guia_modo_abierto"
         const val ACEPTO = "guia_acepto_riesgo_version"
         const val EXTRA = "guia_paquetes_extra"
+        const val MIGRADO_120 = "guia_migrado_1_2_0"
 
         /** Claves que, al cambiar, deben refrescar el distintivo «Modo abierto activo». */
         val CLAVES_MODO = setOf(ABIERTO, ACEPTO, GUIA)
@@ -106,18 +133,19 @@ class AjustesGuia(private val preferencias: SharedPreferences) {
 /** Reglas puras del Modo abierto (se prueban sin teléfono). */
 object ReglasModoAbierto {
     /**
-     * «0.2.12-experimental» → «0.2»; «1.4.0» → «1». En las versiones 0.x cada segundo número es una versión
-     * mayor (0.2 → 0.3 vuelve a pedir el aviso); desde la 1.0, el primero.
+     * La versión que cuenta para el aviso del Modo abierto: «mayor.menor». «0.2.12-experimental» → «0.2»;
+     * «1.2.0-beta» → «1.2»; «2.0» → «2.0». 1.2.0: antes, desde la 1.0 solo contaba el primer número, y así lo
+     * aceptado en la 1.1 seguía valiendo en la 1.2 (que ya puede tocar). Ahora cada versión menor vuelve a pedirlo;
+     * un arreglo (1.2.0 → 1.2.1) no.
      */
     fun versionMayor(version: String): String {
         val partes = version.trim().substringBefore('-').substringBefore(' ').split('.').filter { it.isNotEmpty() }
         val primera = partes.firstOrNull()?.takeWhile(Char::isDigit).orEmpty()
         if (primera.isEmpty()) return ""
-        if (primera.toIntOrNull() == 0) {
-            val segunda = partes.getOrNull(1)?.takeWhile(Char::isDigit).orEmpty()
-            return if (segunda.isEmpty()) "0" else "0.$segunda"
-        }
-        return primera.trimStart('0').ifEmpty { "0" }
+        val segunda = partes.getOrNull(1)?.takeWhile(Char::isDigit).orEmpty()
+        val mayor = primera.trimStart('0').ifEmpty { "0" }
+        val menor = segunda.trimStart('0').ifEmpty { "0" }
+        return if (segunda.isEmpty()) mayor else "$mayor.$menor"
     }
 
     fun vigente(guardado: Boolean, aceptado: String, versionActual: String): Boolean {

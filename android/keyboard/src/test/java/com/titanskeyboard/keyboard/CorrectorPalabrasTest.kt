@@ -79,7 +79,7 @@ class CorrectorPalabrasTest {
         assertFalse(corregir("definately", "en").segura) // solo propuesta
     }
 
-    @Test fun palabrasDelTrabajoDeEdward() {
+    @Test fun palabrasDeCreditoEnEspanolEIngles() {
         assertEquals("crédito", primera("credito"))
         assertTrue(corregir("credito").segura)
         assertEquals("cliente", primera("clinete"))
@@ -92,8 +92,8 @@ class CorrectorPalabrasTest {
         val r = corregir("colection")
         assertEquals("collection", r.mejor?.palabra)
         assertFalse(r.segura)
-        // «destinny» está en la lista fija: ni se propone nada (REVISIÓN 2).
-        assertTrue(corregir("destinny").candidatos.isEmpty())
+        // «fdcpa» está en la lista fija: ni se propone nada (REVISIÓN 2).
+        assertTrue(corregir("fdcpa").candidatos.isEmpty())
     }
 
     @Test fun separaDosPalabrasPegadasConParConocido() {
@@ -112,7 +112,7 @@ class CorrectorPalabrasTest {
     }
 
     @Test fun noCorrigeLasDelOtroIdiomaAlMezclar() {
-        // Teclado en español, palabras en inglés (Edward escribe «collection», «charge»…).
+        // Teclado en español, palabras en inglés (p. ej. «collection», «charge»…).
         for (p in listOf("collection", "charge", "late", "payment", "please", "the", "report")) {
             val r = corregir(p, "es")
             assertTrue("«$p» existe en inglés", r.palabraValida)
@@ -126,7 +126,7 @@ class CorrectorPalabrasTest {
         val kasaMedio = corregir("Kasa")
         assertEquals("Casa", kasaMedio.mejor?.palabra)
         assertFalse(kasaMedio.segura)
-        assertTrue(corregir("Destinny").candidatos.isEmpty())
+        assertTrue(corregir("Equifax").candidatos.isEmpty())
         assertTrue(corregir("CFPB").candidatos.isEmpty())
         assertTrue(corregir("IRS").candidatos.isEmpty())
         assertTrue(corregir("iPhone").candidatos.isEmpty())
@@ -137,7 +137,7 @@ class CorrectorPalabrasTest {
         val inicio = corregir("Kasa", alInicio = true)
         assertEquals("Casa", inicio.mejor?.palabra)
         assertFalse(inicio.segura)
-        assertTrue(corregir("Destinny", "en", alInicio = true).candidatos.isEmpty()) // lista fija (REVISIÓN 2)
+        assertTrue(corregir("Equifax", "en", alInicio = true).candidatos.isEmpty()) // lista fija (REVISIÓN 2)
         assertFalse(corregir("Yanet", "es", alInicio = true).segura)
         val tambien = corregir("Tambien", alInicio = true)
         assertEquals("También", tambien.mejor?.palabra)
@@ -152,7 +152,7 @@ class CorrectorPalabrasTest {
     }
 
     @Test fun lasPalabrasPropiasNoSeCorrigenYSubenComoCandidatas() {
-        val propias = setOf("Destinny", "Atlas", "titans")
+        val propias = setOf("Rosales", "Yanet", "titans")
         val r = corregir("titans", propias = propias)
         assertTrue(r.palabraValida)
         assertTrue(r.candidatos.isEmpty())
@@ -210,7 +210,7 @@ class CorrectorPalabrasTest {
     }
 
     @Test fun revision2TerminosDeCreditoYNombresFijosNuncaSeTocan() {
-        val fijas = listOf("transunion", "equifax", "experian", "destinny", "exclusive", "atlas", "titans", "croa", "fcra",
+        val fijas = listOf("transunion", "equifax", "experian", "titans", "croa", "fcra",
             "fdcpa", "cfpb", "tsr", "glba", "zelle", "venmo", "delaware", "collection", "chargeoff", "late", "payment",
             "hard", "inquiry", "repossession", "bankruptcy")
         for (p in fijas) for (forma in listOf(p, p.replaceFirstChar { it.uppercase() }, p.uppercase())) for (idioma in listOf("es", "en")) {
@@ -221,6 +221,8 @@ class CorrectorPalabrasTest {
             }
         }
         assertTrue("transunion" in CorrectorPalabras.NUNCA_CORREGIR)
+        // La lista solo lleva el nombre del teclado, burós, leyes y términos de crédito (ninguna marca ajena).
+        assertTrue("titans" in CorrectorPalabras.NUNCA_CORREGIR)
     }
 
     @Test fun revision2ADosLetrasSoloSePropone() {
@@ -305,7 +307,7 @@ class BarraConCorreccionTest {
     }
 
     @Test fun laCorreccionGuardadaSigueSiendoPrimera() {
-        assertEquals(listOf("Exclusive", "casa", "x"), Prediccion.conCorreccion(listOf("Exclusive", "x", "y"), resultado("casa", true, false), "kasa", true))
+        assertEquals(listOf("Titans", "casa", "x"), Prediccion.conCorreccion(listOf("Titans", "x", "y"), resultado("casa", true, false), "kasa", true))
     }
 
     @Test fun palabraValidaSoloEntraSiEsSeguraOHaySitio() {

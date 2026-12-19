@@ -20,13 +20,16 @@ Gradle modules in `android/`:
 - Emojis and GIFs: `PanelEmojis`, `CatalogoEmojis`, `MisGifs`, `ProveedorGifs` (non-exported `ContentProvider`, authority `${applicationId}.misgifs`).
 - Listening: `LecturaCopiada`, `LectorLocal` (phone TTS), `VozMejorada` (rules for the optional cloud voice).
 - Sensitive fields: `EditorActivo` and `PoliticaEditor` (input type and field hints in Spanish and English) decide when tools, learning and internet are blocked.
-- UI language: Android resources in `values` (Spanish) and `values-en`; texts made in code use `Interfaz.t(es, en)`.
+- Screen guide (`guia/`, Accessibility service `GuiaAccesibilidad`): `LectorPantalla` + `PoliticaPantalla` (what may be read, Safe/Open mode), `PromptGuia` (prompt and strict JSON parsing of the AI's step), `BucleGuia` (steps, limits, "yes" confirmation), `AccionesGuia` (`PoliticaAcciones` decides LIBRE / PREGUNTAR / BLOQUEADO for each tap, app opening, back, home and scroll; `RitmoAcciones` rate limits), `ControlGuia` (glue and phone voice). Since 1.2.0 the Accessibility shortcut and the floating `BurbujaGuia` (drawn in code, no images) open `MenuDorado`; `EscucharMetaActivity` listens for the goal with the offline dictation. Pure rules for the shortcut, bubble and menu are in `AtajoGuia.kt`. The service has no gesture or screenshot capability (`res/xml/guia_accesibilidad.xml`).
+- Autofill (1.2.0): `TitansInputMethodService` requests Android inline suggestions (`supportsInlineSuggestions` in `res/xml/titans_keyboard.xml`) that the password manager renders itself; `ReglasAutollenado` decides where suggestions and the *Paste code* chip may appear, `CodigoCopiado` validates a copied 4–8 digit code (2-minute window, never if marked sensitive) and `PortapapelesCodigo` is the only clipboard read for it.
+- UI language: Android resources in `values` (Spanish), `values-es` (a copy of every string that has an English translation, so Spanish wins when the phone lists Spanish then English) and `values-en`; texts made in code use `Interfaz.t(es, en)`.
 
 ## App (`keyboard-app`)
 
 - `MotoresAplicacion` — the `Application`: provides the segmented engines (`ReconocedorSegmentado` with Whisper JNI or sherpa-onnx Canary, `DetectorSilero` for voice activity) and implements `AyudaNube`.
 - `nube/` — optional internet: `ProveedorNube` (Groq, Cloudflare Workers AI, OpenRouter, Ollama Cloud, Gemini, ChatGPT), `CadenaNube` (tries them in the user's order), `TransporteHttps` (the only place that opens connections: HTTPS only, no redirects, no cache, timeouts), `AlmacenClaves` (AES-GCM with Android Keystore), `PlanChatGpt`/`PlanTeclado` (experimental ChatGPT sign-in with PKCE and a one-time local callback), `VozNube` (optional enhanced voice), `AjustesNube` (switches and one-time migrations).
 - Screens: `InicioActivity`, `PreferenciasActivity`, `InternetActivity`, `MisGifsActivity`, `LaboratorioActivity` (voice lab), `EscucharActivity` ("Listen with Titans" in the text-selection menu).
+- Folded settings (1.2.0): `PantallaTeclado` builds folded sections, the "?" help and the shared "Are you sure?" window; `Plegado.kt` holds the pure state (`EstadoPlegado`, `ClavesPlegado`) and the table of sensitive switches (`InterruptorDelicado`) with the risk texts each one shows.
 
 ## Tests
 

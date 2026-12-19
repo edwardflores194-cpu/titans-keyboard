@@ -15,11 +15,18 @@ The user-facing description is [PRIVACY.md](../PRIVACY.md). This page explains h
 5. **Encrypted at rest.** Learned words (`MotorPrediccion`), names and corrections (`MemoriaEscritura`), quick phrases (`FrasesRapidas`), API keys (`AlmacenClaves`) and ChatGPT tokens (`AlmacenPlanCifrado`) use AES-GCM with keys in Android Keystore, in `noBackupFilesDir` or private preferences. `allowBackup="false"` and `xml/exclusion_privacidad.xml` exclude all app data from cloud backup and device transfer.
 6. **No logs, no analytics.** There are no `android.util.Log` calls in the app code and no analytics or crash-reporting libraries.
 
+## Screen guide and autofill (1.2.0)
+
+- The guide's actions are decided on the phone by `PoliticaAcciones`, never by the AI: password/PIN/code screens, money, Android settings, permissions, the installer, password managers, uninstall and the keyboard's own app are always blocked; sensitive verbs need a spoken "yes" in Safe mode. The accessibility config keeps `canPerformGestures="false"` and `canTakeScreenshot="false"`; `AtajoGuiaTest` checks that the manifest adds no permission and no exported receiver.
+- Password-manager suggestions are `InlineSuggestion` views rendered by the manager; the keyboard never gets their content.
+- The *Paste code* chip reads the clipboard only through `PortapapelesCodigo.leer`: description first (sensitive flag and timestamp), text only if it passes, and only a 4–8 digit code is kept, in memory, until it is pasted, the field changes, the keyboard hides or 2 minutes pass. It is never written to preferences, memory, logs or any AI request.
+
 ## Defaults on a new install
 
 - *Use internet*: on when nothing is saved and there are no keys or tokens (`AjustesNube.usarInternet`). With no key pasted and ChatGPT not connected, `NubeTeclado.encendida()` is false and nothing is sent.
 - *Fix dictation with AI*: on (`AjustesNube.corregirDictado`), effective only with *Use internet* and a ready provider.
 - *Enhanced voice*: off.
+- *Autofill passwords and codes*: on (`AjustesAutollenado`). Screen guide: off; guide bubble: on, but it only shows while the guide's Accessibility service is on.
 - `AjustesNube.migrar` / `migrar0210`: one-time migrations. If keys or ChatGPT tokens are already saved when they run and the user never set these switches, the new options start "off" and a notice offers to turn them on. On a fresh install nothing is saved yet, so they change nothing and the defaults above apply.
 
 ## Guarding the texts

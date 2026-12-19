@@ -1,6 +1,6 @@
 # Titans Keyboard
 
-**Status: beta (1.0.0-beta).** Android keyboard focused on dictation that works offline, in Spanish and English.
+**Status: beta (1.2.0-beta).** Android keyboard focused on dictation that works offline, in Spanish and English.
 [Español más abajo](#español).
 
 ## What it is
@@ -13,9 +13,12 @@ Titans Keyboard is an Android input method (keyboard) for Android 12 or newer (a
 - **Emojis** with search, **your own GIFs** (saved from Android's *Share* menu or from a file; they stay in the app's private folder), **quick phrases**, and **autocomplete that learns how you write**, stored encrypted on the phone.
 - **Listen:** reads the selected text, or the last text you copied, with a voice installed on your phone.
 - **Optional AI over the internet**, which does nothing until you set it up: *AI* (rewrite), *Translate*, *Fix dictation with AI* and *Reply*. They only use the internet after you paste your own API key (Groq, Cloudflare Workers AI, OpenRouter, Ollama Cloud, Gemini) or sign in with ChatGPT (experimental). Without a key everything runs with local rules. *Use internet* can be turned off at any time.
+- **Screen guide** (optional, off until you turn it on in Settings and in Android Accessibility). *Guide me* reads the visible text of the screen, asks the AI you connected for the next step and marks where to tap, telling you out loud; it can also open apps by name, go back or home, scroll and tap the marked button. In *Safe mode* (default) it asks before anything sensitive, and in any mode it never taps passwords, codes, payments, Android settings, permissions or the installer. *Read my screen* works offline; *Translate it* translates the screen. The Accessibility shortcut or a movable gold bubble opens its menu.
+- **Password manager suggestions and a "Paste code" chip** in the suggestion bar: your password manager draws its own suggestions (the keyboard never receives your password), and a verification code of 4 to 8 digits copied in the last 2 minutes can be pasted with one tap. Nothing is saved or sent.
+- **Tidy settings:** sections start folded, explanations sit behind a small "?", and turning on anything sensitive first shows a short "Are you sure?" window with its real risks.
 - Interface in Spanish and English (follows the phone language).
 
-What leaves the phone and when is described exactly in [PRIVACY.md](PRIVACY.md).
+What leaves the phone and when is described exactly in [PRIVACY.md](PRIVACY.md). Changes per version: [docs/changelog.md](docs/changelog.md).
 
 ## Install the APK (from Releases)
 
@@ -55,7 +58,7 @@ Code: [MIT](LICENSE). Third-party components (speech models, libraries, word lis
 
 ## Español
 
-**Estado: beta (1.0.0-beta).** Teclado de Android pensado para dictar sin Internet, en español e inglés.
+**Estado: beta (1.2.0-beta).** Teclado de Android pensado para dictar sin Internet, en español e inglés.
 
 ### Qué es
 
@@ -67,9 +70,12 @@ Titans Keyboard es un teclado (método de entrada) para Android 12 o más nuevo 
 - **Emojis** con buscador, **tus propios GIFs** (guardados desde el menú *Compartir* de Android o desde un archivo; se quedan en la carpeta privada de la app), **frases rápidas** y **autocompletar que aprende tu manera de escribir**, guardado cifrado en el teléfono.
 - **Escuchar:** lee el texto seleccionado, o lo último que copiaste, con una voz instalada en tu teléfono.
 - **IA opcional por Internet**, que no hace nada hasta que la configuras: *IA* (redactar), *Traducir*, *Corregir el dictado con IA* y *Responder*. Solo usan Internet después de que pegues tu propia clave (Groq, Cloudflare Workers AI, OpenRouter, Ollama Cloud, Gemini) o te conectes con ChatGPT (experimental). Sin clave todo funciona con reglas locales. *Usar Internet* se puede apagar cuando quieras.
-- Pantallas en español y en inglés (según el idioma del teléfono).
+- **Guía de pantalla** (opcional, apagada hasta que la enciendes en Ajustes y en Accesibilidad de Android). *Guíame* lee el texto visible de la pantalla, le pide el siguiente paso a la IA que conectaste y te marca dónde tocar, diciéndotelo en voz alta; también puede abrir apps por su nombre, ir atrás o al inicio, desplazar y tocar el botón que marcó. En el *Modo seguro* (de fábrica) pregunta antes de lo delicado, y en ningún modo toca contraseñas, códigos, pagos, los ajustes de Android, permisos ni el instalador. *Lee mi pantalla* funciona sin Internet; *Tradúcelo* traduce la pantalla. El atajo de Accesibilidad o una burbuja dorada que puedes mover abren su menú.
+- **Sugerencias del gestor de contraseñas y chip «Pegar código»** en la barra: tu gestor dibuja sus propias sugerencias (el teclado nunca recibe tu contraseña) y un código de verificación de 4 a 8 dígitos copiado en los últimos 2 minutos se pega con un toque. No se guarda ni se envía nada.
+- **Ajustes ordenados:** las secciones vienen plegadas, las explicaciones están detrás de un «?» pequeño y, al encender algo delicado, primero sale una ventana corta «¿Seguro?» con sus riesgos reales.
+- Pantallas en español y en inglés (según el idioma del teléfono). Desde 1.2.0 el español se ve bien también con los idiomas del teléfono en «español, inglés».
 
-Qué sale del teléfono y cuándo, explicado con exactitud: [PRIVACY.md](PRIVACY.md).
+Qué sale del teléfono y cuándo, explicado con exactitud: [PRIVACY.md](PRIVACY.md). Cambios de cada versión: [docs/changelog.md](docs/changelog.md).
 
 ### Instalar la APK (desde Releases)
 

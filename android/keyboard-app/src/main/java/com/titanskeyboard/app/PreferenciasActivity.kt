@@ -9,6 +9,7 @@ import android.widget.RadioButton
 import com.titanskeyboard.keyboard.ModoEscritura
 import com.titanskeyboard.keyboard.MemoriaActivity
 import android.widget.RadioGroup
+import com.titanskeyboard.keyboard.AjustesAutollenado
 import com.titanskeyboard.keyboard.AjustesBarra
 import com.titanskeyboard.keyboard.AjustesTecladoActivity
 import com.titanskeyboard.keyboard.CapturasPantalla
@@ -19,7 +20,7 @@ import com.titanskeyboard.keyboard.MotorLocal
 import com.titanskeyboard.keyboard.guia.AjustesGuia
 
 class PreferenciasActivity : PantallaTeclado() {
-    private var cantidadGifs: android.widget.TextView? = null
+    private var seccionGifs: android.widget.LinearLayout? = null
     private val discoGifs = java.util.concurrent.Executors.newSingleThreadExecutor()
     // v0.2.12 · Guía de pantalla y Modo abierto.
     private val ajustesGuia by lazy { AjustesGuia(this) }
@@ -27,6 +28,7 @@ class PreferenciasActivity : PantallaTeclado() {
     private var guiaEstado: android.widget.TextView? = null
     private var abiertoCasilla: CheckBox? = null
     private var abiertoEstado: android.widget.TextView? = null
+    private var seccionGuiaCuerpo: android.widget.LinearLayout? = null
     private var refrescandoGuia = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -106,8 +108,8 @@ class PreferenciasActivity : PantallaTeclado() {
         ajustes.seccion(R.string.tkg_seccion).apply {
             descripcion(R.string.tkg_seccion_info)
             descripcion(R.string.tkg_seccion_mp4)
-            cantidadGifs = texto("").apply { setPadding(0, dp(4), 0, dp(8)) }
-            addView(cantidadGifs)
+            // 1.2.0: la cantidad de GIFs va en la línea pequeña bajo el título (se ve con la sección cerrada).
+            seccionGifs = this
             accion(R.string.tkg_agregar_titulo) { startActivity(Intent(this@PreferenciasActivity, AgregarGifActivity::class.java)) }
             accion(R.string.tkg_quitar_todos) { confirmarQuitarGifs() }
         }
@@ -152,7 +154,9 @@ class PreferenciasActivity : PantallaTeclado() {
             val voskDisponible = MotorLocal.seleccionable(MotorLocal.VOSK, pagina)
             val elegido = MotorLocal.leer(this@PreferenciasActivity)
             if (!voskDisponible) {
-                descripcion(if (elegido == MotorLocal.VOSK) R.string.tka_vosk_guardado_no_disponible else R.string.tka_vosk_no_disponible)
+                // 1.2.0: si tenías Vosk escogido, el aviso queda a la vista (hay que tocar otro motor); si no, detrás del «?».
+                if (elegido == MotorLocal.VOSK) fijarResumen(getString(R.string.tka_vosk_guardado_no_disponible))
+                else descripcion(R.string.tka_vosk_no_disponible)
             }
             val motores = RadioGroup(this@PreferenciasActivity)
             val etiquetas = linkedMapOf(
@@ -195,13 +199,25 @@ class PreferenciasActivity : PantallaTeclado() {
         }
         ajustes.seccion(R.string.tka_privacidad).apply {
             descripcion(R.string.tka_privacidad_info)
+            // 1.2.0: encender pide «¿Seguro?» con sus riesgos; apagar es un toque.
             addView(CheckBox(this@PreferenciasActivity).apply {
                 setText(R.string.tka_capturas)
                 minHeight = dp(48)
-                isChecked = CapturasPantalla.permitidas(preferencias)
-                setOnCheckedChangeListener { _, valor -> CapturasPantalla.guardar(preferencias, valor) }
+                interruptorDelicado(InterruptorDelicado.CAPTURAS, CapturasPantalla.permitidas(preferencias)) { valor ->
+                    CapturasPantalla.guardar(preferencias, valor)
+                }
             })
             descripcion(R.string.tka_capturas_info)
+            // 1.2.0 · Autocompletar de contraseñas y códigos (encendido de fábrica) y atajo al gestor de Android.
+            addView(CheckBox(this@PreferenciasActivity).apply {
+                setText(R.string.tka_autollenado)
+                minHeight = dp(48)
+                interruptorDelicado(InterruptorDelicado.AUTOLLENADO, AjustesAutollenado.encendido(preferencias)) { valor ->
+                    AjustesAutollenado.guardar(preferencias, valor)
+                }
+            })
+            descripcion(R.string.tka_autollenado_info)
+            accion(R.string.tka_autollenado_gestor) { elegirGestor() }
         }
         // v0.2.5: Internet para IA y Traducir, con sus claves. v0.2.6: «Voz mejorada» para Escuchar lo copiado.
         ajustes.seccion(R.string.tkn_seccion).apply {
@@ -209,7 +225,8 @@ class PreferenciasActivity : PantallaTeclado() {
             accion(R.string.tkn_abrir) { startActivity(Intent(this@PreferenciasActivity, InternetActivity::class.java)) }
         }
         seccionGuia(ajustes)
-        ajustes.seccion(R.string.tka_tema).descripcion(R.string.tka_tema_actual)
+        // 1.2.0: el tema es un estado, va en la línea pequeña (la sección no tiene nada que abrir).
+        ajustes.seccion(R.string.tka_tema).fijarResumen(getString(R.string.tka_tema_actual))
         ajustes.seccion(R.string.tka_herramientas).descripcion(R.string.tka_herramientas_info)
     }
 
@@ -231,6 +248,7 @@ class PreferenciasActivity : PantallaTeclado() {
      */
     private fun seccionGuia(ajustes: android.widget.LinearLayout) {
         ajustes.seccion(R.string.tkv_seccion).apply {
+            seccionGuiaCuerpo = this
             descripcion(R.string.tkv_seccion_info)
             guiaCasilla = CheckBox(this@PreferenciasActivity).apply {
                 setText(R.string.tkv_guia)
@@ -244,7 +262,7 @@ class PreferenciasActivity : PantallaTeclado() {
                 }
             }
             addView(guiaCasilla)
-            guiaEstado = texto("").apply { setPadding(0, dp(2), 0, dp(6)) }
+            guiaEstado = estadoCorto()
             addView(guiaEstado)
             accion(R.string.tkv_abrir_accesibilidad) { abrirAccesibilidad() }
             descripcion(R.string.tkv_abrir_accesibilidad_info)
@@ -266,27 +284,52 @@ class PreferenciasActivity : PantallaTeclado() {
             }
             addView(abiertoCasilla)
             descripcion(R.string.tkv_modo_abierto_info)
-            abiertoEstado = texto("").apply { setPadding(0, dp(2), 0, dp(6)) }
+            abiertoEstado = estadoCorto()
             addView(abiertoEstado)
+            // v1.2.0 · Burbuja de la guía (encendida de fábrica); encenderla pide «¿Seguro?», apagarla es un toque.
+            addView(CheckBox(this@PreferenciasActivity).apply {
+                setText(R.string.tkv_burbuja)
+                minHeight = dp(48)
+                interruptorDelicado(InterruptorDelicado.BURBUJA, ajustesGuia.burbujaGuia) { valor -> ajustesGuia.burbujaGuia = valor }
+            })
+            descripcion(R.string.tkv_burbuja_info)
         }
         refrescarGuia()
     }
 
+    /**
+     * 1.2.0: el aviso de la guía sale CADA vez que se enciende (antes solo la primera). Hasta aceptar, la casilla
+     * sigue apagada; Cancelar (o tocar fuera) la deja como estaba.
+     */
     private fun encenderGuia() {
-        val seguir = {
+        refrescarGuia() // sigue apagada hasta aceptar
+        val tipo = InterruptorDelicado.GUIA
+        confirmarActivacion(getString(tipo.etiqueta), tipo.riesgos.map { getString(it) }, alCancelar = { refrescarGuia() }) {
             ajustesGuia.avisoGuiaVisto = true
             ajustesGuia.guiaEncendida = true
             refrescarGuia()
             if (!AjustesGuia.servicioActivo(this)) abrirAccesibilidad()
         }
-        if (ajustesGuia.avisoGuiaVisto) return seguir()
-        android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-            .setTitle(R.string.tkv_aviso_titulo)
-            .setMessage(R.string.tkv_aviso)
-            .setNegativeButton(R.string.tkv_cancelar) { _, _ -> refrescarGuia() }
-            .setPositiveButton(R.string.tkv_seguir) { _, _ -> seguir() }
-            .setOnCancelListener { refrescarGuia() }
-            .show()
+    }
+
+    /**
+     * 1.2.0 · Abre la pantalla de Android donde se escoge el gestor de contraseñas. En Android 14 o más nuevo es
+     * «Contraseñas, llaves de acceso y autocompletar» (ACTION_CREDENTIAL_PROVIDER). En versiones anteriores, o si
+     * el teléfono no tiene esa pantalla, se abren los Ajustes de Android (la explicación dice dónde buscar).
+     * La constante se publicó en el SDK 35, pero es un texto fijo («android.settings.CREDENTIAL_PROVIDER»); si
+     * un Android 14 no la reconoce, salta ActivityNotFoundException y se abren los Ajustes.
+     */
+    @android.annotation.SuppressLint("InlinedApi")
+    private fun elegirGestor() {
+        val ajustes = Intent(Settings.ACTION_SETTINGS)
+        if (android.os.Build.VERSION.SDK_INT < 34) return abrirAndroid(ajustes)
+        try {
+            startActivity(Intent(Settings.ACTION_CREDENTIAL_PROVIDER))
+        } catch (_: android.content.ActivityNotFoundException) {
+            abrirAndroid(ajustes)
+        } catch (_: SecurityException) {
+            abrirAndroid(ajustes)
+        }
     }
 
     private fun abrirAccesibilidad() = abrirAndroid(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
@@ -301,6 +344,12 @@ class PreferenciasActivity : PantallaTeclado() {
             val abierto = ajustesGuia.modoAbierto(AjustesGuia.versionApp(this))
             abiertoCasilla?.isChecked = abierto
             abiertoEstado?.setText(if (abierto) R.string.tkv_modo_abierto_activo else R.string.tkv_modo_seguro_activo)
+            // 1.2.0 · Estado corto bajo el título (se ve con la sección cerrada): «Guía: activa · Modo seguro».
+            seccionGuiaCuerpo?.fijarResumen(getString(
+                R.string.tkv_corto,
+                getString(if (casilla.isChecked) R.string.tkv_corto_activa else R.string.tkv_corto_inactiva),
+                getString(if (abierto) R.string.tkv_corto_abierto else R.string.tkv_corto_seguro),
+            ))
         } finally {
             refrescandoGuia = false
         }
@@ -311,7 +360,7 @@ class PreferenciasActivity : PantallaTeclado() {
         discoGifs.execute {
             val total = almacen.cantidad()
             runOnUiThread {
-                cantidadGifs?.text = getString(R.string.tkg_cantidad, total, com.titanskeyboard.keyboard.ReglasGifs.MAX_GIFS)
+                if (!isDestroyed) seccionGifs?.fijarResumen(getString(R.string.tkg_cantidad, total, com.titanskeyboard.keyboard.ReglasGifs.MAX_GIFS))
             }
         }
     }

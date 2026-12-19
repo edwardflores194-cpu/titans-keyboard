@@ -80,6 +80,12 @@ class ControlGuia private constructor(contexto: Context) {
         telefonoPantalla.cerrar()
     }
 
+    /** Un aviso solo en el panel, sin voz (p. ej. no se pudo abrir el micrófono para la meta). */
+    fun avisoPanel(mensaje: String) {
+        aviso = mensaje
+        avisar()
+    }
+
     // ---------------- La pantalla ----------------
 
     private val pantalla = object : PantallaGuia {
@@ -106,10 +112,42 @@ class ControlGuia private constructor(contexto: Context) {
 
         override fun escribirWeb(indice: Int, texto: String): Boolean =
             try { PuenteGuia.fuente?.escribirDireccion(indice, texto) == true } catch (_: RuntimeException) { false }
+
+        // 1.2.0 · Actuar: el servicio es la segunda llave (vuelve a mirar la política con el nodo fresco).
+        override val puedeActuar: Boolean get() = PuenteGuia.fuente != null
+
+        override fun actuar(accion: AccionPantalla, confirmado: Boolean, alTerminar: (ResultadoAccion) -> Unit) {
+            val fuente = PuenteGuia.fuente
+            if (fuente == null) {
+                principal.post { alTerminar(ResultadoAccion.SIN_SERVICIO) }
+                return
+            }
+            // Fuera del hilo principal (recorrer nodos, la lista de apps y el clic son llamadas a Android).
+            lectura.execute {
+                val resultado = try { fuente.actuar(accion, confirmado) } catch (_: RuntimeException) { ResultadoAccion.NO_SE_PUDO }
+                principal.post { alTerminar(resultado) }
+            }
+        }
+    }
+
+    /** 1.2.0 · Para «Lee mi pantalla» y «Tradúcelo»: no pisa la lectura de la guía. */
+    private fun leerParaMostrar(alTerminar: (Lectura) -> Unit) {
+        val fuente = PuenteGuia.fuente
+        if (fuente == null) {
+            principal.post { alTerminar(Lectura.SinServicio) }
+            return
+        }
+        lectura.execute {
+            val resultado = try { fuente.leerParaMostrar() } catch (_: RuntimeException) { ResultadoLectura.SinServicio }
+            principal.post { alTerminar(convertir(resultado)) }
+        }
     }
 
     private fun convertir(resultado: ResultadoLectura): Lectura = when (resultado) {
-        is ResultadoLectura.Texto -> Lectura.Elementos(resultado.elementos.map { it.visible() })
+        is ResultadoLectura.Texto -> Lectura.Elementos(
+            resultado.elementos.map { it.visible() },
+            ContextoPantalla(resultado.paquete, resultado.modoAbierto, AjustesGuia(app).paquetesExtra),
+        )
         is ResultadoLectura.Bloqueada -> Lectura.Bloqueada(resultado.motivo.explicacion())
         ResultadoLectura.SinServicio -> Lectura.SinServicio
     }
@@ -138,7 +176,27 @@ class ControlGuia private constructor(contexto: Context) {
             principal.postDelayed(tarea, ms)
             CancelarNube { principal.removeCallbacks(tarea) }
         },
+        impedimento = ::impedimento,
     )
+
+    /** 1.2.0 · Teléfono bloqueado, Modo privado del teclado o una llamada: la guía no hace nada. */
+    private fun impedimento(): Impedimento? = when {
+        EnlaceGuia.bloqueado(app) -> Impedimento.BLOQUEADO
+        EnlaceGuia.privado(app) -> Impedimento.PRIVADO
+        enLlamada() -> Impedimento.LLAMADA
+        else -> null
+    }
+
+    /** Llamada de teléfono o de voz por Internet (WhatsApp…): el modo del audio lo dice sin permisos. */
+    private fun enLlamada(): Boolean = try {
+        when (app.getSystemService(android.media.AudioManager::class.java)?.mode) {
+            android.media.AudioManager.MODE_IN_CALL, android.media.AudioManager.MODE_IN_COMMUNICATION,
+            android.media.AudioManager.MODE_RINGTONE, android.media.AudioManager.MODE_CALL_SCREENING -> true
+            else -> false
+        }
+    } catch (_: RuntimeException) {
+        true
+    }
 
     private var ultimoPaquete: String? = null
     private val oyenteCambio: (String) -> Unit = { paquete ->
@@ -148,6 +206,10 @@ class ControlGuia private constructor(contexto: Context) {
     }
 
     fun guiar(meta: String) {
+        // 1.2.0 · Con una guía activa, «atrás», «abre X», «toca X», «sí»… son órdenes de la guía.
+        // Un «sí» dicho como meta solo vale si la guía espera el «sí» y dentro de los 45 s;
+        // si no, se ignora (no empieza otra guía con la meta «sí»).
+        if (bucle.activa && bucle.orden(meta)) return
         texto = null
         aviso = null
         ultimoPaquete = null
@@ -155,6 +217,9 @@ class ControlGuia private constructor(contexto: Context) {
     }
 
     fun continuar() = bucle.continuar()
+
+    /** 1.2.0 · «Sí, tócalo» del menú dorado (o «no»), atado a la [pregunta] que estaba abierta al abrir el menú. */
+    fun confirmar(si: Boolean, pregunta: Long?) = bucle.confirmar(si, pregunta)
 
     fun parar() {
         bucle.parar()
@@ -197,11 +262,11 @@ class ControlGuia private constructor(contexto: Context) {
 
     /** «Lee mi pantalla»: sin IA ni Internet. Muestra el texto en el panel y lo lee con la voz del teléfono. */
     fun leerPantalla() {
-        pantalla.leer { l ->
+        leerParaMostrar { l ->
             when (l) {
                 is Lectura.Elementos -> {
                     val visible = LecturaPantalla.texto(l.lista)
-                    if (visible.isBlank()) return@leer avisarDiciendo(nada())
+                    if (visible.isBlank()) return@leerParaMostrar avisarDiciendo(nada())
                     texto = visible
                     aviso = Interfaz.t("Esto dice tu pantalla:", "This is what your screen says:")
                     avisar()
@@ -217,11 +282,11 @@ class ControlGuia private constructor(contexto: Context) {
 
     /** «Tradúcelo»: la traducción de siempre (con Internet si está encendido; si no, la del teléfono) y la lee. */
     fun traducirPantalla() {
-        pantalla.leer { l ->
+        leerParaMostrar { l ->
             when (l) {
                 is Lectura.Elementos -> {
                     val visible = LecturaPantalla.texto(l.lista).take(ReglasNube.MAXIMO)
-                    if (visible.isBlank()) return@leer avisarDiciendo(nada())
+                    if (visible.isBlank()) return@leerParaMostrar avisarDiciendo(nada())
                     val origen = DetectorIdioma.de(visible, idiomaPantallas())
                     val destino = if (origen == Idioma.ES) Idioma.EN else Idioma.ES
                     aviso = Interfaz.t("Traduciendo…", "Translating…")

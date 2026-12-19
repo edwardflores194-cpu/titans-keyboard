@@ -9,8 +9,9 @@ import java.util.Locale
  * redacciones, datos de la persona) va al panel con «Copiar» e «Insertar» y la persona decide. Puro.
  *
  * Además, contra páginas que intenten engañar a la IA: solo se escribe lo que la persona DIJO en su meta (el
- * nombre del sitio o las palabras de la búsqueda tienen que estar en lo que pidió). Escribir no envía: Ir o Buscar
- * los toca la persona.
+ * nombre del sitio o las palabras de la búsqueda tienen que estar en lo que pidió). Escribir no envía. Desde la 1.2.0,
+ * Ir o Buscar los puede tocar la guía en el paso siguiente si [PoliticaAcciones] lo deja (no son delicados); si no, la
+ * persona.
  */
 object EscrituraWeb {
     enum class Destino { ESCRIBIR, PANEL }

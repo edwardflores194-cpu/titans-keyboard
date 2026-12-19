@@ -5,6 +5,7 @@
     <string name="tkg_menu_leer">Read my screen</string>
     <string name="tkg_menu_traducir">Translate it</string>
     <string name="tkg_menu_parar">Stop the guide</string>
+    <string name="tkg_menu_si">Yes, tap it</string>
     <string name="tkg_menu_desc">Press and hold for Guide me, Read my screen or Translate it</string>
     <string name="tkg_di_meta">Tell me what you want to do, for example: “open my email”.</string>
     <string name="tkg_guia_privado">In private mode the guide doesn’t use the AI. “Read my screen” still works.</string>

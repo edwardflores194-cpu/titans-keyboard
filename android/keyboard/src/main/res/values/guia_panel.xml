@@ -5,6 +5,7 @@
     <string name="tkg_menu_leer">Lee mi pantalla</string>
     <string name="tkg_menu_traducir">Tradúcelo</string>
     <string name="tkg_menu_parar">Parar la guía</string>
+    <string name="tkg_menu_si">Sí, tócalo</string>
     <string name="tkg_menu_desc">Mantén pulsado para Guíame, Lee mi pantalla o Tradúcelo</string>
     <string name="tkg_di_meta">Dime qué quieres hacer, por ejemplo: «abrir mi correo».</string>
     <string name="tkg_guia_privado">En modo privado la guía no usa la IA. «Lee mi pantalla» sí funciona.</string>

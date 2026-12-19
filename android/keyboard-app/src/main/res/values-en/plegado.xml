@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.2.0 · Folded settings: closed sections, explanations behind “?” and an “Are you sure?” window before turning on sensitive options. -->
+<resources>
+    <string name="tka_mas_informacion">More information</string>
+    <string name="tka_mas_informacion_de">More information: %1$s</string>
+    <string name="tka_plegado_abierta">Expanded</string>
+    <string name="tka_plegado_cerrada">Collapsed</string>
+    <string name="tka_seguro_titulo">Are you sure?</string>
+    <string name="tka_seguro_activar">You’re about to turn on “%1$s”.</string>
+    <string name="tka_seguro_activar_boton">Turn on</string>
+    <string name="tka_seguro_cancelar">Cancel</string>
+    <string name="tka_autollenado_portapapeles">For the “Paste code” chip, the keyboard looks at what you last copied only while it’s open in an allowed field (never in passwords or Private mode), only if it was copied 2 minutes ago or less and isn’t marked private, and only uses it if it’s a 4- to 8-digit code; it doesn’t save it, send it to any AI or learn it, and it’s cleared when you paste it, change fields or after 2 minutes.</string>
+    <string name="tkn_seguro_proveedor">With “Use internet” on and its key saved (or ChatGPT connected), the text you send to the AI can go to %1$s when its turn comes on your list (even if it then doesn’t answer), and it’s subject to its policy.</string>
+    <string name="tkn_openai_chatgpt">OpenAI (ChatGPT)</string>
+    <string name="tkn_seguro_conectar_chatgpt">You’re about to connect ChatGPT with your account.</string>
+    <string name="tkn_seguro_conectar_boton">Connect</string>
+    <string name="tkn_seguro_clave_gemini">You’re about to save a Gemini key.</string>
+    <string name="tkn_clave_no_guardada_cancelar">Nothing was saved.</string>
+    <string name="tkn_proveedores">Providers</string>
+    <string name="tkv_corto">%1$s · %2$s</string>
+    <string name="tkv_corto_activa">Guide: on</string>
+    <string name="tkv_corto_inactiva">Guide: off</string>
+    <string name="tkv_corto_seguro">Safe mode</string>
+    <string name="tkv_corto_abierto">Open mode</string>
+</resources>

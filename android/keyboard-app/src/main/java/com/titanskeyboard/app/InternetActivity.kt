@@ -47,22 +47,26 @@ class InternetActivity : PantallaTeclado() {
         val ajustes = app.ajustesNube
         val raiz = montar(R.string.tkn_titulo)
         raiz.descripcion(R.string.tkn_intro)
+        // 1.2.0: encender cualquiera de estos interruptores pide «¿Seguro?» con lo que sale del teléfono; apagar es un toque.
         usar = CheckBox(this).apply {
             setText(R.string.tkn_usar)
             textSize = 17f
             minHeight = dp(52)
-            isChecked = ajustes.usarInternet
-            setOnCheckedChangeListener { _, valor -> ajustes.usarInternet = valor }
+            interruptorDelicado(InterruptorDelicado.USAR_INTERNET, ajustes.usarInternet) { valor ->
+                ajustes.usarInternet = valor
+                refrescarVoz?.invoke()
+            }
         }
         raiz.addView(usar)
         raiz.descripcion(R.string.tkn_sin_claves)
+        raiz.descripcion(R.string.tkn_gratis_aviso)
+        raiz.descripcion(R.string.tkn_gasto_aviso)
         // v0.2.10 · «Corregir el dictado con IA»: encendido de fábrica; solo sale el texto dictado, nunca el audio.
         corregir = CheckBox(this).apply {
             setText(R.string.tkn_corregir_dictado)
             textSize = 17f
             minHeight = dp(52)
-            isChecked = ajustes.corregirDictado
-            setOnCheckedChangeListener { _, valor -> ajustes.corregirDictado = valor }
+            interruptorDelicado(InterruptorDelicado.CORREGIR_DICTADO, ajustes.corregirDictado) { valor -> ajustes.corregirDictado = valor }
         }
         raiz.addView(corregir)
         raiz.descripcion(R.string.tkn_corregir_dictado_info)
@@ -71,14 +75,16 @@ class InternetActivity : PantallaTeclado() {
             setText(R.string.tkn_corregir_palabras)
             textSize = 17f
             minHeight = dp(52)
-            isChecked = ajustes.corregirPalabras
-            setOnCheckedChangeListener { _, valor -> ajustes.corregirPalabras = valor }
+            interruptorDelicado(InterruptorDelicado.CORREGIR_PALABRAS, ajustes.corregirPalabras) { valor -> ajustes.corregirPalabras = valor }
         }
         raiz.addView(palabras)
         raiz.descripcion(R.string.tkn_corregir_palabras_info)
-        raiz.descripcion(R.string.tkn_gratis_aviso)
-        raiz.descripcion(R.string.tkn_gasto_aviso)
         vozMejorada(raiz)
+        // 1.2.0: un subtítulo para que la explicación del orden tenga dónde poner su «?».
+        raiz.addView(texto(getString(R.string.tkn_proveedores), 17f, getColor(R.color.tka_texto), titulo = true).apply {
+            setPadding(0, dp(20), 0, 0)
+            minHeight = dp(48)
+        })
         raiz.descripcion(R.string.tkn_orden)
         val orden = ajustes.orden
         orden.forEachIndexed { indice, proveedor ->
@@ -109,17 +115,16 @@ class InternetActivity : PantallaTeclado() {
         val ajustes = app.ajustesNube
         val plan = app.planChatGpt
         val proveedor = ProveedorNube.CHATGPT
-        val grupo = raiz.seccionTexto("${indice + 1}. ${proveedor.visible}")
+        val grupo = raiz.seccion("${indice + 1}. ${proveedor.visible}", "prov:" + proveedor.name)
         grupo.addView(CheckBox(this).apply {
             text = getString(R.string.tkn_usar_proveedor, "ChatGPT")
             minHeight = dp(48)
-            isChecked = ajustes.activo(proveedor)
-            setOnCheckedChangeListener { _, valor -> ajustes.activar(proveedor, valor) }
+            interruptorProveedor(this, proveedor, getString(R.string.tkn_openai_chatgpt), listOf(getString(R.string.tkn_chatgpt_info)))
         })
         grupo.descripcion(R.string.tkn_chatgpt_info)
+        // 1.2.0: el estado (conectado o no) va en la línea pequeña bajo el título: se ve con la tarjeta cerrada.
         val estado = texto("")
         val uso = texto("", 13f)
-        grupo.addView(estado)
         grupo.addView(uso)
         val resultado = texto("", 14f, getColor(R.color.tka_dorado))
         fun mostrar() {
@@ -137,6 +142,7 @@ class InternetActivity : PantallaTeclado() {
                 val base = resources.getQuantityString(R.plurals.tkn_chatgpt_uso, n, n)
                 if (plan.enLimite()) base + " · " + getString(R.string.tkn_chatgpt_limite) else base
             }
+            grupo.fijarResumen(estado.text)
         }
         mostrar()
         refrescarPlan = ::mostrar
@@ -145,16 +151,27 @@ class InternetActivity : PantallaTeclado() {
                 resultado.text = getString(R.string.tkn_probar_apagado)
                 return@accion
             }
-            resultado.text = getString(R.string.tkn_chatgpt_abriendo)
-            plan.conectar(this) { r ->
-                if (isFinishing || isDestroyed) return@conectar
-                resultado.text = r.fold(
-                    { getString(R.string.tkn_chatgpt_listo) },
-                    { it.message ?: getString(R.string.tkn_chatgpt_no_conecto) },
-                )
+            // 1.2.0 (revisión): conectar es la activación real de ChatGPT; antes, la ventana «¿Seguro?». Cancelar no conecta nada.
+            val riesgos = listOf<CharSequence>(
+                getString(R.string.tkn_seguro_proveedor, getString(R.string.tkn_openai_chatgpt)),
+                getString(R.string.tkn_chatgpt_info),
+            )
+            confirmarActivacion(
+                "ChatGPT", riesgos, alCancelar = {},
+                encabezado = getString(R.string.tkn_seguro_conectar_chatgpt),
+                boton = R.string.tkn_seguro_conectar_boton,
+            ) {
+                resultado.text = getString(R.string.tkn_chatgpt_abriendo)
+                plan.conectar(this) { r ->
+                    if (isFinishing || isDestroyed) return@conectar
+                    resultado.text = r.fold(
+                        { getString(R.string.tkn_chatgpt_listo) },
+                        { it.message ?: getString(R.string.tkn_chatgpt_no_conecto) },
+                    )
+                    mostrar()
+                }
                 mostrar()
             }
-            mostrar()
         }
         grupo.accion(R.string.tkn_chatgpt_cancelar) {
             plan.cancelar()
@@ -279,10 +296,13 @@ class InternetActivity : PantallaTeclado() {
         ajustes.avisoVisto = true
         AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
             .setTitle(R.string.tkn_aviso_titulo)
-            .setMessage(getString(R.string.tkn_aviso_apagado) + "\n\n" + getString(R.string.tkn_aviso))
+            .setMessage(
+                listOf(R.string.tkn_aviso_apagado, R.string.tkn_aviso, R.string.tkn_gratis_aviso, R.string.tkn_gasto_aviso)
+                    .joinToString("\n\n") { getString(it) },
+            )
             .setPositiveButton(R.string.tkn_encender) { _, _ ->
                 ajustes.usarInternet = true
-                usar?.isChecked = true
+                usar?.fijarSinAviso(true)
                 refrescarVoz?.invoke()
             }
             .setNegativeButton(R.string.tkn_ahora_no, null)
@@ -306,7 +326,7 @@ class InternetActivity : PantallaTeclado() {
             .setMessage(getString(R.string.tkn_corregir_aviso) + "\n\n" + getString(R.string.tkn_corregir_dictado_info))
             .setPositiveButton(R.string.tkn_encender) { _, _ ->
                 ajustes.corregirDictado = true
-                corregir?.isChecked = true
+                corregir?.fijarSinAviso(true)
             }
             .setNegativeButton(R.string.tkn_ahora_no, null)
             // v1.0.3: si además falta avisar de la ayuda al corrector, va justo después.
@@ -326,7 +346,7 @@ class InternetActivity : PantallaTeclado() {
             .setMessage(getString(R.string.tkn_corregir_palabras_aviso) + "\n\n" + getString(R.string.tkn_corregir_palabras_info))
             .setPositiveButton(R.string.tkn_encender) { _, _ ->
                 ajustes.corregirPalabras = true
-                palabras?.isChecked = true
+                palabras?.fijarSinAviso(true)
             }
             .setNegativeButton(R.string.tkn_ahora_no, null)
             .show()
@@ -335,7 +355,7 @@ class InternetActivity : PantallaTeclado() {
     /** v0.2.6 · «Voz mejorada» (apagada de fábrica): encenderla pide confirmar después de leer el aviso. */
     private fun vozMejorada(raiz: LinearLayout) {
         val ajustes = app.ajustesNube
-        val grupo = raiz.seccionTexto(getString(R.string.tkn_voz_titulo))
+        val grupo = raiz.seccion(getString(R.string.tkn_voz_titulo), "voz")
         grupo.descripcion(R.string.tkn_voz_info)
         val estado = texto("", 14f, getColor(R.color.tka_dorado))
         fun mostrarEstado() {
@@ -348,35 +368,21 @@ class InternetActivity : PantallaTeclado() {
                     else -> R.string.tkn_voz_estado_lista
                 },
             )
+            grupo.fijarResumen(estado.text)
         }
         vozInterruptor = CheckBox(this).apply {
             setText(R.string.tkn_voz_usar)
             textSize = 17f
             minHeight = dp(52)
-            isChecked = ajustes.vozMejorada
-            setOnCheckedChangeListener { boton, valor ->
-                if (!valor) {
-                    ajustes.vozMejorada = false
-                    mostrarEstado()
-                    return@setOnCheckedChangeListener
-                }
-                if (ajustes.vozMejorada) return@setOnCheckedChangeListener
-                boton.isChecked = false
-                AlertDialog.Builder(this@InternetActivity, android.R.style.Theme_Material_Dialog_Alert)
-                    .setTitle(R.string.tkn_voz_aviso_titulo)
-                    .setMessage(R.string.tkn_voz_aviso)
-                    .setPositiveButton(R.string.tkn_encender) { _, _ ->
-                        ajustes.vozMejorada = true
-                        vozInterruptor?.isChecked = true
-                        mostrarEstado()
-                    }
-                    .setNegativeButton(R.string.tkn_cancelar, null)
-                    .show()
+            // 1.2.0: la ventana de siempre («¿Seguro?», con tkn_voz_aviso) ahora sale con el ayudante común.
+            interruptorDelicado(InterruptorDelicado.VOZ_MEJORADA, ajustes.vozMejorada) { valor ->
+                ajustes.vozMejorada = valor
+                mostrarEstado()
             }
         }
         grupo.addView(vozInterruptor)
+        // 1.2.0: el estado de la voz va en la línea pequeña bajo el título.
         mostrarEstado()
-        grupo.addView(estado)
         val modelo = campo(getString(R.string.tkn_voz_modelo, FormatoVoz.MODELO_FABRICA)).apply {
             if (ajustes.modeloVoz != FormatoVoz.MODELO_FABRICA) setText(ajustes.modeloVoz)
         }
@@ -404,12 +410,12 @@ class InternetActivity : PantallaTeclado() {
     private fun tarjeta(raiz: LinearLayout, proveedor: ProveedorNube, indice: Int, total: Int) {
         val ajustes = app.ajustesNube
         val claves = app.clavesNube
-        val grupo = raiz.seccionTexto("${indice + 1}. ${proveedor.visible}")
+        val grupo = raiz.seccion("${indice + 1}. ${proveedor.visible}", "prov:" + proveedor.name)
         grupo.addView(CheckBox(this).apply {
             text = getString(R.string.tkn_usar_proveedor, proveedor.visible)
             minHeight = dp(48)
-            isChecked = ajustes.activo(proveedor)
-            setOnCheckedChangeListener { _, valor -> ajustes.activar(proveedor, valor) }
+            val extra = if (proveedor == ProveedorNube.GEMINI) listOf(getString(R.string.tkn_gemini_aviso)) else emptyList()
+            interruptorProveedor(this, proveedor, proveedor.visible, extra)
         })
         if (proveedor == ProveedorNube.GEMINI) grupo.descripcion(R.string.tkn_gemini_aviso)
         val estado = texto("")
@@ -421,9 +427,10 @@ class InternetActivity : PantallaTeclado() {
                 claves.ilegible(proveedor) -> getString(R.string.tkn_clave_ilegible)
                 else -> getString(R.string.tkn_clave_falta)
             }
+            grupo.fijarResumen(estado.text)
         }
+        // 1.2.0: «Clave guardada · …» o «Falta la clave» va en la línea pequeña bajo el título de la tarjeta.
         mostrarEstado()
-        grupo.addView(estado)
         val clave = campo(getString(R.string.tkn_clave_hint)).apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
@@ -444,10 +451,7 @@ class InternetActivity : PantallaTeclado() {
             }
         } else null
         val resultado = texto("", 14f, getColor(R.color.tka_dorado))
-        grupo.accion(R.string.tkn_guardar, principal = true) {
-            val nueva = clave.text.toString()
-            // Se borra del campo enseguida: la clave no se queda en pantalla.
-            clave.text.clear()
+        fun guardarTodo(nueva: String) {
             val avisos = mutableListOf<String>()
             if (nueva.isNotBlank()) {
                 // Si Android no pudo cifrarla, se avisa sin cerrar la pantalla y sin mostrar la clave.
@@ -467,6 +471,24 @@ class InternetActivity : PantallaTeclado() {
             resultado.text = avisos.ifEmpty { listOf(getString(R.string.tkn_guardado)) }.joinToString("\n")
             mostrarEstado()
             refrescarVoz?.invoke()
+        }
+        grupo.accion(R.string.tkn_guardar, principal = true) {
+            val nueva = clave.text.toString()
+            // Se borra del campo enseguida: la clave no se queda en pantalla.
+            clave.text.clear()
+            // 1.2.0 (revisión): cada clave nueva de Gemini pasa antes por «¿Seguro?» con el aviso de su cuota gratis.
+            // Cancelar no guarda nada (ni la clave ni lo demás de la tarjeta).
+            if (proveedor == ProveedorNube.GEMINI && nueva.isNotBlank()) {
+                confirmarActivacion(
+                    proveedor.visible,
+                    listOf(getString(R.string.tkn_gemini_aviso), getString(R.string.tkn_gratis_aviso)),
+                    alCancelar = { resultado.text = getString(R.string.tkn_clave_no_guardada_cancelar) },
+                    encabezado = getString(R.string.tkn_seguro_clave_gemini),
+                    boton = R.string.tkn_guardar,
+                ) { guardarTodo(nueva) }
+            } else {
+                guardarTodo(nueva)
+            }
         }
         grupo.accion(R.string.tkn_borrar_clave) {
             clave.text.clear()
@@ -511,10 +533,17 @@ class InternetActivity : PantallaTeclado() {
             setOnClickListener { alPulsar() }
         }
 
-    /** Igual que seccion(), pero con un título ya armado (número y nombre del proveedor). */
-    private fun LinearLayout.seccionTexto(titulo: String): LinearLayout {
-        val grupo = seccion(R.string.tkn_seccion)
-        (grupo.getChildAt(0) as? TextView)?.text = titulo
-        return grupo
+    /**
+     * 1.2.0 · «Usar Groq», «Usar Gemini»…: encenderlo pide «¿Seguro?» (a quién puede ir el texto y el aviso de los
+     * modelos gratis; Gemini y ChatGPT suman el suyo). Apagarlo es un toque.
+     */
+    private fun interruptorProveedor(casilla: CheckBox, proveedor: ProveedorNube, nombre: String, extra: List<String>) {
+        val ajustes = app.ajustesNube
+        val tipo = InterruptorDelicado.PROVEEDOR
+        val riesgos = listOf<CharSequence>(getString(R.string.tkn_seguro_proveedor, nombre), getString(R.string.tkn_gratis_aviso)) + extra
+        casilla.interruptorDelicado(tipo, ajustes.activo(proveedor), getString(tipo.etiqueta, nombre), riesgos) { valor ->
+            ajustes.activar(proveedor, valor)
+            refrescarVoz?.invoke()
+        }
     }
 }

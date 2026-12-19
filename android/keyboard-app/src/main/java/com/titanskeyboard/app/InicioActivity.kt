@@ -14,6 +14,9 @@ class InicioActivity : PantallaTeclado() {
     private lateinit var microfono: TextView
     private lateinit var permisos: TextView
     private lateinit var permitir: Button
+    private lateinit var estadoCuerpo: android.widget.LinearLayout
+    private lateinit var microCuerpo: android.widget.LinearLayout
+    private lateinit var permisosCuerpo: android.widget.LinearLayout
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -31,15 +34,13 @@ class InicioActivity : PantallaTeclado() {
         }
         inicio.accion(R.string.tka_laboratorio) { startActivity(Intent(this, LaboratorioActivity::class.java)) }
 
+        // 1.2.0: los estados van en la línea pequeña bajo cada título (se ven sin abrir nada).
         teclado = texto("")
-        inicio.seccion(R.string.tka_estado_titulo).addView(teclado)
         microfono = texto("")
         permisos = texto("")
-        inicio.seccion(R.string.tka_micro_titulo).apply {
-            addView(microfono)
-        }
-        inicio.seccion(R.string.tka_permisos_titulo).apply {
-            addView(permisos)
+        estadoCuerpo = inicio.seccion(R.string.tka_estado_titulo)
+        microCuerpo = inicio.seccion(R.string.tka_micro_titulo)
+        permisosCuerpo = inicio.seccion(R.string.tka_permisos_titulo).apply {
             permitir = accion(R.string.tka_permitir_microfono) {
                 if (microfonoPermitido()) permisosAndroid()
                 else requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), SOLICITUD_MICROFONO)
@@ -83,6 +84,11 @@ class InicioActivity : PantallaTeclado() {
         )
         permisos.text = getString(R.string.tka_permisos_estado, estadoPermiso(autorizado), estadoPermiso(vibra))
         permitir.setText(if (autorizado) R.string.tka_permisos_android else R.string.tka_permitir_microfono)
+        estadoCuerpo.fijarResumen(teclado.text)
+        microCuerpo.fijarResumen(microfono.text)
+        permisosCuerpo.fijarResumen(permisos.text)
+        // 1.2.0 (revisión): si falta el micrófono, «Permitir micrófono» queda a la vista sin un toque de más.
+        if (!autorizado) abrirSeccion(permisosCuerpo)
     }
 
     private companion object { const val SOLICITUD_MICROFONO = 7 }

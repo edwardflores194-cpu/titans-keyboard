@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <input-method xmlns:android="http://schemas.android.com/apk/res/android"
-    android:settingsActivity="@string/tk_actividad_ajustes">
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:ignore="UnusedAttribute"
+    android:settingsActivity="@string/tk_actividad_ajustes"
+    android:supportsInlineSuggestions="true"
+    android:supportsInlineSuggestionsWithTouchExploration="true">
     <subtype android:label="@string/tk_espanol" android:imeSubtypeLocale="es_US"
         android:languageTag="es-US" android:imeSubtypeMode="keyboard"
         android:imeSubtypeExtraValue="AsciiCapable" android:isAsciiCapable="true" />

@@ -102,6 +102,71 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
     private var sugerenciasPermitidas = false
     private var enPalabra = false
 
+    /**
+     * 1.2.0 · Autocompletar: el chip «Pegar código» y las sugerencias que dibuja el gestor de contraseñas
+     * (Google, Samsung Pass, Proton Pass…) en el mismo lugar de las sugerencias, con desplazamiento lateral.
+     * La fila de iconos no cambia de alto, así las teclas no se mueven (tampoco plegado ni dividido).
+     */
+    private val filaAutollenado = LinearLayout(contexto).apply { gravity = Gravity.CENTER_VERTICAL }
+    private val autollenado = android.widget.HorizontalScrollView(contexto).apply {
+        isHorizontalScrollBarEnabled = false
+        isFillViewport = false
+        visibility = GONE
+        addView(filaAutollenado, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
+    }
+    private val chipCodigo = boton("", compacto = true) { ime.pegarCodigo() }.apply {
+        isSingleLine = true
+        setTextColor(DORADO)
+        textSize = 15f
+        setPadding(dp(12), 0, dp(12), 0)
+    }
+    private var codigoVisible = false
+    private val vistasGestor = mutableListOf<View>()
+    private var autollenadoPermitido = false
+
+    /** Alto de una sugerencia del gestor: el de la fila de iconos menos un pequeño margen. */
+    fun altoSugerenciaGestor(): Int = dp(medidas.altoBarra) - dp(6)
+
+    /** Ancho máximo de una sugerencia del gestor (que no tape toda la fila). */
+    fun anchoMaximoSugerencia(): Int = dp(240)
+
+    fun anchoMinimoSugerencia(): Int = dp(48)
+
+    /** Chip «Pegar código» (null lo quita). El código no se guarda en la vista fuera del rótulo del botón. */
+    fun mostrarCodigo(rotulo: String?) {
+        codigoVisible = rotulo != null
+        chipCodigo.text = rotulo.orEmpty()
+        chipCodigo.contentDescription = rotulo
+        reordenarAutollenado()
+    }
+
+    /** Sugerencias ya infladas del gestor (lista vacía: se quitan). */
+    fun mostrarGestor(vistas: List<View>) {
+        vistasGestor.clear()
+        vistasGestor.addAll(vistas)
+        reordenarAutollenado()
+    }
+
+    private fun reordenarAutollenado() {
+        filaAutollenado.removeAllViews()
+        val alto = altoSugerenciaGestor()
+        if (codigoVisible) {
+            (chipCodigo.parent as? android.view.ViewGroup)?.removeView(chipCodigo)
+            filaAutollenado.addView(chipCodigo, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, alto).apply {
+                marginEnd = dp(6)
+            })
+        }
+        for (vista in vistasGestor) {
+            (vista.parent as? android.view.ViewGroup)?.removeView(vista)
+            filaAutollenado.addView(vista, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                marginEnd = dp(6)
+            })
+        }
+        autollenado.scrollTo(0, 0)
+        ordenarBarra()
+    }
+
     /** [palabra]: hay una palabra en curso; la fila sigue en modo sugerencias aunque [lista] esté vacía. */
     fun sugerir(lista: List<String>, palabra: Boolean) {
         candidatos.forEachIndexed { indice, boton ->
@@ -114,8 +179,13 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
 
     /** La fila de iconos mide siempre lo mismo: cambian sus piezas, no su altura. */
     private fun ordenarBarra() {
-        val conSugerencias = BarraSugerencias.mostrar(sugerenciasPermitidas, enPalabra)
-        val visibilidad = if (conSugerencias) VISIBLE else GONE
+        // 1.2.0: el autocompletar (código copiado o gestor de contraseñas) va antes que las palabras sugeridas.
+        val conAutollenado = autollenadoPermitido && filaAutollenado.childCount > 0
+        val conPalabras = !conAutollenado && BarraSugerencias.mostrar(sugerenciasPermitidas, enPalabra)
+        val conSugerencias = conAutollenado || conPalabras
+        val verAutollenado = if (conAutollenado) VISIBLE else GONE
+        if (autollenado.visibility != verAutollenado) autollenado.visibility = verAutollenado
+        val visibilidad = if (conPalabras) VISIBLE else GONE
         if (sugerencias.visibility != visibilidad) sugerencias.visibility = visibilidad
         for ((accion, vista) in herramientas) {
             val ver = if (BarraSugerencias.herramientaVisible(accion, conSugerencias)) VISIBLE else GONE
@@ -228,6 +298,7 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
             // Las sugerencias entran justo antes del micrófono, que queda siempre a la derecha.
             if (accion == AccionTeclado.DICTAR) {
                 barra.addView(sugerencias, LinearLayout.LayoutParams(0, dp(medidas.altoBarra), 6f))
+                barra.addView(autollenado, LinearLayout.LayoutParams(0, dp(medidas.altoBarra), 6f))
             }
             barra.addView(vista, LinearLayout.LayoutParams(0, dp(medidas.altoBarra), 1f))
         }
@@ -715,6 +786,8 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
         EstiloRapido.mostrar(botonEstilo, ime.estiloActivo())
         zonaVoz.visibility = if (enCaptura || enLectura) VISIBLE else GONE
         sugerenciasPermitidas = libre && !esRevision && !mostrarEdicion && !enLectura && ime.mostrarSugerencias
+        // 1.2.0: el autocompletar solo con las teclas a la vista (sin dictado, revisión ni lectura de lo copiado).
+        autollenadoPermitido = libre && !esRevision && !enLectura && !vozActiva
         ordenarBarra()
         ordenarAcciones(ime.mano)
         for (accion in listOf(AccionTeclado.IA, AccionTeclado.TRADUCIR, AccionTeclado.ESCUCHAR)) {

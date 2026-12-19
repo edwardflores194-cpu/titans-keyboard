@@ -59,7 +59,7 @@ object LectorPantalla {
         }
         if (!nodo.visible || nodo.limites.isEmpty) return
         if (nodo.editable || nodo.contrasena) {
-            agregar(textoDeCampo(nodo, abierto), tocable = true, esCampo = true, nodo, salida, cuenta)
+            agregar(textoDeCampo(nodo, abierto), tocable = true, esCampo = true, nodo, salida, cuenta, sensible = campoSensible(nodo))
             return // el contenido de un campo no se vuelve a recorrer
         }
         if (nodo.tocable) {
@@ -101,8 +101,15 @@ object LectorPantalla {
         return PoliticaPantalla.limpiar(espacios(crudo), abierto).takeIf { it.isNotBlank() }
     }
 
+    private fun pistaDe(nodo: Nodo): String =
+        listOfNotNull(nodo.pista, nodo.descripcion).filter { it.isNotBlank() }.distinct().joinToString(" · ")
+
+    /** 1.2.0 · ¿Es de contraseña o sensible con la regla SEGURA (en los dos modos)? Para no tocar nada ahí. */
+    internal fun campoSensible(nodo: Nodo): Boolean =
+        PoliticaPantalla.campo(nodo.contrasena, pistaDe(nodo), modoAbierto = false) != PoliticaPantalla.Campo.NORMAL
+
     internal fun textoDeCampo(nodo: Nodo, abierto: Boolean): String {
-        val pista = listOfNotNull(nodo.pista, nodo.descripcion).filter { it.isNotBlank() }.distinct().joinToString(" · ")
+        val pista = pistaDe(nodo)
         return when (PoliticaPantalla.campo(nodo.contrasena, pista, abierto)) {
             PoliticaPantalla.Campo.CONTRASENA -> Interfaz.t("[campo de contraseña]", "[password field]") +
                 (if (pista.isNotBlank()) " " + PoliticaPantalla.limpiar(espacios(pista), abierto) else "")
@@ -119,7 +126,10 @@ object LectorPantalla {
 
     private fun espacios(texto: String): String = texto.replace(Regex("\\s+"), " ").trim()
 
-    private fun agregar(texto: String, tocable: Boolean, esCampo: Boolean, nodo: Nodo, salida: MutableList<ElementoPantalla>, cuenta: Cuenta) {
+    private fun agregar(
+        texto: String, tocable: Boolean, esCampo: Boolean, nodo: Nodo, salida: MutableList<ElementoPantalla>, cuenta: Cuenta,
+        sensible: Boolean = false,
+    ) {
         var t = texto.trim()
         if (t.isEmpty() && !tocable) return
         if (t.isEmpty()) t = Interfaz.t("[botón sin texto]", "[unlabeled button]")
@@ -134,7 +144,7 @@ object LectorPantalla {
             cuenta.recortado = true
         }
         cuenta.caracteres += t.length
-        salida.add(ElementoPantalla(salida.size, t, tocable, nodo.limites, esCampo))
+        salida.add(ElementoPantalla(salida.size, t, tocable, nodo.limites, esCampo, sensible))
         cuenta.origen.add(nodo)
     }
 

@@ -42,6 +42,8 @@ data class ElementoPantalla(
     val tocable: Boolean,
     val limites: Limites,
     val esCampo: Boolean,
+    /** 1.2.0 · Campo de contraseña o con pista sensible (PIN, código, SSN…), según la regla del Modo seguro. */
+    val sensible: Boolean = false,
 )
 
 /** Por qué no se pudo leer la pantalla (para decirlo en voz alta; ver [MotivoBloqueo.explicacion]). */
@@ -107,7 +109,14 @@ sealed class ResultadoLectura {
  * pueden llamar desde cualquier hilo (se pasan solos al hilo principal).
  */
 interface FuentePantalla {
+    /** Lectura DE LA GUÍA: el servicio la guarda en memoria para resaltar, escribir o tocar por índice. */
     fun leer(): ResultadoLectura
+
+    /**
+     * 1.2.0 · «Lee mi pantalla» y «Tradúcelo»: misma lectura y mismos filtros, pero NO reemplaza la de la guía (así
+     * un índice que espera el «sí» no pasa a señalar otra cosa).
+     */
+    fun leerParaMostrar(): ResultadoLectura = leer()
 
     /** Muestra el círculo sobre el elemento [indice] de la ÚLTIMA lectura. Índice fuera de rango: no hace nada. */
     fun resaltar(indice: Int)
@@ -121,6 +130,13 @@ interface FuentePantalla {
      * datos privados. Devuelve falso si no escribió nada.
      */
     fun escribirDireccion(indice: Int, texto: String): Boolean
+
+    /**
+     * 1.2.0 · Hace [accion] (abrir una app, Atrás, Inicio, desplazar o tocar el elemento de la última lectura con
+     * ACTION_CLICK). Se llama FUERA del hilo principal (ControlGuia la pasa a su hilo de lectura). Es la SEGUNDA llave: el servicio vuelve a mirar [PoliticaAcciones] con el nodo fresco y el modo
+     * actual. [confirmado]: la persona dijo «sí» (solo cuenta para lo delicado del Modo seguro). Hilo principal.
+     */
+    fun actuar(accion: AccionPantalla, confirmado: Boolean): ResultadoAccion = ResultadoAccion.SIN_SERVICIO
 }
 
 /**

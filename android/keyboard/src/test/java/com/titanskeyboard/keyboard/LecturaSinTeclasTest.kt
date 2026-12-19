@@ -123,5 +123,11 @@ class LecturaSinTeclasTest {
         assertFalse(Regex("""putString\([^)]*textoEnLectura""").containsMatchIn(servicio))
         // Se lee el portapapeles en un solo lugar (al tocar Escuchar).
         assertEquals(1, Regex("""primaryClip""").findAll(servicio).count())
+        // 1.2.0: el chip «Pegar código» lee en su propio archivo, también sin registros ni preferencias.
+        val codigo = File("src/main/java/com/titanskeyboard/keyboard/PortapapelesCodigo.kt").readText()
+        assertFalse("Log." in codigo)
+        assertFalse("SharedPreferences" in codigo || "putString" in codigo || "edit()" in codigo)
+        assertEquals(1, Regex("""\.primaryClip\b""").findAll(codigo).count())
+        assertTrue(codigo.indexOf("primaryClipDescription") < codigo.indexOf(".primaryClip "))
     }
 }

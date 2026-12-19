@@ -10,7 +10,8 @@ import java.util.Locale
 
 /** Lo que la guía lee de la pantalla, sin tipos de Android (en el teléfono lo adapta ControlGuia). */
 sealed class Lectura {
-    data class Elementos(val lista: List<Visible>) : Lectura()
+    /** [contexto]: la app leída y el modo (1.2.0; solo para decidir qué se puede tocar, nunca va a la IA). */
+    data class Elementos(val lista: List<Visible>, val contexto: ContextoPantalla = ContextoPantalla()) : Lectura()
     data class Bloqueada(val motivo: String) : Lectura()
     data object SinServicio : Lectura()
 }
@@ -27,6 +28,16 @@ interface PantallaGuia {
 
     /** Escribe una dirección web o una búsqueda (ya aprobada por [EscrituraWeb]) en el campo [indice]. */
     fun escribirWeb(indice: Int, texto: String): Boolean = false
+
+    /** 1.2.0 · ¿Puede actuar (el servicio de Accesibilidad está conectado)? Si no, la guía solo marca y habla. */
+    val puedeActuar: Boolean get() = false
+
+    /**
+     * 1.2.0 · Hace [accion] (ya aprobada por [PoliticaAcciones]; el servicio la vuelve a revisar). [alTerminar] una vez,
+     * en el hilo principal (en el teléfono la acción va fuera de él, como la lectura).
+     */
+    fun actuar(accion: AccionPantalla, confirmado: Boolean, alTerminar: (ResultadoAccion) -> Unit) =
+        alTerminar(ResultadoAccion.SIN_SERVICIO)
 }
 
 /** Lo que la guía muestra y dice. */
@@ -47,6 +58,10 @@ enum class FaseGuia {
     ESPERA_TOQUE,
     /** Círculo sobre un campo: la persona escribe y dice «continúa» (o se abre otra ventana). */
     ESPERA_ESCRITURA,
+    /** 1.2.0 · A punto de actuar (un instante para ver el círculo y poder decir «para»). */
+    ACTUANDO,
+    /** 1.2.0 · Modo seguro, algo delicado: espera el «sí» o el «no». */
+    ESPERA_SI,
     /** Cargando, bloqueada, sin respuesta o «no puedo»: un cambio de pantalla o «continúa» sigue. */
     ESPERA_CAMBIO,
     LISTA,
@@ -62,6 +77,12 @@ data class EstadoGuia(val fase: FaseGuia, val paso: Int, val meta: String, val m
  * siguiente. Topes: [MAXIMO_PASOS] pasos por meta y [LLAMADAS_POR_MINUTO] llamadas a la IA por minuto. «Para»,
  * «ya» o «cancela» detienen todo. Sin proveedor o sin Internet lo DICE (nunca falla en silencio). La guía no toca
  * nada: solo resalta y habla. Lo único que puede escribir es una dirección o una búsqueda que dijo la persona.
+ *
+ * 1.2.0 · Además ACTÚA cuando [PantallaGuia.puedeActuar]: abre apps, Atrás, Inicio, desplaza y toca el elemento
+ * marcado, según [PoliticaAcciones] (LIBRE: lo hace tras [DEMORA_TOQUE_MS]; PREGUNTAR: Modo seguro, espera «sí»;
+ * BLOQUEADO: deja el círculo y lo toca la persona), [RitmoAcciones] (1 por segundo, 30 por guía; si la pantalla no
+ * cambia, lo dice y solo lo intenta una vez más) e [impedimento] (teléfono bloqueado, Modo privado o llamada: no
+ * hace nada). Una meta que es una orden directa («abre WhatsApp», «atrás», «toca Enviar») se hace sin la IA.
  */
 class BucleGuia(
     private val pantalla: () -> PantallaGuia?,
@@ -71,6 +92,8 @@ class BucleGuia(
     private val programar: (ms: Long, accion: () -> Unit) -> CancelarNube,
     private val reloj: () -> Long = System::currentTimeMillis,
     private val idioma: () -> Idioma = { if (Interfaz.ingles) Idioma.EN else Idioma.ES },
+    /** 1.2.0 · Si hay algo que impide actuar (o usar la IA) en este momento. */
+    private val impedimento: () -> Impedimento? = { null },
 ) {
     var fase = FaseGuia.INACTIVA
         private set
@@ -92,6 +115,30 @@ class BucleGuia(
     private var pausa: CancelarNube? = null
     private val llamadas = ArrayDeque<Long>()
 
+    // 1.2.0 · Acciones
+    /** Uno solo mientras viva la guía (ControlGuia): el ritmo de 1 por segundo no se reinicia con una guía nueva. */
+    private val ritmo = RitmoAcciones(reloj)
+    private var contexto = ContextoPantalla()
+    private var accionPendiente: CancelarNube? = null
+    private var verificacion: CancelarNube? = null
+    private var esperaSi: CancelarNube? = null
+    /** Lo que espera el «sí»: la acción, su clave y lo que se dijo (para el aviso). */
+    private class Pendiente(val accion: AccionPantalla, val clave: String)
+    private var porConfirmar: Pendiente? = null
+    private var preguntas = 0L
+
+    /** Número de la pregunta que espera el «sí» (el menú dorado lo guarda; un «Sí» de una pregunta vieja no vale). */
+    val preguntaActual: Long? get() = if (fase == FaseGuia.ESPERA_SI && porConfirmar != null) preguntas else null
+    /** La meta era una orden directa («abre WhatsApp»): no se llama a la IA y al cambiar la pantalla se termina. */
+    var directa = false
+        private set
+
+    /** ¿Espera el «sí» o el «no» para algo delicado? (El menú dorado muestra «Sí, tócalo».) */
+    val esperandoSi: Boolean get() = fase == FaseGuia.ESPERA_SI
+
+    /** Acciones hechas en esta guía (tope [RitmoAcciones.MAXIMO_POR_GUIA]). */
+    val acciones: Int get() = ritmo.hechas
+
     val activa: Boolean get() = fase != FaseGuia.INACTIVA && fase != FaseGuia.LISTA && fase != FaseGuia.DETENIDA
 
     /** Empieza una meta nueva («guíame para…»). Corta cualquier guía anterior. */
@@ -104,9 +151,17 @@ class BucleGuia(
         proveedor = null
         historial.clear()
         firma = null
+        ritmo.reiniciar()
+        directa = false
         if (meta.isBlank()) {
             detener(Interfaz.t("Dime qué quieres hacer, por ejemplo: «guíame para abrir mi correo».",
                 "Tell me what you want to do, for example: “guide me to open my email”."))
+            return
+        }
+        val orden = OrdenesGuia.de(meta)
+        if (orden != null && orden.actua && pantalla()?.puedeActuar == true) {
+            directa = true
+            hacerOrden(orden)
             return
         }
         pedirPaso()
@@ -115,6 +170,10 @@ class BucleGuia(
     /** «Continúa»: pide el siguiente paso aunque la pantalla no haya cambiado. */
     fun continuar() {
         if (fase == FaseGuia.INACTIVA || fase == FaseGuia.DETENIDA || fase == FaseGuia.PIDIENDO) return
+        if (directa) {
+            terminar(FaseGuia.LISTA, Interfaz.t("Listo.", "Done."))
+            return
+        }
         quitarCirculo()
         pedirPaso()
     }
@@ -148,10 +207,59 @@ class BucleGuia(
      */
     fun orden(texto: String): Boolean {
         if (fase == FaseGuia.INACTIVA) return false
-        return when (OrdenesGuia.de(texto)) {
+        val orden = OrdenesGuia.de(texto) ?: return false
+        return when (orden) {
             OrdenesGuia.Orden.CONTINUAR -> { continuar(); true }
             OrdenesGuia.Orden.PARAR -> { parar(); true }
-            null -> false
+            OrdenesGuia.Orden.SI -> confirmar(true) || activa // con una guía activa, un «sí» suelto no se escribe ni empieza otra
+            OrdenesGuia.Orden.NO -> confirmar(false) || activa
+            else -> {
+                if (!activa || pantalla()?.puedeActuar != true) return false
+                cortar()
+                quitarCirculo()
+                hacerOrden(orden)
+                true
+            }
+        }
+    }
+
+    /**
+     * 1.2.0 · El «sí» ([si]) o el «no» a algo delicado (Modo seguro). Falso si no había nada esperando la respuesta.
+     * Con «sí» se vuelven a mirar el ritmo, el impedimento y (en el servicio) la política con el nodo fresco.
+     */
+    fun confirmar(si: Boolean, pregunta: Long? = null): Boolean {
+        if (fase != FaseGuia.ESPERA_SI) return false
+        if (pregunta != null && pregunta != preguntas) return false // un botón «Sí» de una pregunta vieja
+        esperaSi?.cancelar()
+        esperaSi = null
+        val pendiente = porConfirmar ?: return false
+        porConfirmar = null
+        if (!si) {
+            fase = FaseGuia.ESPERA_TOQUE
+            hablar(Interfaz.t("Está bien, no lo hago. Si quieres, hazlo tú.", "Okay, I won’t do it. You can do it yourself if you want."))
+            return true
+        }
+        fase = FaseGuia.ACTUANDO
+        publicar()
+        ejecutar(pendiente.accion, pendiente.clave, confirmado = true)
+        return true
+    }
+
+    /** Pide el «sí» para [accion] (Modo seguro o una app delicada que pidió la IA). Sin respuesta en 45 s, nada. */
+    private fun preguntar(accion: AccionPantalla, clave: String, pregunta: String) {
+        porConfirmar = Pendiente(accion, clave)
+        preguntas++
+        fase = FaseGuia.ESPERA_SI
+        hablar(pregunta)
+        val mio = turno
+        esperaSi?.cancelar()
+        esperaSi = programar(ESPERA_SI_MS) {
+            esperaSi = null
+            if (mio != turno || fase != FaseGuia.ESPERA_SI) return@programar
+            porConfirmar = null
+            fase = FaseGuia.ESPERA_TOQUE
+            hablar(Interfaz.t("No oí el «sí», así que no lo hice. Si quieres, hazlo tú.",
+                "I didn’t hear a “yes”, so I didn’t do it. You can do it yourself."))
         }
     }
 
@@ -162,7 +270,7 @@ class BucleGuia(
      */
     fun pantallaCambio(nuevaVentana: Boolean = false) {
         val sirve = when (fase) {
-            FaseGuia.ESPERA_TOQUE, FaseGuia.ESPERA_CAMBIO -> true
+            FaseGuia.ESPERA_TOQUE, FaseGuia.ESPERA_CAMBIO -> true // ACTUANDO y ESPERA_SI no: ahí no se cambia de paso
             FaseGuia.ESPERA_ESCRITURA -> nuevaVentana // escribir cambia el campo: no gasta llamadas
             else -> false
         }
@@ -186,12 +294,19 @@ class BucleGuia(
             if (mio != turno || !esperando()) return@leer
             if (firmaDe(lectura) == firma) return@leer
             quitarCirculo()
+            if (directa) { // la orden directa ya se hizo: no se llama a la IA
+                cortar()
+                fase = FaseGuia.LISTA
+                publicar()
+                return@leer
+            }
             pedirPaso(lectura)
         }
     }
 
     private fun pedirPaso(yaLeida: Lectura? = null) {
         cancelarPedido()
+        impedimento()?.let { detenerPor(it); return }
         if (pasos >= MAXIMO_PASOS) {
             terminar(FaseGuia.DETENIDA, Interfaz.t(
                 "Llegamos al tope de $MAXIMO_PASOS pasos. Si aún falta, pídeme «guíame» otra vez.",
@@ -217,6 +332,7 @@ class BucleGuia(
 
     private fun conLectura(lectura: Lectura) {
         firma = firmaDe(lectura)
+        if (lectura is Lectura.Elementos) contexto = lectura.contexto
         when (lectura) {
             Lectura.SinServicio -> {
                 terminar(FaseGuia.DETENIDA, Interfaz.t(
@@ -287,6 +403,8 @@ class BucleGuia(
     }
 
     private fun aplicar(paso: PasoGuia) {
+        // La respuesta pudo tardar: si mientras tanto se bloqueó el teléfono, entró el Modo privado o una llamada, nada.
+        impedimento()?.let { detenerPor(it); return }
         val fuente = pantalla()
         when (paso.accion) {
             AccionGuia.TOCAR -> {
@@ -294,8 +412,25 @@ class BucleGuia(
                 sinAvance = 0
                 historial += paso.dilo
                 paso.elemento?.let { fuente?.resaltar(it) }
-                fase = FaseGuia.ESPERA_TOQUE
-                hablar(paso.dilo)
+                val elemento = elementos.firstOrNull { it.indice == paso.elemento }
+                if (fuente?.puedeActuar == true && elemento != null) {
+                    decidirToque(elemento, paso.dilo)
+                } else {
+                    fase = FaseGuia.ESPERA_TOQUE
+                    hablar(paso.dilo)
+                }
+            }
+            AccionGuia.ABRIR_APP, AccionGuia.ATRAS, AccionGuia.INICIO, AccionGuia.DESPLAZAR -> {
+                pasos++
+                sinAvance = 0
+                historial += paso.dilo
+                val accion = when (paso.accion) {
+                    AccionGuia.ABRIR_APP -> AccionPantalla.AbrirApp(checkNotNull(paso.app), porIA = true)
+                    AccionGuia.ATRAS -> AccionPantalla.Atras
+                    AccionGuia.INICIO -> AccionPantalla.Inicio
+                    else -> AccionPantalla.Desplazar(paso.abajo != false)
+                }
+                if (fuente?.puedeActuar == true) accionSimple(accion) else esperarCambio(paso.dilo)
             }
             AccionGuia.ESCRIBIR -> {
                 pasos++
@@ -344,6 +479,257 @@ class BucleGuia(
         esperarCambio(mensaje)
     }
 
+    // ---------------- 1.2.0 · Actuar ----------------
+
+    /** Una orden de voz que actúa (directa o dentro de una guía). */
+    private fun hacerOrden(orden: OrdenesGuia.Orden) {
+        when (orden) {
+            is OrdenesGuia.Orden.AbrirApp -> accionSimple(AccionPantalla.AbrirApp(orden.nombre))
+            OrdenesGuia.Orden.ATRAS -> accionSimple(AccionPantalla.Atras)
+            OrdenesGuia.Orden.INICIO -> accionSimple(AccionPantalla.Inicio)
+            is OrdenesGuia.Orden.Desplazar -> accionSimple(AccionPantalla.Desplazar(orden.abajo))
+            is OrdenesGuia.Orden.Tocar -> tocarPorNombre(orden.texto)
+            else -> Unit
+        }
+    }
+
+    /** «Toca X»: se lee la pantalla (la última puede ser vieja) y se busca el elemento por su texto. */
+    private fun tocarPorNombre(texto: String) {
+        val fuente = pantalla()
+        if (fuente == null) {
+            terminar(FaseGuia.DETENIDA, sinServicio())
+            return
+        }
+        cancelarPedido()
+        val mio = turno
+        fase = FaseGuia.PIDIENDO
+        ultimoMensaje = Interfaz.t("Buscando en la pantalla…", "Looking on the screen…")
+        publicar()
+        fuente.leer { lectura ->
+            if (mio != turno || fase != FaseGuia.PIDIENDO) return@leer
+            firma = firmaDe(lectura)
+            val nombre = OcultarDatos.limpiar(texto).take(BuscarApp.MAXIMO_NOMBRE)
+            when (lectura) {
+                Lectura.SinServicio -> terminar(FaseGuia.DETENIDA, sinServicio())
+                is Lectura.Bloqueada -> noLoHice(Interfaz.t("No puedo ver esta pantalla: ", "I can’t see this screen: ") + lectura.motivo)
+                is Lectura.Elementos -> {
+                    elementos = lectura.lista
+                    contexto = lectura.contexto
+                    val elemento = BuscarElemento.de(texto, lectura.lista)
+                    if (elemento == null) {
+                        noLoHice(Interfaz.t("No encuentro «$nombre» en la pantalla.", "I can’t find “$nombre” on the screen."))
+                    } else {
+                        pantalla()?.resaltar(elemento.indice)
+                        decidirToque(elemento, null)
+                    }
+                }
+            }
+        }
+    }
+
+    /** Tocar [elemento] de la última lectura: libre, con «sí» o bloqueado. [dilo]: la indicación de la IA (si hubo). */
+    private fun decidirToque(elemento: Visible, dilo: String?) {
+        val veredicto = PoliticaAcciones.tocar(elemento, elementos, contexto)
+        val nombre = rotulo(elemento)
+        when (veredicto.permiso) {
+            PoliticaAcciones.Permiso.BLOQUEADO -> {
+                fase = FaseGuia.ESPERA_TOQUE // el círculo se queda: la persona toca
+                val indicacion = dilo ?: Interfaz.t("Está donde marca el círculo: «$nombre».", "It’s where the circle is: “$nombre”.")
+                hablar(indicacion + " " + PoliticaAcciones.explicacion(veredicto.motivo))
+            }
+            PoliticaAcciones.Permiso.PREGUNTAR -> preguntar(AccionPantalla.Tocar(elemento.indice, elemento.texto), claveDe(elemento),
+                Interfaz.t("Quiero tocar «$nombre». ¿Lo toco? Di «sí» o «no».", "I want to tap “$nombre”. Should I? Say “yes” or “no”."))
+            PoliticaAcciones.Permiso.LIBRE -> {
+                fase = FaseGuia.ACTUANDO
+                hablar(Interfaz.t("Toco «$nombre».", "Tapping “$nombre”."))
+                programarAccion(DEMORA_TOQUE_MS) {
+                    ejecutar(AccionPantalla.Tocar(elemento.indice, elemento.texto), claveDe(elemento), confirmado = false)
+                }
+            }
+        }
+    }
+
+    /** Abrir, Atrás, Inicio o desplazar: se dice y se hace tras un instante (para poder decir «para»). */
+    private fun accionSimple(accion: AccionPantalla) {
+        fase = FaseGuia.ACTUANDO
+        when (accion) {
+            AccionPantalla.Atras -> hablar(PromptGuia.porDefecto(AccionGuia.ATRAS))
+            AccionPantalla.Inicio -> hablar(PromptGuia.porDefecto(AccionGuia.INICIO))
+            is AccionPantalla.Desplazar -> hablar(if (accion.abajo) Interfaz.t("Bajo la pantalla.", "Scrolling down.")
+                else Interfaz.t("Subo la pantalla.", "Scrolling up."))
+            else -> publicar() // abrir: se dice al abrir, con el nombre de la app
+        }
+        val clave = when (accion) {
+            is AccionPantalla.AbrirApp -> "a:" + BuscarApp.limpiarNombre(accion.nombre)
+            AccionPantalla.Atras -> "atras"
+            AccionPantalla.Inicio -> "inicio"
+            is AccionPantalla.Desplazar -> "d:" + accion.abajo
+            is AccionPantalla.Tocar -> "t:" + PoliticaAcciones.normal(accion.texto).take(80)
+        }
+        programarAccion(DEMORA_ACCION_MS) { ejecutar(accion, clave, confirmado = false) }
+    }
+
+    private fun programarAccion(ms: Long, accion: () -> Unit) {
+        accionPendiente?.cancelar()
+        val mio = turno
+        accionPendiente = programar(ms) {
+            accionPendiente = null
+            if (mio == turno && fase == FaseGuia.ACTUANDO) accion()
+        }
+    }
+
+    /** Hace la acción de verdad, tras volver a mirar el impedimento, el tope, el ritmo y si ya se insistió. */
+    private fun ejecutar(accion: AccionPantalla, clave: String, confirmado: Boolean) {
+        val fuente = pantalla()
+        if (fuente == null || !fuente.puedeActuar) {
+            terminar(FaseGuia.DETENIDA, sinServicio())
+            return
+        }
+        impedimento()?.let { detenerPor(it); return }
+        if (ritmo.agotado) {
+            terminar(FaseGuia.DETENIDA, Interfaz.t(
+                "Llegué al tope de ${RitmoAcciones.MAXIMO_POR_GUIA} acciones en esta guía. Si aún falta, pídemelo otra vez.",
+                "I reached the limit of ${RitmoAcciones.MAXIMO_POR_GUIA} actions for this guide. If there’s more, ask me again.",
+            ))
+            return
+        }
+        val espera = ritmo.esperaMs()
+        if (espera > 0) {
+            fase = FaseGuia.ACTUANDO
+            programarAccion(espera) { ejecutar(accion, clave, confirmado) }
+            return
+        }
+        if (!ritmo.puedeIntentar(clave)) {
+            noLoHice(Interfaz.t("Ya lo intenté y la pantalla no cambió. Hazlo tú, por favor.",
+                "I already tried and the screen didn’t change. Please do it yourself."))
+            return
+        }
+        ritmo.registrar()
+        val mio = turno
+        try {
+            fuente.actuar(accion, confirmado) { resultado ->
+                // «Para» mientras Android lo hacía: lo hecho, hecho está, pero la guía no sigue.
+                if (mio == turno && fase == FaseGuia.ACTUANDO) trasActuar(accion, clave, resultado)
+            }
+        } catch (_: RuntimeException) {
+            trasActuar(accion, clave, ResultadoAccion.NO_SE_PUDO)
+        }
+    }
+
+    private fun trasActuar(accion: AccionPantalla, clave: String, resultado: ResultadoAccion) {
+        when (resultado.estado) {
+            ResultadoAccion.Estado.HECHO -> {
+                val dicho = if (accion is AccionPantalla.AbrirApp) {
+                    val app = OcultarDatos.limpiar(resultado.detalle.ifBlank { accion.nombre }).take(BuscarApp.MAXIMO_NOMBRE)
+                    Interfaz.t("Abrí $app.", "I opened $app.")
+                } else null
+                if (directa) {
+                    cortar()
+                    quitarCirculo()
+                    fase = FaseGuia.LISTA
+                    if (dicho != null) hablar(dicho) else publicar() // lo de antes («Toco…») no se corta
+                    return
+                }
+                fase = FaseGuia.ESPERA_TOQUE
+                if (dicho != null) hablar(dicho) else publicar()
+                verificar(clave)
+            }
+            ResultadoAccion.Estado.BLOQUEADA -> noLoHice(PoliticaAcciones.explicacion(PoliticaAcciones.Motivo.NINGUNO) + " " +
+                Interfaz.t("Por seguridad no lo hice.", "For safety I didn’t do it."))
+            ResultadoAccion.Estado.FALTA_SI -> {
+                val nombre = OcultarDatos.limpiar(resultado.detalle).take(BuscarApp.MAXIMO_NOMBRE).ifBlank {
+                    (accion as? AccionPantalla.Tocar)?.texto?.let { OcultarDatos.limpiar(it).take(ROTULO_VOZ) }.orEmpty()
+                }
+                val pregunta = if (accion is AccionPantalla.AbrirApp) {
+                    Interfaz.t("La guía quiere abrir «$nombre». ¿La abro? Di «sí» o «no».",
+                        "The guide wants to open “$nombre”. Should I? Say “yes” or “no”.")
+                } else {
+                    Interfaz.t("Quiero tocar «$nombre». ¿Lo toco? Di «sí» o «no».", "I want to tap “$nombre”. Should I? Say “yes” or “no”.")
+                }
+                preguntar(accion, clave, pregunta)
+            }
+            ResultadoAccion.Estado.NO_ENCONTRADA -> {
+                val app = OcultarDatos.limpiar((accion as? AccionPantalla.AbrirApp)?.nombre.orEmpty()).take(BuscarApp.MAXIMO_NOMBRE)
+                val mensaje = Interfaz.t("No encontré la app «$app».", "I couldn’t find the app “$app”.")
+                if (directa) {
+                    // «Entra a la configuración de WhatsApp» no es el nombre de una app: se sigue con la guía de IA.
+                    directa = false
+                    pedirPaso()
+                } else {
+                    fallar(mensaje)
+                }
+            }
+            ResultadoAccion.Estado.NO_SE_PUDO -> noLoHice(Interfaz.t("No pude hacerlo. Hazlo tú, por favor.",
+                "I couldn’t do it. Please do it yourself."))
+            ResultadoAccion.Estado.SIN_SERVICIO -> terminar(FaseGuia.DETENIDA, sinServicio())
+        }
+    }
+
+    /** No se hizo: el círculo (si hay) se queda y se espera a que la persona toque o diga «continúa». */
+    private fun noLoHice(mensaje: String) {
+        fase = FaseGuia.ESPERA_TOQUE
+        hablar(mensaje)
+    }
+
+    /** Tras actuar: si a los [ESPERA_VERIFICAR_MS] la pantalla sigue igual, se dice (y solo se insiste una vez). */
+    private fun verificar(clave: String) {
+        verificacion?.cancelar()
+        val mio = turno
+        verificacion = programar(ESPERA_VERIFICAR_MS) {
+            verificacion = null
+            if (mio != turno || fase != FaseGuia.ESPERA_TOQUE) return@programar
+            val fuente = pantalla() ?: return@programar
+            fuente.leer { lectura ->
+                if (mio != turno || fase != FaseGuia.ESPERA_TOQUE) return@leer
+                if (firmaDe(lectura) != firma) {
+                    quitarCirculo()
+                    pedirPaso(lectura)
+                    return@leer
+                }
+                val veces = ritmo.noCambio(clave)
+                historial += Interfaz.t("(la pantalla no cambió)", "(the screen didn’t change)")
+                if (veces >= RitmoAcciones.MAXIMO_SIN_CAMBIO) {
+                    hablar(Interfaz.t("La pantalla sigue igual. Hazlo tú, por favor, y sigo cuando cambie.",
+                        "The screen is still the same. Please do it yourself and I’ll continue when it changes."))
+                } else {
+                    hablar(Interfaz.t("La pantalla no cambió.", "The screen didn’t change."))
+                    quitarCirculo()
+                    pedirPaso(lectura)
+                }
+            }
+        }
+    }
+
+    /** Bloqueado o en llamada: se para en silencio. Modo privado: se dice. */
+    private fun detenerPor(motivo: Impedimento) {
+        cortar()
+        quitarCirculo()
+        fase = FaseGuia.DETENIDA
+        when (motivo) {
+            Impedimento.PRIVADO -> hablar(Interfaz.t("En modo privado la guía no usa la IA ni toca nada.",
+                "In private mode the guide doesn’t use the AI or tap anything."))
+            Impedimento.BLOQUEADO -> {
+                ultimoMensaje = Interfaz.t("Guía detenida: el teléfono está bloqueado.", "Guide stopped: the phone is locked.")
+                publicar()
+            }
+            Impedimento.LLAMADA -> {
+                ultimoMensaje = Interfaz.t("Guía detenida: estás en una llamada.", "Guide stopped: you’re on a call.")
+                publicar()
+            }
+        }
+    }
+
+    private fun rotulo(elemento: Visible): String =
+        OcultarDatos.limpiar(elemento.texto.replace(Regex("""\s+"""), " ").trim()).take(ROTULO_VOZ).trim()
+            .ifEmpty { Interfaz.t("ese botón", "that button") }
+
+    private fun claveDe(elemento: Visible) = "t:" + PoliticaAcciones.normal(elemento.texto).take(80)
+
+    private fun sinServicio() = Interfaz.t(
+        "Para guiarte enciende «Guía de pantalla» en los Ajustes del teclado.",
+        "To guide you, turn on “Screen guide” in the keyboard settings.",
+    )
+
     private fun esperarCambio(mensaje: String) {
         fase = FaseGuia.ESPERA_CAMBIO
         hablar(mensaje)
@@ -381,6 +767,13 @@ class BucleGuia(
         cancelarPedido()
         pausa?.cancelar()
         pausa = null
+        accionPendiente?.cancelar()
+        accionPendiente = null
+        verificacion?.cancelar()
+        verificacion = null
+        esperaSi?.cancelar()
+        esperaSi = null
+        porConfirmar = null
     }
 
     private fun detener(mensaje: String) = terminar(FaseGuia.DETENIDA, mensaje)
@@ -398,12 +791,40 @@ class BucleGuia(
         const val PAUSA_CAMBIO_MS = 900L
         /** La cadena prueba proveedores de 8 s cada uno; la guía no espera más que esto. */
         const val PLAZO_MS = 30_000L
+
+        /** 1.2.0 · Un instante con el círculo antes de tocar (para verlo y poder decir «para»). */
+        const val DEMORA_TOQUE_MS = 1_200L
+        const val DEMORA_ACCION_MS = 600L
+        /** Cuánto se espera después de actuar para ver si la pantalla cambió. */
+        const val ESPERA_VERIFICAR_MS = 1_800L
+        /** Cuánto se espera el «sí» antes de olvidarlo (no se toca). */
+        const val ESPERA_SI_MS = 45_000L
+        const val ROTULO_VOZ = 60
     }
 }
 
-/** Las órdenes de voz de la guía (también en inglés). Solo cuenta si la frase es la orden y nada más. */
+/**
+ * Las órdenes de voz de la guía (también en inglés). Solo cuenta si la frase es la orden y nada más.
+ * 1.2.0: además «sí» y «no» (para lo delicado del Modo seguro), «atrás», «inicio», «baja» y «sube», «abre X» y
+ * «toca X». [de] no decide si algo se hace: eso lo deciden [BucleGuia] y [PoliticaAcciones].
+ */
 object OrdenesGuia {
-    enum class Orden { CONTINUAR, PARAR }
+    sealed class Orden {
+        data object CONTINUAR : Orden()
+        data object PARAR : Orden()
+        data object SI : Orden()
+        data object NO : Orden()
+        data object ATRAS : Orden()
+        data object INICIO : Orden()
+        data class AbrirApp(val nombre: String) : Orden()
+        data class Desplazar(val abajo: Boolean) : Orden()
+        data class Tocar(val texto: String) : Orden()
+
+        /** ¿Hace algo en la pantalla? (Las demás solo manejan la guía.) */
+        val actua: Boolean get() = this is AbrirApp || this is Desplazar || this is Tocar || this == ATRAS || this == INICIO
+    }
+
+    const val MAXIMO = 60
 
     private val continuar = setOf(
         "continua", "continuar", "sigue", "seguir", "siguiente", "siguiente paso", "cual es el siguiente paso",
@@ -413,6 +834,36 @@ object OrdenesGuia {
         "para", "parar", "ya", "cancela", "cancelar", "detente", "alto", "basta", "callate", "termina",
         "stop", "cancel", "quit", "enough",
     )
+    private val si = setOf(
+        "si", "si tocalo", "si hazlo", "si dale", "si adelante", "dale", "hazlo", "tocalo", "adelante", "si claro",
+        "yes", "yes do it", "do it", "go ahead", "yes please", "tap it",
+    )
+    private val no = setOf(
+        "no", "no lo toques", "no toques", "no lo hagas", "no gracias", "dejalo", "mejor no",
+        "don t", "dont", "do not", "no thanks", "don t tap it",
+    )
+    private val atras = setOf("atras", "ve atras", "vuelve", "vuelve atras", "regresa", "regresar", "volver", "back", "go back")
+    private val inicio = setOf(
+        "inicio", "ve al inicio", "ir al inicio", "ve a inicio", "pantalla de inicio", "pantalla principal",
+        "home", "go home", "home screen",
+    )
+    private val abajo = setOf(
+        "baja", "bajar", "baja mas", "mas abajo", "hacia abajo", "desplaza abajo", "desplaza hacia abajo",
+        "desplazate hacia abajo", "baja la pantalla", "sigue bajando", "scroll down", "scroll", "down",
+    )
+    private val arriba = setOf(
+        "sube", "subir", "sube mas", "mas arriba", "hacia arriba", "desplaza arriba", "desplaza hacia arriba",
+        "desplazate hacia arriba", "sube la pantalla", "scroll up", "up",
+    )
+    private val abrir = listOf(
+        "abreme", "abre", "abrir", "entra a", "entra al", "entra en", "entra", "entrar a", "entrar en", "vete a",
+        "ve a", "ir a", "open", "launch", "go to",
+    )
+    private val tocar = listOf(
+        "toca en", "toca", "tocar", "toque", "pulsa", "presiona", "dale a", "dale al", "selecciona",
+        "tap on", "tap", "click on", "click", "press", "select",
+    )
+    private val relleno = Regex("""^(?:(?:el|la|los|las|en|al|a|the|on|boton|button|opcion|option)\s+)+""")
     private val saludos = setOf("ok", "okay", "oye", "atlas", "titans", "titan", "por favor", "please", "hey")
 
     fun de(texto: String): Orden? {
@@ -420,7 +871,7 @@ object OrdenesGuia {
             .replace(Regex("""\p{M}+"""), "")
             .replace(Regex("""[^\p{L}\p{N} ]+"""), " ")
             .replace(Regex("""\s+"""), " ").trim()
-        if (t.isEmpty() || t.length > 40) return null
+        if (t.isEmpty() || t.length > MAXIMO) return null
         var cambio = true
         while (cambio) {
             cambio = false
@@ -429,11 +880,42 @@ object OrdenesGuia {
                 if (t.endsWith(" $s")) { t = t.removeSuffix(" $s").trim(); cambio = true }
             }
         }
-        return when (t) {
-            in continuar -> Orden.CONTINUAR
-            in parar -> Orden.PARAR
-            else -> null
+        when (t) {
+            in continuar -> return Orden.CONTINUAR
+            in parar -> return Orden.PARAR
+            in si -> return Orden.SI
+            in no -> return Orden.NO
+            in atras -> return Orden.ATRAS
+            in inicio -> return Orden.INICIO
+            in abajo -> return Orden.Desplazar(abajo = true)
+            in arriba -> return Orden.Desplazar(abajo = false)
         }
+        resto(t, tocar)?.let { return Orden.Tocar(it) }
+        resto(t, abrir)?.let { return Orden.AbrirApp(it) }
+        return null
+    }
+
+    /** Lo que queda tras uno de los [prefijos] (sin artículos), o null. */
+    private fun resto(t: String, prefijos: List<String>): String? {
+        for (p in prefijos) {
+            if (!t.startsWith("$p ")) continue
+            val r = t.removePrefix("$p ").replace(relleno, "").trim()
+            return r.takeIf { it.length in 1..BuscarApp.MAXIMO_NOMBRE }
+        }
+        return null
+    }
+}
+
+/** «Toca Enviar»: qué elemento de la pantalla es (solo tocables y campos). Puro. */
+object BuscarElemento {
+    fun de(texto: String, elementos: List<Visible>): Visible? {
+        val buscado = PoliticaAcciones.normal(texto)
+        if (buscado.isEmpty()) return null
+        val candidatos = elementos.filter { it.tocable || it.esCampo }
+        val palabra = Regex("""(?<![\p{L}\p{N}])${Regex.escape(buscado)}(?![\p{L}\p{N}])""")
+        return candidatos.firstOrNull { PoliticaAcciones.normal(it.texto) == buscado }
+            ?: candidatos.firstOrNull { PoliticaAcciones.normal(it.texto).startsWith("$buscado ") }
+            ?: candidatos.firstOrNull { palabra.containsMatchIn(PoliticaAcciones.normal(it.texto)) }
     }
 }
 

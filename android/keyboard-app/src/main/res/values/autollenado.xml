@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 1.2.0 · Autocompletar de contraseñas y códigos. -->
+    <string name="tka_autollenado">Autocompletar de contraseñas y códigos</string>
+    <string name="tka_autollenado_info">Muestra aquí las sugerencias de tu gestor de contraseñas (Google, Samsung, Proton…) y el código que copiaste. Android solo usa un gestor a la vez: el que esté como preferido en Ajustes → Contraseñas y autocompletar. El teclado no recibe las contraseñas de tu gestor.</string>
+    <string name="tka_autollenado_gestor">Elegir gestor de contraseñas</string>
+</resources>

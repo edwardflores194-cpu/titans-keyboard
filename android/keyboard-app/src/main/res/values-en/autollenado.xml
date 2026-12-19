@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 1.2.0 · Autofill for passwords and codes. -->
+    <string name="tka_autollenado">Autofill passwords and codes</string>
+    <string name="tka_autollenado_info">Shows your password manager’s suggestions here (Google, Samsung, Proton…) and the code you copied. Android uses only one manager at a time: the one set as preferred in Settings → Passwords and autofill. The keyboard doesn’t receive your manager’s passwords.</string>
+    <string name="tka_autollenado_gestor">Choose password manager</string>
+</resources>

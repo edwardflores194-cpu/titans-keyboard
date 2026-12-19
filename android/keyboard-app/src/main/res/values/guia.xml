@@ -1,19 +1,22 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <!-- v0.2.12 · Guía de pantalla y Modo abierto (ajustes y aviso). -->
     <string name="tkv_seccion">Guía de pantalla</string>
-    <string name="tkv_seccion_info">Dile «Guíame» y una meta (por ejemplo, «abrir mi reporte de crédito»): el teclado lee lo que se ve en la pantalla, se lo manda a la IA que conectaste en «Internet y claves» y te marca con un círculo dorado dónde tocar, diciéndotelo en voz alta. Tú tocas y escribes; la guía no toca nada por ti. También: «Lee mi pantalla» (sin Internet) y «Tradúcelo».</string>
+    <string name="tkv_seccion_info">Dile «Guíame» y una meta (por ejemplo, «abrir mi reporte de crédito»): el teclado lee lo que se ve en la pantalla, se lo manda a la IA que conectaste en «Internet y claves» y te marca con un círculo dorado dónde tocar, diciéndotelo en voz alta. También puede hacerlo por ti: abrir apps («abre WhatsApp»), ir atrás o al inicio, bajar o subir la pantalla y tocar lo que marcó. En Modo seguro te pregunta antes de enviar, borrar, confirmar o permitir algo; contraseñas, códigos, dinero y ajustes de seguridad los tocas siempre tú. También: «Lee mi pantalla» (sin Internet) y «Tradúcelo».</string>
     <string name="tkv_guia">Guía de pantalla</string>
     <string name="tkv_estado_activo">Encendida en Android.</string>
     <string name="tkv_estado_inactivo">Falta encenderla en Android: Ajustes → Accesibilidad → Titans Keyboard · Guía de pantalla.</string>
     <string name="tkv_abrir_accesibilidad">Abrir Accesibilidad de Android</string>
     <string name="tkv_abrir_accesibilidad_info">Android pide que la enciendas tú a mano. Para apagarla del todo, apágala ahí mismo.</string>
-    <string name="tkv_aviso_titulo">Antes de usar la guía</string>
-    <string name="tkv_aviso">Cuando le pides «Guíame», el texto que se ve en la pantalla en ese momento se manda a la IA que tú conectaste (y a su proveedor) para saber el siguiente paso. Solo mira cuando se lo pides, no guarda nada y nunca lee contraseñas.\n\nEn Modo seguro (de fábrica) tampoco lee apps de bancos, pagos ni billeteras, ni los ajustes del teléfono ni los administradores de contraseñas, y quita del texto lo que parezca una clave, un Seguro Social, una tarjeta o una fecha de nacimiento. Tu información personal la escribes tú.</string>
-    <string name="tkv_seguir">Seguir</string>
-    <string name="tkv_cancelar">Cancelar</string>
+    <!-- 1.2.0: ya no se usa (la ventana común «¿Seguro?» lo reemplaza); se conserva el texto. -->
+    <string name="tkv_aviso_titulo" tools:ignore="UnusedResources">Antes de usar la guía</string>
+    <string name="tkv_aviso">Cuando le pides «Guíame», el texto que se ve en la pantalla en ese momento se manda a la IA que tú conectaste (y a su proveedor) para saber el siguiente paso. Solo mira cuando se lo pides, no guarda nada y nunca lee contraseñas.\n\nLa guía puede abrir apps, ir atrás o al inicio, desplazar y tocar lo que marcó. En Modo seguro (de fábrica) te pregunta antes de lo delicado (enviar, borrar, confirmar, permitir…) y no lee apps de bancos, pagos ni billeteras, ni los ajustes del teléfono ni los administradores de contraseñas; además quita del texto lo que parezca una clave, un Seguro Social, una tarjeta o una fecha de nacimiento. Nunca toca contraseñas, códigos, nada de dinero ni los ajustes de seguridad: eso y tu información personal los haces tú. Ojo: lo delicado y lo prohibido se reconocen por las palabras que se ven en la pantalla; un botón sin nombre (en Modo seguro no lo toca) o una palabra que no conoce se le puede escapar. Si ves que va a hacer algo que no quieres, di «para».</string>
+    <!-- 1.2.0: ya no se usa (la ventana común «¿Seguro?» lo reemplaza); se conserva el texto. -->
+    <string name="tkv_seguir" tools:ignore="UnusedResources">Seguir</string>
+    <!-- 1.2.0: ya no se usa (la ventana común «¿Seguro?» lo reemplaza); se conserva el texto. -->
+    <string name="tkv_cancelar" tools:ignore="UnusedResources">Cancelar</string>
     <string name="tkv_modo_abierto">Modo abierto</string>
-    <string name="tkv_modo_abierto_info">Apagado de fábrica. Quita los límites del Modo seguro para ver cómo se comporta la guía en cualquier pantalla. Solo para un teléfono de pruebas. Al apagarlo vuelves al Modo seguro.</string>
-    <string name="tkv_modo_abierto_activo">Modo abierto activo: la guía puede leer cualquier pantalla. Verás el aviso «Modo abierto activo» arriba mientras la guía esté encendida.</string>
+    <string name="tkv_modo_abierto_info">Apagado de fábrica. Quita los límites del Modo seguro: la guía puede leer cualquier pantalla y toca sin preguntarte, también lo delicado (enviar, borrar, confirmar, permitir…). Sigue sin tocar nunca contraseñas, PIN ni códigos, nada de dinero, desinstalar ni los ajustes de seguridad o de Accesibilidad. Solo para un teléfono de pruebas. Al apagarlo vuelves al Modo seguro.</string>
+    <string name="tkv_modo_abierto_activo">Modo abierto activo: la guía puede leer cualquier pantalla y toca sin preguntarte. Verás el aviso «Modo abierto activo» arriba mientras la guía esté encendida.</string>
     <string name="tkv_modo_seguro_activo">Modo seguro activo.</string>
     <string name="tkv_apagado">Modo abierto apagado. Volviste al Modo seguro.</string>
 
@@ -21,10 +24,14 @@
     <string name="tkv_riesgo_titulo">Modo abierto: lee esto antes</string>
     <string name="tkv_riesgo_intro">El Modo abierto quita las protecciones del Modo seguro. Lo enciendes porque tú quieres, sabiendo lo que puede pasar:</string>
     <string name="tkv_riesgo_1">• El texto de CUALQUIER pantalla puede ir a la IA y a su proveedor cuando pidas «Guíame»: bancos, pagos, chats, correos, ajustes del teléfono y contraseñas que estén visibles en letras.</string>
-    <string name="tkv_riesgo_2">• Una página o un mensaje malicioso puede intentar engañar a la IA para que te guíe mal (por ejemplo, a tocar algo que no querías). Revisa siempre antes de tocar.</string>
+    <string name="tkv_riesgo_2">• La guía TOCA SIN PREGUNTARTE, también lo delicado: puede enviar un mensaje, borrar, confirmar, aceptar, permitir, publicar o llamar. Una página o un mensaje malicioso puede intentar engañar a la IA para que toque algo que no querías. Mira lo que hace y di «para» si algo no está bien. En Modo abierto también toca botones sin nombre (solo un ícono o un signo), porque no puede saber qué hacen.</string>
     <string name="tkv_riesgo_3">• Úsalo solo en un teléfono de pruebas, o si entiendes y aceptas el riesgo.</string>
-    <string name="tkv_riesgo_siempre">Aun en Modo abierto, la guía nunca toca nada por ti, nunca lee el contenido de un campo de contraseña, nunca manda lo que parece una clave de API y nunca lee las pantallas de Titans Keyboard. Se apaga con un toque y vuelves al Modo seguro. Si la app se actualiza a una versión mayor, se apaga y se vuelve a pedir este aviso.</string>
+    <string name="tkv_riesgo_siempre">Aun en Modo abierto, la guía nunca toca pantallas de contraseña, PIN o código, nada de dinero (bancos, pagos, billeteras, compras, transferencias), desinstalar ni los ajustes de seguridad o de Accesibilidad; nunca lee el contenido de un campo de contraseña, nunca manda lo que parece una clave de API y nunca lee ni toca las pantallas de Titans Keyboard. Con el teléfono bloqueado, en Modo privado o en una llamada no hace nada; como mucho una acción por segundo y 30 por guía. Se apaga con un toque y vuelves al Modo seguro. Si la app se actualiza a una versión mayor (como esta 0.3), se apaga y se vuelve a pedir este aviso.</string>
     <string name="tkv_riesgo_acepto">Entiendo y acepto el riesgo</string>
     <string name="tkv_riesgo_encender">Encender Modo abierto</string>
     <string name="tkv_riesgo_volver">Quedarme en Modo seguro</string>
+
+    <!-- v1.2.0 · Burbuja de la guía. -->
+    <string name="tkv_burbuja">Burbuja de la guía</string>
+    <string name="tkv_burbuja_info">Un círculo dorado con una «T» que flota en la pantalla mientras la Guía de pantalla está encendida. Tócalo para abrir el menú de la guía; arrástralo para moverlo. Se esconde mientras el teclado está a la vista y con el teléfono bloqueado.</string>
 </resources>

@@ -88,6 +88,7 @@ class LaboratorioActivity : PantallaTeclado() {
     private lateinit var zonaMotores: LinearLayout
     private lateinit var zonaModelos: LinearLayout
     private lateinit var banda: LinearLayout
+    private lateinit var zonaResultados: LinearLayout
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -147,7 +148,7 @@ class LaboratorioActivity : PantallaTeclado() {
             addView(estado)
         }
         zonaMotores.addView(banda)
-        columna.seccion(R.string.lab_resultados).apply {
+        zonaResultados = columna.seccion(R.string.lab_resultados).apply {
             descripcion(R.string.lab_medicion_info)
             informe = LinearLayout(this@LaboratorioActivity).apply { orientation = LinearLayout.VERTICAL }
             addView(informe)
@@ -269,6 +270,8 @@ class LaboratorioActivity : PantallaTeclado() {
         }
         (banda.parent as? LinearLayout)?.removeView(banda)
         zona.addView(banda, if (grabacion) zona.indexOfChild(grabar) + 1 else zona.childCount)
+        // 1.2.0: las secciones vienen plegadas; la que está trabajando se abre para que se vea el progreso.
+        abrirSeccion(zona)
         estado.setText(R.string.lab_operacion)
         banda.post {
             banda.requestRectangleOnScreen(android.graphics.Rect(0, 0, banda.width, banda.height))
@@ -365,6 +368,7 @@ class LaboratorioActivity : PantallaTeclado() {
     }
 
     private fun mostrar(motor: MotorLocal, datos: MedicionVoz?) {
+        abrirSeccion(zonaResultados)
         val titulo = motores.getValue(motor).text
         val etiqueta = if (datos != null && (motor == MotorLocal.WHISPER || motor == MotorLocal.CANARY)) {
             getString(R.string.lab_motor_idioma, titulo, datos.idioma.uppercase())
@@ -373,7 +377,7 @@ class LaboratorioActivity : PantallaTeclado() {
             setPadding(0, dp(14), 0, dp(4))
         })
         if (datos == null) {
-            informe.descripcion(R.string.lab_fallo_motor)
+            informe.textoFijo(R.string.lab_fallo_motor)
             return
         }
         informe.addView(texto(datos.transcripcion.ifBlank { getString(R.string.lab_resultado_vacio) },

@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- v0.2.12 · Guía de pantalla: solo lee la ventana (sin gestos, sin ids de vistas, sin capturas). -->
+<!-- v0.2.12 · Guía de pantalla: solo lee la ventana (sin gestos, sin ids de vistas, sin capturas).
+     v1.2.0 · flagRequestAccessibilityButton: el atajo de Accesibilidad abre el menú dorado.
+     v1.2.0 · La guía puede actuar sin flags nuevos: ACTION_CLICK y ACTION_SCROLL_* sobre nodos y
+     performGlobalAction (Atrás, Inicio) solo necesitan canRetrieveWindowContent. Siguen sin gestos ni capturas. -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
-    android:accessibilityFlags="flagDefault"
+    android:accessibilityFlags="flagDefault|flagRequestAccessibilityButton"
     android:canRetrieveWindowContent="true"
     android:canPerformGestures="false"
     android:canTakeScreenshot="false"

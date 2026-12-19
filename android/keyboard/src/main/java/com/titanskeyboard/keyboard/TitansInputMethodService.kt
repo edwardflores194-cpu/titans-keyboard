@@ -51,6 +51,8 @@ class TitansInputMethodService : InputMethodService() {
                 vista?.dibujarTeclas()
                 presentar()
             }
+            // 1.2.0: apagar «Autocompletar de contraseñas y códigos» quita al momento lo que hubiera en la barra.
+            AjustesAutollenado.CLAVE -> if (!AjustesAutollenado.encendido(prefs)) olvidarAutollenado()
         }
     }
     private var aviso: Int? = null
@@ -225,7 +227,18 @@ class TitansInputMethodService : InputMethodService() {
         vista?.limpiarGestos()
         respuesta.olvidar() // v0.2.7 (corrección): al girar o plegar, «Responder» no queda esperando
         tecleada.reiniciar() // v0.2.7 (corrección): la palabra en curso se vuelve a empezar
-        return TecladoVista(this, this).also { vista = it; presentar() }
+        // 1.2.0: las sugerencias del gestor infladas para la vista vieja no se pasan a la nueva; el chip se vuelve a mirar.
+        turnoGestor++
+        vista?.mostrarGestor(emptyList())
+        quitarChip()
+        return TecladoVista(this, this).also {
+            vista = it
+            if (visible) {
+                revisarCodigoCopiado()
+                mostrarGuardada() // revisión 1.2.0: al plegar o desplegar vuelven las sugerencias del gestor
+            }
+            presentar()
+        }
     }
 
     override fun onEvaluateFullscreenMode(): Boolean = false
@@ -272,6 +285,14 @@ class TitansInputMethodService : InputMethodService() {
         // v0.2.8: si la app no deja leer el texto, se usa lo que el campo pidió al abrirse (initialCapsMode).
         revisarMayuscula(respaldo = (info?.initialCapsMode ?: 0) != 0) {
             info?.getInitialTextBeforeCursor(MayusculaAutomatica.LECTURA, 0) ?: leerAntesDelCursor()
+        }
+        // 1.2.0: con el teclado a la vista en un campo permitido se mira una vez si hay un código recién copiado.
+        if (visible) {
+            escucharPortapapeles()
+            revisarCodigoCopiado()
+            // Revisión 1.2.0: una respuesta del gestor para este mismo campo (llegó antes de abrirlo, o se volvió
+            // a abrir al plegar) se muestra; si es de otro campo, se olvida.
+            if (guardada?.first == claveCampo()) mostrarGuardada() else olvidarGestor()
         }
         presentar()
     }
@@ -353,18 +374,29 @@ class TitansInputMethodService : InputMethodService() {
 
     override fun onWindowHidden() {
         cerrarEditor()
+        olvidarGestor() // 1.2.0: oculto, la respuesta guardada del gestor se borra
+        com.titanskeyboard.keyboard.guia.EnlaceGuia.tecladoVisible = false // 1.2.0: vuelve la burbuja
         super.onWindowHidden()
+    }
+
+    /** 1.2.0 · Con el teclado a la vista la burbuja de la guía se esconde (nunca tapa las teclas). */
+    override fun onWindowShown() {
+        super.onWindowShown()
+        com.titanskeyboard.keyboard.guia.EnlaceGuia.tecladoVisible = true
     }
 
     override fun onUnbindInput() {
         cerrarEditor()
+        olvidarGestor() // 1.2.0
         super.onUnbindInput()
     }
 
     override fun onDestroy() {
+        com.titanskeyboard.keyboard.guia.EnlaceGuia.tecladoVisible = false // 1.2.0
         unregisterReceiver(apagar)
         preferencias.unregisterOnSharedPreferenceChangeListener(cambiosAjustes)
         cerrarEditor()
+        olvidarGestor() // 1.2.0
         vista = null
         worker.shutdown()
         observacionCursor.shutdown()
@@ -453,7 +485,8 @@ class TitansInputMethodService : InputMethodService() {
         preferencias.edit().putBoolean(AjustesBarra.PRIVADO, privado).apply()
     }
     internal val enPrivado: Boolean get() = privado
-    private fun aplicarPrivado(nuevo: Boolean) { cancelar(); correctorIA.olvidar(); if (nuevo) guia?.parar(); privado = nuevo; revisarMayuscula(); presentar() }
+    // 1.2.0: en Modo privado tampoco hay autocompletar ni chip del código (limpiarAutollenado).
+    private fun aplicarPrivado(nuevo: Boolean) { cancelar(); correctorIA.olvidar(); if (nuevo) { guia?.parar(); olvidarAutollenado() }; privado = nuevo; revisarMayuscula(); presentar() }
 
     // v0.2.7 · Constructor 1: emojis, estilo en un toque y frases rápidas (PanelEmojis.kt, EstiloRapido.kt, FrasesRapidas.kt).
     internal fun refrescarTeclado() = presentar()
@@ -1054,6 +1087,7 @@ class TitansInputMethodService : InputMethodService() {
             return
         }
         interrumpirDirecto()
+        if (codigoChip != null) quitarChip() // 1.2.0: al escribir a mano, el chip del código se va
         val conexion = currentInputConnection
         sesionCorrector.olvidarPendiente() // v1.0.3: el retroceso solo deshace justo después de corregir
         // v1.0.3: al dar espacio, si el corrector está muy seguro, la palabra se cambia y el espacio va con ella.
@@ -1072,6 +1106,7 @@ class TitansInputMethodService : InputMethodService() {
     internal fun borrar() {
         if (vista?.emojis?.borrarBusqueda() == true) return // v0.2.7: borra en la búsqueda de emojis
         interrumpirDirecto()
+        if (codigoChip != null) quitarChip() // 1.2.0
         if (enRevision) {
             if (revisionPermitida()) vista?.revision?.borrar()
         } else if (vigente()) {
@@ -1454,7 +1489,229 @@ class TitansInputMethodService : InputMethodService() {
         sesionCorrector.reiniciar() // v1.0.3: la lista de «no corregir» y el deshacer viven solo en este campo
         correctorIA.olvidar() // v1.0.3 (revisión): las oraciones recordadas no pasan a otro campo
         vista?.emojis?.cerrar() // v0.2.7: al cambiar de campo se cierra el panel y se olvidan las frases en memoria
+        dejarDeEscucharPortapapeles() // 1.2.0
+        limpiarAutollenado() // 1.2.0: al cambiar de campo u ocultar el teclado se van el chip y las sugerencias del gestor
         cancelar()
+    }
+
+    // ───────── 1.2.0 · Autocompletar de contraseñas y códigos ─────────
+
+    /**
+     * Campo (app y número de campo, nunca su texto) para el que se pidió autocompletar. Android puede pedirlo
+     * entre onStartInput y onStartInputView, así que se compara el campo y no la generación: una respuesta que
+     * llega para otro campo, o con el teclado oculto, se descarta.
+     */
+    private var pedidoAutollenado: Pair<String?, Int>? = null
+    /** Sube al limpiar: una inflación que llega tarde (de una respuesta vieja) no se muestra. */
+    private var turnoGestor = 0L
+    /** El código del chip. Solo vive aquí y en el botón; nunca en preferencias, memoria, registros ni IA. */
+    private var codigoChip: String? = null
+    private var turnoChip = 0L
+    private val principal by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
+    private val vencerChip = Runnable { quitarChip() }
+    private var escuchandoPortapapeles = false
+    private val cambioPortapapeles = android.content.ClipboardManager.OnPrimaryClipChangedListener {
+        // Solo se escucha con el teclado visible; aun así se vuelve a comprobar antes de leer.
+        if (vigente()) {
+            revisarCodigoCopiado()
+            presentar()
+        }
+    }
+
+    private fun estadoAutollenado() = ReglasAutollenado.Estado(
+        encendido = AjustesAutollenado.encendido(preferencias),
+        privado = privado,
+        visible = vigente(),
+        bloqueado = getSystemService(android.app.KeyguardManager::class.java)?.isDeviceLocked != false,
+    )
+
+    private fun chipPermitido() = ReglasAutollenado.chipCodigo(estadoAutollenado(), tipoCampo, campo?.pistas.orEmpty())
+
+    /**
+     * Revisión 1.2.0: última respuesta válida del gestor, por app y número de campo. Solo en memoria (son objetos
+     * de Android que dibuja el gestor; el teclado no ve sus datos). Sirve para volver a dibujarla al plegar o
+     * desplegar el Fold y para una respuesta que llegó antes de abrir el campo. Se borra al cambiar de campo,
+     * ocultar el teclado, encender el Modo privado o apagar el ajuste.
+     */
+    private var guardada: Pair<Pair<String?, Int>, List<android.view.inputmethod.InlineSuggestion>>? = null
+
+    private fun claveCampo(): Pair<String?, Int>? = campo?.let { it.paquete to it.idCampo }
+
+    /** Quita el chip del código y las sugerencias del gestor de la barra (sin borrar nada del campo). */
+    private fun limpiarAutollenado() {
+        turnoGestor++
+        vista?.mostrarGestor(emptyList())
+        quitarChip()
+    }
+
+    /** Olvida la respuesta guardada del gestor y quita sus sugerencias de la barra. */
+    private fun olvidarGestor() {
+        guardada = null
+        turnoGestor++
+        vista?.mostrarGestor(emptyList())
+    }
+
+    /** Lo anterior y además el chip: Modo privado o ajuste apagado. */
+    private fun olvidarAutollenado() {
+        olvidarGestor()
+        limpiarAutollenado()
+    }
+
+    private fun quitarChip() {
+        turnoChip++
+        codigoChip = null
+        principal.removeCallbacks(vencerChip)
+        vista?.mostrarCodigo(null)
+    }
+
+    private fun escucharPortapapeles() {
+        if (escuchandoPortapapeles) return
+        val gestor = getSystemService(android.content.ClipboardManager::class.java) ?: return
+        gestor.addPrimaryClipChangedListener(cambioPortapapeles)
+        escuchandoPortapapeles = true
+    }
+
+    private fun dejarDeEscucharPortapapeles() {
+        if (!escuchandoPortapapeles) return
+        getSystemService(android.content.ClipboardManager::class.java)?.removePrimaryClipChangedListener(cambioPortapapeles)
+        escuchandoPortapapeles = false
+    }
+
+    /**
+     * Mira si lo último copiado es un código de verificación de hace 2 minutos o menos. Primero solo la
+     * descripción (hora y marca de privado); el texto se lee únicamente si pasa eso. Nunca se guarda ni se registra.
+     */
+    private fun revisarCodigoCopiado() {
+        quitarChip()
+        if (!chipPermitido()) return
+        val gestor = getSystemService(android.content.ClipboardManager::class.java) ?: return
+        val (codigo, restante) = PortapapelesCodigo.leer(gestor, System.currentTimeMillis(), SystemClock.elapsedRealtime()) ?: return
+        codigoChip = codigo
+        vista?.mostrarCodigo(getString(R.string.tk_pegar_codigo, codigo))
+        principal.postDelayed(vencerChip, restante.coerceAtLeast(1L))
+    }
+
+    /** Toque en «Pegar 123456»: lo escribe en el campo (sin Enter) y el chip se va. */
+    internal fun pegarCodigo() {
+        val codigo = codigoChip ?: return
+        val permitido = chipPermitido() && !enRevision
+        quitarChip()
+        if (!permitido) return
+        if (editor.insertar(currentInputConnection, codigo)) descartarSugerencias()
+        presentar()
+    }
+
+    /**
+     * Android pide al teclado cómo quiere las sugerencias del gestor de contraseñas. Se piden solo donde las
+     * reglas lo permiten; si no, null y Android usa su menú de siempre. El teclado nunca ve usuario ni contraseña.
+     */
+    override fun onCreateInlineSuggestionsRequest(uiExtras: android.os.Bundle): android.view.inputmethod.InlineSuggestionsRequest? {
+        val vistaActual = vista ?: return null
+        val info = currentInputEditorInfo ?: return null
+        // Aquí todavía puede no estar abierto el campo (visible llega con onStartInputView): se miran el ajuste, el
+        // Modo privado, el bloqueo y el tipo del campo; la respuesta vuelve a comprobarlo todo con el campo abierto.
+        val estado = estadoAutollenado().copy(visible = true)
+        if (!ReglasAutollenado.sugerenciasGestor(estado, info.inputType)) return null
+        val alto = vistaActual.altoSugerenciaGestor()
+        val spec = android.widget.inline.InlinePresentationSpec.Builder(
+            android.util.Size(vistaActual.anchoMinimoSugerencia(), alto),
+            android.util.Size(vistaActual.anchoMaximoSugerencia(), alto),
+        ).setStyle(estiloGestor()).build()
+        pedidoAutollenado = info.packageName to info.fieldId
+        return android.view.inputmethod.InlineSuggestionsRequest.Builder(listOf(spec))
+            .setMaxSuggestionCount(EstiloAutollenado.MAXIMO)
+            .build()
+    }
+
+    /** Estilo versión 1 de androidx.autofill escrito a mano (ver [EstiloAutollenado]): fondo de tecla y letra clara. */
+    private fun estiloGestor(): android.os.Bundle {
+        fun vista(fondo: Int) = android.os.Bundle().apply {
+            putBoolean(EstiloAutollenado.VISTA, true)
+            putInt(EstiloAutollenado.FONDO, fondo)
+        }
+        fun texto(color: Int) = android.os.Bundle().apply {
+            putBoolean(EstiloAutollenado.TEXTO, true)
+            putInt(EstiloAutollenado.COLOR_TEXTO, color)
+        }
+        val v1 = android.os.Bundle().apply {
+            putBoolean(EstiloAutollenado.ESTILO_V1, true)
+            putBundle(EstiloAutollenado.ESTILO_CHIP, vista(0xFF302B27.toInt()))
+            putBundle(EstiloAutollenado.ESTILO_TITULO, texto(BLANCO))
+            putBundle(EstiloAutollenado.ESTILO_SUBTITULO, texto(DORADO))
+        }
+        return android.os.Bundle().apply {
+            putStringArrayList(EstiloAutollenado.CLAVE_VERSIONES, arrayListOf(EstiloAutollenado.VERSION_1))
+            putBundle(EstiloAutollenado.VERSION_1, v1)
+        }
+    }
+
+    /**
+     * Respuesta del gestor: cada sugerencia la infla y dibuja el propio gestor. Vacía, para otro campo o fuera de
+     * las reglas: se descarta. Si llega antes de que el teclado abra el campo pedido, queda guardada y se muestra
+     * al abrirlo (revisión 1.2.0). Las inflaciones de un turno viejo no se muestran.
+     */
+    override fun onInlineSuggestionsResponse(response: android.view.inputmethod.InlineSuggestionsResponse): Boolean {
+        val pedido = pedidoAutollenado
+        val lista = response.inlineSuggestions
+        val abierto = claveCampo()
+        val reglas = ReglasAutollenado.sugerenciasGestor(estadoAutollenado().copy(visible = true),
+            if (abierto != null) tipoCampo else currentInputEditorInfo?.inputType ?: 0)
+        if (pedido == null || lista.isEmpty() || !reglas || (abierto != null && abierto != pedido)) {
+            olvidarGestor()
+            presentar()
+            return false
+        }
+        guardada = pedido to lista
+        if (abierto == null) return true // llegó antes de abrir el campo: se muestra en onStartInputView
+        mostrarGuardada()
+        return true
+    }
+
+    /** Infla la respuesta guardada si es de este campo y las reglas lo permiten (vista nueva o campo recién abierto). */
+    private fun mostrarGuardada() {
+        val (clave, lista) = guardada ?: return
+        if (clave != claveCampo() || vista == null ||
+            !ReglasAutollenado.sugerenciasGestor(estadoAutollenado(), tipoCampo)
+        ) return
+        turnoGestor++
+        val turno = turnoGestor
+        // Las fijas (p. ej. el ícono del gestor) van primero, como en otros teclados.
+        val ordenadas = lista.sortedByDescending { it.info.isPinned }
+        val infladas = arrayOfNulls<View>(ordenadas.size)
+        var faltan = ordenadas.size
+        fun valida() = turno == turnoGestor && clave == claveCampo() &&
+            ReglasAutollenado.sugerenciasGestor(estadoAutollenado(), tipoCampo)
+        fun listo() {
+            faltan--
+            if (faltan > 0 || !valida()) return
+            vista?.mostrarGestor(infladas.filterNotNull())
+            presentar()
+        }
+        val tamano = android.util.Size(
+            android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+        )
+        for ((indice, sugerencia) in ordenadas.withIndex()) {
+            if (turno != turnoGestor) return // otro turno empezó: no se infla nada más
+            try {
+                sugerencia.inflate(this, tamano, mainExecutor) { inflada ->
+                    if (turno == turnoGestor) infladas[indice] = inflada else soltar(inflada)
+                    listo()
+                }
+            } catch (_: RuntimeException) {
+                listo()
+            }
+        }
+    }
+
+    /**
+     * Suelta una sugerencia inflada que ya no se va a mostrar. Android no da una forma pública de liberar la
+     * superficie remota del gestor: se quita de su padre y se deja de escuchar su superficie, así queda sin
+     * referencias y el sistema la libera.
+     */
+    private fun soltar(inflada: android.widget.inline.InlineContentView?) {
+        inflada ?: return
+        inflada.setSurfaceControlCallback(null)
+        (inflada.parent as? android.view.ViewGroup)?.removeView(inflada)
     }
 
     private fun presentar() {

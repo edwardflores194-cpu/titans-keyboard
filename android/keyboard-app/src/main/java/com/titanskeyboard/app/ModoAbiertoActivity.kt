@@ -15,11 +15,12 @@ class ModoAbiertoActivity : PantallaTeclado() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val raiz = montar(R.string.tkv_riesgo_titulo)
-        raiz.descripcion(R.string.tkv_riesgo_intro)
-        raiz.descripcion(R.string.tkv_riesgo_1)
-        raiz.descripcion(R.string.tkv_riesgo_2)
-        raiz.descripcion(R.string.tkv_riesgo_3)
-        raiz.descripcion(R.string.tkv_riesgo_siempre)
+        // 1.2.0: este aviso sigue completo y a la vista (no se pliega ni va detrás de un «?»).
+        raiz.textoFijo(R.string.tkv_riesgo_intro)
+        raiz.textoFijo(R.string.tkv_riesgo_1)
+        raiz.textoFijo(R.string.tkv_riesgo_2)
+        raiz.textoFijo(R.string.tkv_riesgo_3)
+        raiz.textoFijo(R.string.tkv_riesgo_siempre)
         val acepto = CheckBox(this).apply {
             setText(R.string.tkv_riesgo_acepto)
             textSize = 17f

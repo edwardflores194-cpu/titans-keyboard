@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 1.2.0 · Chip con el código de verificación copiado (el número va en %1$s). -->
+    <string name="tk_pegar_codigo">Pegar %1$s</string>
+</resources>

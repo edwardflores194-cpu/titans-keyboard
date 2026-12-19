@@ -54,7 +54,29 @@ class AjustesGuia(private val preferencias: SharedPreferences) {
         get() = preferencias.getStringSet(EXTRA, emptySet()).orEmpty().toSet()
         set(valor) = preferencias.edit().putStringSet(EXTRA, valor.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()).apply()
 
+    // ---- 1.2.0 · Burbuja de la guía ----
+
+    /** «Burbuja de la guía» (encendida de fábrica): se ve con la guía encendida y el teclado escondido. */
+    var burbujaGuia: Boolean
+        get() = preferencias.getBoolean(BURBUJA, true)
+        set(valor) = preferencias.edit().putBoolean(BURBUJA, valor).apply()
+
+    /** Dónde quedó la burbuja (fracción 0..1 de la pantalla; de fábrica a la derecha, un poco arriba del centro). */
+    val burbujaX: Float get() = preferencias.getFloat(BURBUJA_X, 1f)
+    val burbujaY: Float get() = preferencias.getFloat(BURBUJA_Y, 0.35f)
+
+    fun guardarBurbuja(x: Float, y: Float) {
+        preferencias.edit().putFloat(BURBUJA_X, x.coerceIn(0f, 1f)).putFloat(BURBUJA_Y, y.coerceIn(0f, 1f)).apply()
+    }
+
     companion object {
+        const val BURBUJA = "guia_burbuja"
+        const val BURBUJA_X = "guia_burbuja_x"
+        const val BURBUJA_Y = "guia_burbuja_y"
+
+        /** Claves que, al cambiar, deben refrescar la burbuja de la guía. */
+        val CLAVES_BURBUJA = setOf(BURBUJA, GUIA)
+
         const val ARCHIVO = "titans_keyboard"
         const val GUIA = "guia_encendida"
         const val AVISO = "guia_aviso_visto"

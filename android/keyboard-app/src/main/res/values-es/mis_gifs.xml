@@ -1,0 +1,30 @@
+<resources>
+    <string name="tkg_compartir">Mis GIFs (Titans)</string>
+    <string name="tkg_agregar_titulo">Agregar GIF</string>
+    <string name="tkg_guardado">GIF guardado en Mis GIFs</string>
+    <string name="tkg_guardados">Se guardaron %1$d GIF en Mis GIFs</string>
+    <string name="tkg_ya_estaba">Ese GIF ya estaba en Mis GIFs</string>
+    <string name="tkg_no_guardado">No se guardó: %1$s</string>
+    <string name="tkg_mixto">Se guardaron %1$d; %2$d no se pudieron (%3$s)</string>
+    <string name="tkg_motivo_grande">pesa más de 10 MB</string>
+    <string name="tkg_motivo_tipo">no es un GIF, un WebP animado ni un video MP4</string>
+    <string name="tkg_motivo_lleno">ya tienes 200 GIF; quita alguno para guardar más</string>
+    <string name="tkg_motivo_leer">no se pudo leer el archivo</string>
+    <string name="tkg_privado">El modo privado está activo: no se guardó nada</string>
+    <string name="tkg_nada">No llegó ningún GIF para guardar</string>
+    <string name="tkg_sin_selector">Este teléfono no tiene un selector de archivos disponible</string>
+    <string name="tkg_seccion">Mis GIFs</string>
+    <string name="tkg_seccion_info">Tus GIF guardados se quedan solo en este teléfono, en la carpeta privada de la app: no van a la galería, no salen a Internet y no tienen copia de seguridad. Para guardar uno: en el chat mantén pulsado el GIF, elige Compartir y luego «Mis GIFs (Titans)». En el teclado: carita de arriba → GIF; un toque lo envía.</string>
+    <string name="tkg_seccion_mp4">WhatsApp convierte los GIF en un video MP4 corto al compartirlos: se guardan igual y se envían solo a las apps que aceptan video desde el teclado.</string>
+    <string name="tkg_cantidad">Guardados: %1$d de %2$d</string>
+    <string name="tkg_quitar_todos">Quitar todos los GIF</string>
+    <string name="tkg_quitar_todos_aviso">¿Quitar todos tus GIF guardados? No se puede deshacer.</string>
+    <string name="tkg_quitar">Quitar</string>
+    <string name="tkg_cancelar">Cancelar</string>
+    <string name="tkg_quitados">Se quitaron tus GIF</string>
+    <string name="tkg_guardando">Guardando en Mis GIFs…</string>
+    <string name="tkg_abriendo_selector">Abriendo el selector de archivos…</string>
+    <string name="tkg_cancelado">Se canceló. Lo que ya se había copiado quedó en Mis GIFs.</string>
+    <string name="tkg_agotado">Tardó más de 20 segundos y se detuvo. Lo que alcanzó a copiarse quedó en Mis GIFs; inténtalo otra vez.</string>
+    <string name="tkg_motivo_cancelado">se canceló</string>
+</resources>

@@ -1,0 +1,23 @@
+<resources>
+    <string name="tka_mas_informacion">Más información</string>
+    <string name="tka_mas_informacion_de">Más información: %1$s</string>
+    <string name="tka_plegado_abierta">Abierta</string>
+    <string name="tka_plegado_cerrada">Cerrada</string>
+    <string name="tka_seguro_titulo">¿Seguro?</string>
+    <string name="tka_seguro_activar">Vas a activar «%1$s».</string>
+    <string name="tka_seguro_activar_boton">Activar</string>
+    <string name="tka_seguro_cancelar">Cancelar</string>
+    <string name="tka_autollenado_portapapeles">Para el chip «Pegar código», el teclado mira lo último copiado solo mientras está abierto en un campo permitido (nunca en contraseñas ni en el Modo privado), solo si se copió hace 2 minutos o menos y no está marcado como privado, y solo lo usa si es un código de 4 a 8 dígitos; no lo guarda, no lo envía a ninguna IA ni lo aprende, y se borra al pegarlo, al cambiar de campo o a los 2 minutos.</string>
+    <string name="tkn_seguro_proveedor">Con «Usar Internet» encendido y su clave guardada (o ChatGPT conectado), el texto que mandas a la IA puede ir a %1$s cuando le toca en tu lista (aunque luego no responda), y queda sujeto a su política.</string>
+    <string name="tkn_openai_chatgpt">OpenAI (ChatGPT)</string>
+    <string name="tkn_seguro_conectar_chatgpt">Vas a conectar ChatGPT con tu cuenta.</string>
+    <string name="tkn_seguro_conectar_boton">Conectar</string>
+    <string name="tkn_seguro_clave_gemini">Vas a guardar una clave de Gemini.</string>
+    <string name="tkn_clave_no_guardada_cancelar">No se guardó nada.</string>
+    <string name="tkn_proveedores">Proveedores</string>
+    <string name="tkv_corto">%1$s · %2$s</string>
+    <string name="tkv_corto_activa">Guía: activa</string>
+    <string name="tkv_corto_inactiva">Guía: inactiva</string>
+    <string name="tkv_corto_seguro">Modo seguro</string>
+    <string name="tkv_corto_abierto">Modo abierto</string>
+</resources>

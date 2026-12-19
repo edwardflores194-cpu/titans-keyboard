@@ -1,0 +1,25 @@
+<resources>
+    <string name="tk_emojis_buscar_descripcion">Buscar emojis</string>
+    <string name="tk_emojis_grupo">Ir a %1$s</string>
+    <string name="tk_frases_descripcion">Frases rápidas</string>
+    <string name="tk_gifs_pestana">GIF</string>
+    <string name="tk_gifs_titulo">Mis GIFs</string>
+    <string name="tk_gifs_descripcion">Mis GIFs</string>
+    <string name="tk_gifs_ayuda">Toca uno y se envía. Para guardar un GIF nuevo: en el chat mantenlo pulsado, elige Compartir y luego Mis GIFs.</string>
+    <string name="tk_gifs_vacio">Todavía no tienes GIF guardados. En el chat mantén pulsado un GIF, elige Compartir y luego «Mis GIFs (Titans)», o toca «Agregar».</string>
+    <string name="tk_gifs_agregar">Agregar</string>
+    <string name="tk_gifs_agregar_gif">Agregar GIF</string>
+    <string name="tk_gifs_etiqueta_gif">GIF</string>
+    <string name="tk_gifs_etiqueta_mp4">MP4</string>
+    <string name="tk_gifs_uno">GIF guardado %1$d. Toca para enviarlo; mantén pulsado para quitarlo</string>
+    <string name="tk_gifs_video">Video corto guardado %1$d (GIF de WhatsApp). Toca para enviarlo; mantén pulsado para quitarlo</string>
+    <string name="tk_gifs_no_acepta">Esta app no acepta GIF</string>
+    <string name="tk_gifs_no_acepta_video">Esta app no acepta este GIF en video (MP4)</string>
+    <string name="tk_gifs_fallo">No se pudo enviar. Inténtalo otra vez.</string>
+    <string name="tk_gifs_no_ahora">Aquí no se pueden enviar GIF</string>
+    <string name="tk_gifs_quitar_pregunta">¿Quitar este GIF de Mis GIFs?</string>
+    <string name="tk_gifs_quitar">Quitar</string>
+    <string name="tk_gifs_cancelar">Cancelar</string>
+    <string name="tk_gifs_quitado">GIF quitado</string>
+    <string name="tk_gifs_cargando">Abriendo tus GIF…</string>
+</resources>

@@ -1,0 +1,48 @@
+<resources>
+    <string name="tk_memoria_titulo">Memoria de escritura</string>
+    <string name="tk_memoria_detalle">Tus términos se cifran en este teléfono. Puedes editarlos o eliminarlos cuando quieras.</string>
+    <string name="tk_memoria_sugerir">Sugerir palabras al escribir</string>
+    <string name="tk_memoria_usar">Usar mi diccionario personal</string>
+    <string name="tk_memoria_aprender">Aprender de las sugerencias que elija</string>
+    <string name="tk_memoria_corregir">Aplicar mis correcciones automáticamente al dictar</string>
+    <string name="tk_memoria_reglas">Cada sugerencia aceptada puede subir en la lista. Al escribir, eliges las correcciones a mano. Al dictar, solo se aplican las que guardes y autorices.</string>
+    <string name="tk_memoria_cantidad">Mi diccionario · %1$d de %2$d</string>
+    <string name="tk_memoria_agregar">Añadir término</string>
+    <string name="tk_memoria_vaciar">Borrar toda la memoria</string>
+    <string name="tk_memoria_aviso_borrar">Se eliminarán tus palabras y correcciones y se restablecerán las preferencias de esta pantalla.</string>
+    <string name="tk_memoria_aviso_entrada">¿Eliminar «%1$s» de tu diccionario?</string>
+    <string name="tk_memoria_error">No se pudo guardar el cambio. Inténtalo de nuevo.</string>
+    <string name="tk_memoria_error_lectura">No se pudo abrir la memoria cifrada. Vuelve a intentarlo con el teléfono desbloqueado.</string>
+    <string name="tk_memoria_reintentar">Reintentar</string>
+    <string name="tk_memoria_invalida">Comprueba si ya existe el término o la corrección en ese idioma, o si alcanzaste el límite.</string>
+    <string name="tk_memoria_editar">Editar término</string>
+    <string name="tk_memoria_guardar">Guardar</string>
+    <string name="tk_memoria_eliminar">Eliminar</string>
+    <string name="tk_memoria_original">Palabra que escribes o dictas</string>
+    <string name="tk_memoria_sustitucion">Reemplazar por</string>
+    <string name="tk_memoria_palabra">Palabra o expresión breve</string>
+    <string name="tk_memoria_tipo">Tipo de entrada</string>
+    <string name="tk_memoria_idioma">Idioma de la entrada</string>
+    <string name="tk_memoria_formato">Usa letras, espacios, apóstrofos o guiones. Lo que sale en una corrección puede tener de 1 a 3 palabras (hasta 32 caracteres) y debe ser distinto del resultado.</string>
+    <string name="tk_memoria_vacia">Añade una palabra frecuente, un término profesional, un nombre o una corrección.</string>
+    <string name="tk_memoria_nombres">Tus nombres propios (Marisol, Kalindra, Acme…): añádelos como «Nombre» y el teclado te los sugiere al escribir. Si al dictar sale otra palabra en su lugar, mira qué escribió con «Texto del motor» en la revisión del dictado y añade una «Corrección»: lo que sale y la palabra correcta (por ejemplo, «titanes» → «Titans»). Evita correcciones de palabras comunes, porque cambiarían en todos tus dictados.</string>
+    <string name="tk_memoria_origen_prohibido">«%1$s» aparece en casi cualquier frase. Una corrección así cambiaría todos tus dictados, por eso no se puede guardar.</string>
+    <string name="tk_memoria_origen_comun">«%1$s» son palabras comunes. Si activas las correcciones al dictar, se cambiará en todos tus dictados, también cuando no hablas de ese nombre. ¿Guardar de todos modos?</string>
+    <string name="tk_memoria_guardar_igual">Guardar de todos modos</string>
+    <string name="tk_memoria_corregir_apagado">Guardado. Para que esta corrección se aplique al dictar, activa «Aplicar mis correcciones automáticamente al dictar».</string>
+    <string name="tk_memoria_par">%1$s → %2$s</string>
+    <string name="tk_memoria_ficha">%1$s\n%2$s · %3$s</string>
+    <string name="tk_memoria_frecuencia">%1$s · Selecciones %2$d</string>
+    <string name="tk_memoria_buscar">Buscar en mi diccionario</string>
+    <string-array name="tk_memoria_tipos">
+        <item>Palabra frecuente</item>
+        <item>Vocabulario profesional</item>
+        <item>Nombre</item>
+        <item>Corrección</item>
+    </string-array>
+    <string-array name="tk_memoria_idiomas">
+        <item>Español</item>
+        <item>English</item>
+        <item>Ambos idiomas</item>
+    </string-array>
+</resources>

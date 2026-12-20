@@ -98,4 +98,15 @@ class AtajoGuiaTest {
         assertTrue("""android:canPerformGestures="false"""" in accesibilidad)
         assertTrue("""android:canTakeScreenshot="false"""" in accesibilidad)
     }
+
+    /**
+     * 1.3.0: la guía no depende de ninguna otra app: el código no se enlaza, no manda difusiones ni consulta
+     * proveedores de otra app, y no nombra paquetes ajenos para abrir componentes.
+     */
+    @Test fun laGuiaNoDependeDeOtraApp() {
+        val puentes = Regex("""bindService\(|sendBroadcast\(|sendOrderedBroadcast\(|"content://|setPackage\("[^"]+"\)|setClassName\("""")
+        val hallados = File("src/main/java").walkTopDown().filter { it.isFile && it.extension == "kt" }
+            .filter { puentes.containsMatchIn(it.readText()) }.map { it.path }.toList()
+        assertEquals(emptyList<String>(), hallados)
+    }
 }

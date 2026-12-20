@@ -2,6 +2,34 @@
 
 Only user-visible changes. What leaves the phone is described in [PRIVACY.md](../PRIVACY.md).
 
+## 1.3.0-beta (versionCode 7)
+
+**Updating from 1.2.0:** *Listen between tasks* and *Open mode* are off after the update (a one-time migration, key `guia_migrado_1_3_0`). The Screen guide's own switch, its warning and the Android Accessibility service are left as you had them. Three new permissions are declared for *Listen between tasks* (see below); they are only used while that option is on and a session is open.
+
+**Keyboard styles and size**
+- *Keyboard style* replaces *Split keyboard*: *Classic*, *Clean* (thinner toolbar, bigger keys, no number or editing rows unless you bring them back), *Split apart* (two halves against the edges) and *Ergonomic split* (smaller halves tilted 6°), plus *Automatic* (Classic on a narrow screen, Split apart on a wide one, as before). Your old *Split keyboard* choice is carried over. On a screen under 500 dp wide a split style is shown as Clean, because the halves would get tiny keys.
+- In both split styles the centre column always has four round buttons: AI, Emoji, Listen and the microphone.
+- A small bar on top of the keyboard moves it up or down. Press and drag it (or use its accessibility actions); a double tap, or *Put the keyboard back in place* in Settings, returns it to where it was. The height is saved separately for the phone folded, unfolded and sideways.
+- *Key size*: Small, Normal or Large, plus fine-tuning of height and spacing.
+- Classic and Clean are no longer capped at 740 dp wide (up to 1100 dp), and keys are taller on tall, narrow screens. The usable width now subtracts what Android covers on the sides.
+
+**Spanish suggestions and dictation**
+- Suggestions in Spanish no longer need accents or "ñ" to match, learn word pairs per spelling (*esta*/*está*, *si*/*sí*), preload both dictionaries and still work if the encrypted memory cannot be read (they just don't use it).
+- *Engine for Spanish* (new, *Automatic* by default): when you dictate in Spanish it uses Canary if the phone has plenty of memory (about 6 GB or more), even if *Local engine* is set to another one; otherwise, or if Canary fails, your *Local engine*. English is unchanged. Everything stays on the phone.
+- Faster speech: fewer lost words at the cuts (no detector reset, cuts on short pauses, overlap without repeated words).
+- *Suggestion diagnostics* (folded in Settings): counts how often suggestions appeared and, if not, why (by language and reason). Only numbers, on the phone, with *Clear counters*.
+
+**Screen guide**
+- It is now a conversation: after each task it says "Done. What's next?". A gold label at the bottom always says what it is doing (listening, thinking, tapping, waiting for you) and a small cursor travels to the button it is about to tap. "Stop", "I'm done", the shortcut, a silence, the session limit (5, 10 or 20 minutes) or the task limit (20) end it; locking the phone, a call or private mode always end it.
+- Optional sound cues (a short beep when it starts and stops listening).
+- "Insert it" / "insert it and send it": puts the draft the guide wrote into the field (never the text it read or translated).
+- Opening apps: the app list is read every time (including folders, the dock and work-profile apps when Android allows it), so it finds apps it can't see on the screen, understands "whats app" or a small typo, asks when two apps match equally, and asks for a "yes" if a doubtful name points to a banking, system or password app. If it can't find one, it says how many apps it saw and up to three similar names (never sensitive ones).
+- After typing a search or web address that you asked for, it presses *Search* (the keyboard's search key in that field, or the Search/Go button if the key doesn't respond). Never in message fields.
+- **Listen between tasks** (new, **off by default**; turning it on shows an "Are you sure?" window): one tap on the shortcut opens a session in which the keyboard listens between tasks, so you don't have to tap again. While the session is open, Android shows its green microphone dot and a "Guide listening" notification with a *Stop* button. The microphone opens only when the guide is waiting for you and the phone is not speaking; it closes while the guide thinks or acts, when another app takes the microphone, or after the silence you choose (15, 30 or 60 s). *Read my screen* and *Translate it* can be asked by voice. In this session, sensitive steps always ask for a "yes" (even in Open mode), and a spoken "yes" only counts within 8 seconds after the question. Audio is not saved and does not leave the phone; the text it understands is handled like any other guide goal (see PRIVACY.md).
+- New permissions for this option: `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MICROPHONE` (a foreground microphone service that exists only during the session) and `POST_NOTIFICATIONS` (asked when you turn the option on, so the notification with *Stop* can show).
+
+No new third-party components, models or libraries compared with 1.2.0.
+
 ## 1.2.0-beta (versionCode 6)
 
 **Screen guide that can act** (still optional and off until you turn it on)

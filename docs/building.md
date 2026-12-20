@@ -72,4 +72,16 @@ apksigner verify --print-certs keyboard-app/build/outputs/apk/release/keyboard-a
 
 If any variable is missing, `assembleRelease` fails before building. It never falls back to a debug key. Keep the release key and its passwords backed up safely: an app signed with a different key cannot be installed over this one.
 
+### Re-signing a debug build with the release key
+
+If the APK was built on another machine (for example a CI or cloud build without the release key), `assembleDebug` signs it with *that machine's* throwaway debug key. Such an APK installs on a clean phone but **cannot update** an install signed with the release key. To publish it, sign it again with the release key; `apksigner` replaces the existing signature:
+
+```bash
+apksigner sign --ks /secure/titans-release.jks --ks-key-alias <alias> \
+  --out Titans-Keyboard-<version>.apk keyboard-app/build/outputs/apk/debug/keyboard-app-debug.apk
+apksigner verify --print-certs Titans-Keyboard-<version>.apk
+```
+
+The debug build already has `debuggable=false` and is zip-aligned, so no other step is needed.
+
 Before publishing an APK, publish its SHA-256 and signing-certificate fingerprint in the release notes so users can check them.

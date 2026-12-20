@@ -26,4 +26,24 @@
     <string name="tkv_riesgo_volver">Quedarme en Modo seguro</string>
     <string name="tkv_burbuja">Burbuja de la guía</string>
     <string name="tkv_burbuja_info">Apagada de fábrica. Un círculo dorado con una «T» que flota en la pantalla mientras la Guía de pantalla está encendida. Tócalo para abrir el menú de la guía; arrástralo para moverlo. Se esconde mientras el teclado está a la vista y con el teléfono bloqueado.</string>
+    <!-- v1.3.0 · Modo conversación de la guía -->
+    <string name="tkv_sesion">Conversación con la guía</string>
+    <string name="tkv_sesion_info">La flechita dorada (el atajo de Accesibilidad) o la burbuja de la guía abren la guía: tócala y dile qué hacer. Al terminar cada tarea pregunta «¿Qué sigo?»: tocas el atajo y le hablas otra vez, o enciendes «Escuchar entre tareas» y te escucha sola.</string>
+    <string name="tkv_sesion_duracion">Duración máxima de cada sesión</string>
+    <string name="tkv_sesion_duracion_info">Al llegar al tope dice «Me desconecto». También se desconecta con «ya», «para» o «terminé», o tocando el atajo mientras piensa o actúa; a los 60 segundos sin que toques el atajo (con «Escuchar entre tareas», tras el silencio que escojas).</string>
+    <string name="tkv_sesion_min">%1$d minutos</string>
+    <string name="tkv_sesion_pips">Avisos sonoros (pip)</string>
+    <string name="tkv_sesion_pips_info">Un pip agudo al empezar a escuchar y otro más grave al dejar de escuchar o al desconectarse. Se generan en el teléfono; no se graba nada.</string>
+    <string name="tkv_sesion_resumen">Hasta %1$d minutos · Pip %2$s</string>
+    <string name="tkv_sesion_pip_si">encendido</string>
+    <string name="tkv_sesion_pip_no">apagado</string>
+    <!-- v1.3.0 · Oído vivo (modo live) -->
+    <string name="tkv_vivo">Escuchar entre tareas</string>
+    <string name="tkv_vivo_info">Apagado de fábrica. Encendido, un toque al atajo abre la sesión y el teclado te escucha entre tareas sin volver a tocar. Termina con «ya», «para» o «terminé», con «Parar» en la notificación, tocando el atajo, tras el silencio que escojas o al llegar al tope. «Lee mi pantalla» y «Tradúcelo» se piden por voz. El audio no sale del teléfono ni se guarda; el texto que entiende va a la IA que conectaste, una voz ajena puede darle órdenes y lo delicado siempre pide «sí».</string>
+    <string name="tkv_vivo_riesgo">Durante la sesión el micrófono queda abierto entre tareas: verás el punto verde de Android y la notificación «Guía escuchando» con «Parar», y gasta más batería. El audio no sale del teléfono ni se guarda, pero el TEXTO que entiende sí va a la IA que conectaste, junto con la pantalla. Una voz ajena (otra persona, la tele) puede darle órdenes; por eso, en esta sesión, lo delicado (enviar, borrar, llamar, publicar, confirmar, permitir…) siempre pide «sí», aunque tengas el Modo abierto, y el «sí» solo vale justo después de la pregunta. Con audífonos funciona mejor.</string>
+    <string name="tkv_vivo_silencio">Desconectar tras silencio</string>
+    <string name="tkv_vivo_silencio_info">Entre tareas, con el micrófono abierto, si no oye nada en este tiempo dice «Me desconecto». Cuando la guía espera que toques o escribas algo, son 60 segundos fijos. Solo cuenta con «Escuchar entre tareas».</string>
+    <string name="tkv_vivo_seg">%1$d segundos</string>
+    <string name="tkv_vivo_si">Escucha entre tareas</string>
+    <string name="tkv_vivo_no">Un toque por tarea</string>
 </resources>

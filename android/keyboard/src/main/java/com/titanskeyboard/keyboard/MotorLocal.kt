@@ -40,10 +40,25 @@ enum class MotorLocal {
          * v0.2.10 · El motor que de verdad se abre. Vosk solo entiende español: con el teclado en inglés se usa
          * Canary (si hay memoria) o Whisper, que sí entienden inglés. Sin la app autónoma ([hayProveedor]
          * falso) solo existe Vosk.
+         *
+         * 1.3.0 · «Motor para español»: en español, [espanol] AUTOMATICO (el de fábrica) usa Canary si el
+         * teléfono tiene memoria de sobra. En un banco de pruebas de dictado (no incluido en el repositorio; voces
+         * sintéticas a 1,0×–1,5×) Canary se equivocó en el 12,3 % de las palabras contra el 26,3 % de Whisper base.
+         * Ojo: ese Whisper es el de sherpa-onnx (INT8), no el whisper.cpp Q5_1 de la app, así que la comparación es
+         * aproximada (en el banco anterior de PC, con voz humana: Canary 30,2 %, Whisper 49,7 %, Vosk 47,5 %).
+         * Sin memoria, o con ELEGIDO, manda «Motor local».
+         * En inglés nada cambia: siempre manda «Motor local».
          */
-        internal fun efectivo(elegido: MotorLocal, idioma: String, memoriaSuficiente: Boolean, hayProveedor: Boolean): MotorLocal =
+        internal fun efectivo(
+            elegido: MotorLocal,
+            idioma: String,
+            memoriaSuficiente: Boolean,
+            hayProveedor: Boolean,
+            espanol: MotorEspanol = MotorEspanol.AUTOMATICO,
+        ): MotorLocal =
             when {
                 !hayProveedor -> VOSK
+                idioma == "es" && espanol == MotorEspanol.AUTOMATICO && memoriaSuficiente -> CANARY
                 elegido == VOSK && idioma == "en" -> if (memoriaSuficiente) CANARY else WHISPER
                 else -> elegido
             }
@@ -51,9 +66,17 @@ enum class MotorLocal {
         /**
          * v0.2.10 · Si Canary no abre (sin memoria, biblioteca que no carga…), se prueba este. El de antes
          * (Vosk), salvo en inglés o en teléfonos donde Vosk no carga: ahí Whisper.
+         *
+         * 1.3.0: si la persona escogió Whisper o Vosk en «Motor local» ([guardado]) y Canary llegó por
+         * «Motor para español», el respaldo es su motor (Vosk solo donde carga; nunca en inglés).
          */
-        internal fun respaldo(motor: MotorLocal, idioma: String, pagina: Long): MotorLocal? = when (motor) {
-            CANARY -> if (idioma == "en" || pagina > 4096L) WHISPER else VOSK
+        internal fun respaldo(motor: MotorLocal, idioma: String, pagina: Long, guardado: MotorLocal? = null): MotorLocal? = when (motor) {
+            CANARY -> when {
+                guardado == WHISPER -> WHISPER
+                guardado == VOSK && idioma != "en" && pagina <= 4096L -> VOSK
+                idioma == "en" || pagina > 4096L -> WHISPER
+                else -> VOSK
+            }
             else -> null
         }
 
@@ -62,8 +85,21 @@ enum class MotorLocal {
          * cada dictado: se abre directo su respaldo. Se reintenta al reiniciar el teclado o al volver a escoger
          * Canary en Ajustes.
          */
-        internal fun aAbrir(efectivo: MotorLocal, canaryFallo: Boolean, idioma: String, pagina: Long): MotorLocal =
-            if (efectivo == CANARY && canaryFallo) respaldo(CANARY, idioma, pagina) ?: CANARY else efectivo
+        internal fun aAbrir(
+            efectivo: MotorLocal, canaryFallo: Boolean, idioma: String, pagina: Long, guardado: MotorLocal? = null,
+        ): MotorLocal =
+            if (efectivo == CANARY && canaryFallo) respaldo(CANARY, idioma, pagina, guardado) ?: CANARY else efectivo
+
+        /**
+         * 1.3.0 (revisión): qué motor probar después de que [motor] no abrió con [error]. «Motor ocupado» no cambia
+         * de motor (es otro aviso): null. Lo demás, el [respaldo].
+         */
+        internal fun trasFallo(error: Throwable, motor: MotorLocal, idioma: String, pagina: Long, guardado: MotorLocal?): MotorLocal? =
+            if (error is MotorOcupadoException) null else respaldo(motor, idioma, pagina, guardado)
+
+        /** 1.3.0 (revisión): cambiar «Motor local» o «Motor para español» en Ajustes le da otra oportunidad a Canary. */
+        internal fun reintentaCanary(claveCambiada: String?): Boolean =
+            claveCambiada == "motor_local" || claveCambiada == MotorEspanol.CLAVE
 
         /** Memoria total del teléfono y si Android lo marca como de poca memoria. */
         fun memoria(contexto: Context): Pair<Long, Boolean> = try {
@@ -105,16 +141,42 @@ enum class MotorLocal {
          */
         fun leer(contexto: Context): MotorLocal {
             val preferencias = preferencias(contexto)
-            val preferido = preferencias.getString("motor_local", null)
-            entries.firstOrNull { it.name == preferido }?.let { return it }
-            val (total, poca) = memoria(contexto)
-            val fabrica = deFabrica(pagina(), total, poca, instalacionNueva(contexto))
-            preferencias.edit().putString("motor_local", fabrica.name).apply()
-            return fabrica
+            return guardadoOFabrica(preferencias.getString("motor_local", null)) {
+                val (total, poca) = memoria(contexto)
+                deFabrica(pagina(), total, poca, instalacionNueva(contexto)).also {
+                    preferencias.edit().putString("motor_local", it.name).apply()
+                }
+            }
         }
+
+        /** Lo guardado manda siempre; solo sin nada válido guardado se calcula (y guarda) el de fábrica. */
+        internal inline fun guardadoOFabrica(preferido: String?, fabrica: () -> MotorLocal): MotorLocal =
+            entries.firstOrNull { it.name == preferido } ?: fabrica()
 
         private fun preferencias(contexto: Context) =
             contexto.getSharedPreferences("titans_keyboard", Context.MODE_PRIVATE)
+    }
+}
+
+/**
+ * 1.3.0 · «Motor para español» (Ajustes). AUTOMATICO (de fábrica): Canary en español si el teléfono tiene memoria
+ * de sobra; si no, el de «Motor local». ELEGIDO: en español también manda «Motor local». No toca el inglés.
+ */
+enum class MotorEspanol {
+    AUTOMATICO, ELEGIDO;
+
+    fun guardar(contexto: Context) {
+        contexto.getSharedPreferences("titans_keyboard", Context.MODE_PRIVATE).edit().putString(CLAVE, name).apply()
+    }
+
+    companion object {
+        const val CLAVE = "motor_espanol"
+
+        /** Cualquier valor desconocido o ausente es AUTOMATICO: así quien ya tenía Whisper pasa a Canary sin tocar nada. */
+        internal fun de(valor: String?) = entries.firstOrNull { it.name == valor } ?: AUTOMATICO
+
+        fun leer(contexto: Context): MotorEspanol =
+            de(contexto.getSharedPreferences("titans_keyboard", Context.MODE_PRIVATE).getString(CLAVE, null))
     }
 }
 

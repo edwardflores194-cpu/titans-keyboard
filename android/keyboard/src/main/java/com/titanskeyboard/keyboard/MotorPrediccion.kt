@@ -65,24 +65,57 @@ internal class MotorPrediccion(private val contexto: Context) {
     fun precargar(idioma: Idioma) {
         DiccionarioGrande.de(contexto, idioma)
     }
+
+    /**
+     * 1.3.0 · Carga los dos diccionarios (es y en) en segundo plano, primero el del idioma en uso. Así cambiar de
+     * idioma no deja la barra vacía mientras carga. [listo] corre en el hilo del diccionario cuando terminó lo pedido.
+     */
+    fun precargarTodos(primero: Idioma, listo: (() -> Unit)? = null) {
+        DiccionarioGrande.de(contexto, primero)
+        // 1.3.0 (revisión): [listo] va justo después del idioma en uso, sin esperar al otro.
+        listo?.let { DiccionarioGrande.despues(it) }
+        for (i in Idioma.entries) if (i != primero) DiccionarioGrande.de(contexto, i)
+    }
+
+    /** 1.3.0 · ¿Ya está cargado el diccionario grande de [idioma]? (para el diagnóstico). */
+    fun diccionarioListo(idioma: Idioma): Boolean = DiccionarioGrande.listo(idioma)
 }
 
 /** Carga perezosa de `assets/diccionario/palabras-<idioma>.txt`, en un hilo aparte (nunca en la tecla). */
 internal object DiccionarioGrande {
     private val cargados = ConcurrentHashMap<Idioma, LexicoGrande>()
+    fun listo(idioma: Idioma): Boolean = cargados.containsKey(idioma)
+
+    /** Solo para las pruebas: olvida lo cargado de [idioma]. */
+    internal fun olvidarParaPruebas(idioma: Idioma) {
+        cargados.remove(idioma); correctores.remove(idioma); pedidos.remove(idioma)
+    }
+
+    /** Corre [accion] en el hilo del diccionario, después de lo que ya estaba pedido. */
+    fun despues(accion: () -> Unit) {
+        hilo.execute { try { accion() } catch (_: Exception) { } }
+    }
+
     /** v1.0.3: el índice del corrector se arma en este mismo hilo, justo después del diccionario. */
     private val correctores = ConcurrentHashMap<Idioma, LexicoCorrector>()
     private val pedidos = ConcurrentHashMap.newKeySet<Idioma>()
     private val hilo = Executors.newSingleThreadExecutor { r -> Thread(r, "titans-diccionario").apply { isDaemon = true } }
 
     fun de(contexto: Context, idioma: Idioma): LexicoGrande? {
+        val app = contexto.applicationContext
+        return pedir(idioma) {
+            val nombre = "diccionario/palabras-" + idioma.name.lowercase() + ".txt"
+            app.assets.open(nombre).use { it.readBytes() }.decodeToString()
+        }
+    }
+
+    /** 1.3.0 · Igual que [de], con la lectura aparte (así se prueba sin teléfono). */
+    internal fun pedir(idioma: Idioma, leer: () -> String): LexicoGrande? {
         cargados[idioma]?.let { return it }
         if (pedidos.add(idioma)) {
-            val app = contexto.applicationContext
             hilo.execute {
                 try {
-                    val nombre = "diccionario/palabras-" + idioma.name.lowercase() + ".txt"
-                    val texto = app.assets.open(nombre).use { it.readBytes() }.decodeToString()
+                    val texto = leer()
                     cargados[idioma] = LexicoGrande.desdeTexto(texto)
                     try { correctores[idioma] = LexicoCorrector.desdeTexto(texto) } catch (_: Throwable) { } // sin índice: sin corrector
                 } catch (_: Exception) {

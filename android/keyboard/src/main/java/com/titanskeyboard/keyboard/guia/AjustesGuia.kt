@@ -17,6 +17,7 @@ import android.provider.Settings
  * - 1.2.0 · [migrar]: una sola vez, al actualizar desde la 1.1.x (o en una instalación nueva), apaga el interruptor
  *   de la guía, olvida su aviso y apaga el Modo abierto, porque la guía ahora puede tocar. El servicio de
  *   Accesibilidad de Android no se toca.
+ * - 1.3.0 · también una sola vez: «Escuchar entre tareas» y el Modo abierto quedan apagados al actualizar.
  * - [avisoGuiaVisto]: el aviso de la primera vez (el texto de la pantalla va a la IA conectada).
  * - [paquetesExtra]: apps que el usuario añade a la lista de no leer (Modo seguro).
  */
@@ -34,13 +35,32 @@ class AjustesGuia(private val preferencias: SharedPreferences) {
      * abierto. Devuelve verdadero si migró ahora.
      */
     fun migrar(): Boolean {
-        if (preferencias.getBoolean(MIGRADO_120, false)) return false
+        val ahora130 = migrar130()
+        if (preferencias.getBoolean(MIGRADO_120, false)) return ahora130
         preferencias.edit()
             .putBoolean(GUIA, false)
             .putBoolean(AVISO, false)
             .putBoolean(ABIERTO, false)
             .remove(ACEPTO)
             .putBoolean(MIGRADO_120, true)
+            .apply()
+        return true
+    }
+
+    /**
+     * 1.3.0 · Migración de una sola vez (clave [MIGRADO_130]): «Escuchar entre tareas» (el micrófono abierto entre
+     * tareas) queda APAGADO al llegar a la 1.3.0, pase lo que pase con lo guardado, y el Modo abierto también: se
+     * vuelve a encender pasando por su «¿Seguro?» o su aviso. El interruptor de la guía, su aviso y el servicio de
+     * Accesibilidad no se tocan (la guía de la 1.2.0 ya pedía ese «¿Seguro?» con lo que puede hacer).
+     * Devuelve verdadero si migró ahora.
+     */
+    private fun migrar130(): Boolean {
+        if (preferencias.getBoolean(MIGRADO_130, false)) return false
+        preferencias.edit()
+            .putBoolean(VIVA, false)
+            .putBoolean(ABIERTO, false)
+            .remove(ACEPTO)
+            .putBoolean(MIGRADO_130, true)
             .apply()
         return true
     }
@@ -95,8 +115,40 @@ class AjustesGuia(private val preferencias: SharedPreferences) {
         preferencias.edit().putFloat(BURBUJA_X, x.coerceIn(0f, 1f)).putFloat(BURBUJA_Y, y.coerceIn(0f, 1f)).apply()
     }
 
+    // ---- 1.3.0 · Modo conversación ----
+
+    /** Cuánto dura como mucho una sesión de la guía (minutos: 5, 10 o 20; 10 de fábrica). */
+    var duracionSesionMin: Int
+        get() = preferencias.getInt(DURACION, 10).let { if (it in SesionGuia.DURACIONES_MIN) it else 10 }
+        set(valor) = preferencias.edit().putInt(DURACION, if (valor in SesionGuia.DURACIONES_MIN) valor else 10).apply()
+
+    /** «Avisos sonoros»: el pip al empezar a escuchar y el pip grave al dejar de escuchar. Encendido de fábrica. */
+    var avisosSonoros: Boolean
+        get() = preferencias.getBoolean(PIPS, true)
+        set(valor) = preferencias.edit().putBoolean(PIPS, valor).apply()
+
+    // ---- 1.3.0 · Oído vivo (modo live) ----
+
+    /**
+     * «Escuchar entre tareas»: APAGADO de fábrica (y tras actualizar, ver [migrar]). Encendido, un toque al atajo abre
+     * una sesión en la que el teclado escucha solo entre tareas, con la notificación «Guía escuchando» y «Parar».
+     * Apagado, todo queda como antes (un toque por tarea). Encenderlo pide «¿Seguro?» en Ajustes.
+     */
+    var escuchaViva: Boolean
+        get() = preferencias.getBoolean(VIVA, false)
+        set(valor) = preferencias.edit().putBoolean(VIVA, valor).apply()
+
+    /** Segundos de silencio con el micrófono abierto antes de desconectarse (15, 30 o 60; 30 de fábrica). */
+    var silencioVivoSeg: Int
+        get() = preferencias.getInt(SILENCIO_VIVO, 30).let { if (it in SesionGuia.SILENCIOS_VIVO_S) it else 30 }
+        set(valor) = preferencias.edit().putInt(SILENCIO_VIVO, if (valor in SesionGuia.SILENCIOS_VIVO_S) valor else 30).apply()
+
     companion object {
         const val BURBUJA = "guia_burbuja"
+        const val VIVA = "guia_escucha_viva"
+        const val SILENCIO_VIVO = "guia_silencio_vivo_s"
+        const val DURACION = "guia_sesion_minutos"
+        const val PIPS = "guia_avisos_sonoros"
         const val BURBUJA_X = "guia_burbuja_x"
         const val BURBUJA_Y = "guia_burbuja_y"
 
@@ -110,6 +162,7 @@ class AjustesGuia(private val preferencias: SharedPreferences) {
         const val ACEPTO = "guia_acepto_riesgo_version"
         const val EXTRA = "guia_paquetes_extra"
         const val MIGRADO_120 = "guia_migrado_1_2_0"
+        const val MIGRADO_130 = "guia_migrado_1_3_0"
 
         /** Claves que, al cambiar, deben refrescar el distintivo «Modo abierto activo». */
         val CLAVES_MODO = setOf(ABIERTO, ACEPTO, GUIA)

@@ -60,27 +60,41 @@ object EnlaceGuia {
 
     /**
      * El atajo de Accesibilidad o un toque a la burbuja: con el teléfono bloqueado no hace nada; con la guía apagada
-     * solo avisa; si no, abre el menú dorado ([menu]).
+     * solo avisa; si no, abre el menú dorado ([menu]) o, 1.3.0, la sesión con el oído vivo ([vivo]) si «Escuchar entre
+     * tareas» está encendido.
      */
-    fun alAtajo(contexto: Context, menu: () -> Unit) {
-        when (ReglasAtajo.de(AjustesGuia(contexto).guiaEncendida, bloqueado(contexto))) {
+    fun alAtajo(contexto: Context, menu: () -> Unit, vivo: (() -> Unit)? = null) {
+        val ajustes = AjustesGuia(contexto)
+        val conVivo = vivo != null && ajustes.escuchaViva
+        when (ReglasAtajo.de(ajustes.guiaEncendida, bloqueado(contexto), vivo = conVivo)) {
             ReglasAtajo.Camino.NADA -> Unit
             ReglasAtajo.Camino.AVISO_GUIA_APAGADA -> aviso(contexto, Interfaz.t(
                 "Enciende «Guía de pantalla» en los Ajustes de Titans Keyboard.",
                 "Turn on “Screen guide” in Titans Keyboard settings.",
             ))
             ReglasAtajo.Camino.MENU_DORADO -> menu()
+            ReglasAtajo.Camino.SESION_VIVA -> vivo?.invoke() ?: menu()
         }
     }
 }
 
 /** Qué hace el atajo de Accesibilidad (o la burbuja). Pura. */
 object ReglasAtajo {
-    enum class Camino { NADA, AVISO_GUIA_APAGADA, MENU_DORADO }
+    enum class Camino {
+        NADA,
+        AVISO_GUIA_APAGADA,
+        MENU_DORADO,
+        /**
+         * 1.3.0 · Con «Escuchar entre tareas» encendido: la sesión con el oído vivo del teclado (sin menú; «lee mi
+         * pantalla» y «tradúcelo» se piden por voz).
+         */
+        SESION_VIVA,
+    }
 
-    fun de(guiaEncendida: Boolean, bloqueado: Boolean): Camino = when {
+    fun de(guiaEncendida: Boolean, bloqueado: Boolean, vivo: Boolean = false): Camino = when {
         bloqueado -> Camino.NADA
         !guiaEncendida -> Camino.AVISO_GUIA_APAGADA
+        QuienEscucha.de(vivoEncendido = vivo) == QuienEscucha.Oido.VIVO -> Camino.SESION_VIVA
         else -> Camino.MENU_DORADO
     }
 
@@ -122,19 +136,34 @@ object ReglasBurbuja {
  * - Cuando ya hay texto y pasan [PAUSA_FIN_MS] sin cambios, se termina y se usa lo dicho.
  * - Nunca más de [MAXIMO_MS].
  */
-class EscuchaMeta(private val inicio: Long) {
+class EscuchaMeta(
+    private val inicio: Long,
+    /** Sin oír nada en este tiempo: CANCELAR (la ventanita se cierra; el oído vivo reabre en silencio). */
+    private val sinVozMs: Long = SILENCIO_MS,
+    /** Tope de un turno con voz. */
+    private val maximoMs: Long = MAXIMO_MS,
+    /** 1.3.0 · El tope cuenta desde la primera palabra (oído vivo) y no desde que se abrió el micrófono. */
+    private val maximoDesdeVoz: Boolean = false,
+) {
     enum class Accion { SEGUIR, TERMINAR, CANCELAR }
 
     private val confirmados = ArrayList<String>()
     private var parcial = ""
     private var ultimoCambio = inicio
+    private var primeraVoz: Long? = null
+
+    /** 1.3.0 · Cuándo empezó a hablar (para la ventana del «sí» del oído vivo). */
+    val empezo: Long? get() = primeraVoz
 
     val texto: String get() = (confirmados + parcial).map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" ")
 
     fun parcial(valor: String, ahora: Long) {
         if (valor.trim() == parcial.trim()) return
         parcial = valor
-        if (valor.isNotBlank()) ultimoCambio = ahora
+        if (valor.isNotBlank()) {
+            ultimoCambio = ahora
+            if (primeraVoz == null) primeraVoz = ahora
+        }
     }
 
     fun confirmado(valor: String, ahora: Long) {
@@ -142,11 +171,15 @@ class EscuchaMeta(private val inicio: Long) {
         confirmados += valor.trim()
         parcial = ""
         ultimoCambio = ahora
+        if (primeraVoz == null) primeraVoz = ahora
     }
 
     fun revisar(ahora: Long): Accion = when {
-        ahora - inicio >= MAXIMO_MS -> if (texto.isBlank()) Accion.CANCELAR else Accion.TERMINAR
-        texto.isBlank() -> if (ahora - inicio >= SILENCIO_MS) Accion.CANCELAR else Accion.SEGUIR
+        texto.isBlank() -> {
+            val limite = if (maximoDesdeVoz) sinVozMs else minOf(sinVozMs, maximoMs)
+            if (ahora - inicio >= limite) Accion.CANCELAR else Accion.SEGUIR
+        }
+        ahora - (if (maximoDesdeVoz) primeraVoz ?: inicio else inicio) >= maximoMs -> Accion.TERMINAR
         ahora - ultimoCambio >= PAUSA_FIN_MS -> Accion.TERMINAR
         else -> Accion.SEGUIR
     }

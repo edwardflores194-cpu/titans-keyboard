@@ -160,6 +160,8 @@ object PuenteGuia {
     @Volatile var fuente: FuentePantalla? = null
     @Volatile var dibujo: DibujoResalte? = null
     @Volatile var alCambiarPantalla: ((paquete: String) -> Unit)? = null
+    /** 1.3.0 (revisión) · Hay una sesión del oído vivo: lo delicado siempre pide «sí» (también en el servicio). */
+    @Volatile var delicadoPregunta: Boolean = false
 
     fun leer(): ResultadoLectura = fuente?.leer() ?: ResultadoLectura.SinServicio
 }

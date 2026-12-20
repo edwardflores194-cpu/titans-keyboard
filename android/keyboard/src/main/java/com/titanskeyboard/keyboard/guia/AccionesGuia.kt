@@ -25,10 +25,27 @@ sealed class AccionPantalla {
     data object Atras : AccionPantalla()
     data object Inicio : AccionPantalla()
     data class Desplazar(val abajo: Boolean) : AccionPantalla()
+    /**
+     * 1.3.0 · «Buscar» con la tecla del teclado (ACTION_IME_ENTER) en el campo de dirección o de búsqueda [indice]
+     * donde la guía acaba de escribir [texto] (aprobado por [EscrituraWeb]). Nunca en un campo de mensaje. El servicio
+     * vuelve a mirarlo con el nodo fresco ([Revalidar.enviar]).
+     */
+    data class Enviar(val indice: Int, val texto: String) : AccionPantalla()
 }
 
-/** Lo que pasó al intentar una acción. [detalle]: el nombre de la app abierta (solo con [Estado.HECHO] al abrir). */
-data class ResultadoAccion(val estado: Estado, val detalle: String = "") {
+/**
+ * Lo que pasó al intentar una acción. [detalle]: el nombre de la app abierta (solo con [Estado.HECHO] al abrir).
+ * 1.3.0 · Con [Estado.NO_ENCONTRADA] al abrir: [parecidas] (hasta 3 nombres de apps que sí vio, solo en memoria, para
+ * decirlo en voz) y [appsVistas] (cuántas apps vio; 0 = Android no le dejó ver ninguna; -1 = no se sabe).
+ */
+data class ResultadoAccion(
+    val estado: Estado,
+    val detalle: String = "",
+    val parecidas: List<String> = emptyList(),
+    val appsVistas: Int = -1,
+    /** 1.3.0 (revisión) · Con [Estado.NO_ENCONTRADA]: varias apps encajan igual («insta»); [parecidas] son esas. */
+    val empate: Boolean = false,
+) {
     enum class Estado {
         HECHO,
         /** La política no lo deja (segunda llave del servicio). */
@@ -56,7 +73,19 @@ data class ResultadoAccion(val estado: Estado, val detalle: String = "") {
 enum class Impedimento { BLOQUEADO, PRIVADO, LLAMADA }
 
 /** Lo que la guía sabe de la pantalla leída además de sus elementos (nunca se manda a la IA). */
-data class ContextoPantalla(val paquete: String = "", val modoAbierto: Boolean = false, val extra: Set<String> = emptySet())
+data class ContextoPantalla(
+    val paquete: String = "",
+    val modoAbierto: Boolean = false,
+    val extra: Set<String> = emptySet(),
+    /**
+     * 1.3.0 (revisión) · Sesión del oído vivo: lo delicado (enviar, borrar, llamar, publicar, confirmar, permitir…)
+     * SIEMPRE pide «sí», como en Modo seguro, aunque el Modo abierto esté encendido (una voz ajena puede dar órdenes).
+     */
+    val delicadoPregunta: Boolean = false,
+) {
+    /** ¿Lo delicado se hace sin preguntar? Solo en Modo abierto y fuera del oído vivo. */
+    val delicadoLibre: Boolean get() = modoAbierto && !delicadoPregunta
+}
 
 /**
  * Qué se puede tocar. Puro. Tres respuestas: [Permiso.LIBRE] (se hace), [Permiso.PREGUNTAR] (Modo seguro, algo
@@ -208,7 +237,7 @@ object PoliticaAcciones {
         val enPantalla = pantalla(contexto, elementos)
         if (enPantalla != Motivo.NINGUNO) return Veredicto(Permiso.BLOQUEADO, enPantalla)
         if (!elemento.tocable && !elemento.esCampo) return Veredicto(Permiso.BLOQUEADO, Motivo.NINGUNO)
-        val propio = porRotulo(elemento.texto, elemento.sensible, contexto.modoAbierto)
+        val propio = porRotulo(elemento.texto, elemento.sensible, contexto.modoAbierto, contexto.delicadoLibre)
         if (propio.permiso == Permiso.BLOQUEADO || elemento.esCampo) return propio
         val t = normal(elemento.texto)
         if (t.length > ROTULO_CORTO) return propio
@@ -223,7 +252,7 @@ object PoliticaAcciones {
         }
         // «OK» en un diálogo «¿Eliminar 3 conversaciones?» es tan delicado como «Eliminar».
         if (esAfirmativo && propio.permiso == Permiso.LIBRE && otros.any { delicado.containsMatchIn(normal(it.texto)) }) {
-            return Veredicto(if (contexto.modoAbierto) Permiso.LIBRE else Permiso.PREGUNTAR, Motivo.DELICADO)
+            return Veredicto(if (contexto.delicadoLibre) Permiso.LIBRE else Permiso.PREGUNTAR, Motivo.DELICADO)
         }
         return propio
     }
@@ -249,7 +278,7 @@ object PoliticaAcciones {
     fun peor(a: Veredicto, b: Veredicto): Veredicto = if (b.permiso.ordinal > a.permiso.ordinal) b else a
 
     /** Solo por el texto del elemento (la segunda llave del servicio lo vuelve a mirar con el nodo fresco). */
-    fun porRotulo(texto: String, sensible: Boolean, modoAbierto: Boolean): Veredicto {
+    fun porRotulo(texto: String, sensible: Boolean, modoAbierto: Boolean, delicadoLibre: Boolean = modoAbierto): Veredicto {
         if (sensible) return Veredicto(Permiso.BLOQUEADO, Motivo.CLAVE)
         val t = normal(texto)
         // Sin nombre («➤», «✓», un ícono, «[botón sin texto]»): en Modo seguro no se adivina qué hace.
@@ -260,7 +289,7 @@ object PoliticaAcciones {
             if (pantallaClave.containsMatchIn(t)) return Veredicto(Permiso.BLOQUEADO, Motivo.CLAVE)
             if (seguridad.containsMatchIn(t)) return Veredicto(Permiso.BLOQUEADO, Motivo.SISTEMA)
             if (delicado.containsMatchIn(t)) {
-                return Veredicto(if (modoAbierto) Permiso.LIBRE else Permiso.PREGUNTAR, Motivo.DELICADO)
+                return Veredicto(if (delicadoLibre) Permiso.LIBRE else Permiso.PREGUNTAR, Motivo.DELICADO)
             }
         }
         return libre
@@ -293,24 +322,45 @@ object PoliticaAcciones {
     }
 }
 
-/** Una app del lanzador (lo que devuelve PackageManager; aquí sin Android). */
-data class AppInstalada(val etiqueta: String, val paquete: String)
+/**
+ * Una app del lanzador (lo que devuelve PackageManager o LauncherApps; aquí sin Android). [otroPerfil]: está en otro
+ * perfil de la persona (trabajo, Dual Messenger…); con el mismo nombre se prefiere la del perfil principal.
+ */
+data class AppInstalada(val etiqueta: String, val paquete: String, val otroPerfil: Boolean = false)
 
 /** «Abre WhatsApp», «entra a Mensajes»: qué app del lanzador es. Puro. */
 object BuscarApp {
     const val MAXIMO_NOMBRE = 40
+    /** 1.3.0 · Cuántas apps parecidas se dicen cuando no se encuentra una. */
+    const val PARECIDAS = 3
 
-    /** Nombres de siempre en los dos idiomas (lo que dice la persona → cómo se llama la app). */
+    /** Nombres de siempre en los dos idiomas (lo que dice la persona → cómo se llama la app), del más al menos probable. */
     private val sinonimos: Map<String, List<String>> = mapOf(
         "mensajes" to listOf("mensajes", "messages", "samsung messages", "mensajes de google"),
         "mensaje" to listOf("mensajes", "messages"),
         "messages" to listOf("messages", "mensajes"),
         "sms" to listOf("mensajes", "messages"),
-        "whatsapp" to listOf("whatsapp"),
-        "guasap" to listOf("whatsapp"),
-        "wasap" to listOf("whatsapp"),
-        "whatsap" to listOf("whatsapp"),
-        "watsap" to listOf("whatsapp"),
+        // 1.3.0 · WhatsApp como lo escribe el dictado («whats app» pierde el «app» al limpiar, «guasa», «wasa»…). Si
+        // solo está WhatsApp Business (en Samsung se llama «WA Business»), también vale; la normal va primero.
+        "whatsapp" to listOf("whatsapp", "wa business", "whatsapp business"),
+        "guasap" to listOf("whatsapp", "wa business"),
+        "guassap" to listOf("whatsapp", "wa business"),
+        "guasa" to listOf("whatsapp", "wa business"),
+        "guasapp" to listOf("whatsapp", "wa business"),
+        "wasap" to listOf("whatsapp", "wa business"),
+        "wassap" to listOf("whatsapp", "wa business"),
+        "wasa" to listOf("whatsapp", "wa business"),
+        "whatsap" to listOf("whatsapp", "wa business"),
+        "watsap" to listOf("whatsapp", "wa business"),
+        "watsapp" to listOf("whatsapp", "wa business"),
+        "whats" to listOf("whatsapp", "wa business"),
+        "wats" to listOf("whatsapp", "wa business"),
+        "uasap" to listOf("whatsapp", "wa business"),
+        "what s up" to listOf("whatsapp", "wa business"),
+        "whatsapp business" to listOf("whatsapp business", "wa business"),
+        "whats business" to listOf("whatsapp business", "wa business"),
+        "wa business" to listOf("wa business", "whatsapp business"),
+        "whatsapp negocios" to listOf("whatsapp business", "wa business"),
         "correo" to listOf("gmail", "correo", "email", "outlook", "proton mail"),
         "email" to listOf("gmail", "email", "correo", "outlook"),
         "mail" to listOf("gmail", "email", "correo"),
@@ -337,6 +387,9 @@ object BuscarApp {
         "play store" to listOf("play store", "google play store"),
         "musica" to listOf("youtube music", "spotify", "musica", "music"),
         "notas" to listOf("samsung notes", "notas", "keep notes", "notes"),
+        "telegrama" to listOf("telegram"),
+        "yutub" to listOf("youtube"),
+        "youtub" to listOf("youtube"),
     )
 
     private val articulos = Regex("""^(?:(?:la|el|los|las|mi|mis|the|my|app|aplicacion|application|de|del|a|al|en)\s+)+""")
@@ -345,37 +398,181 @@ object BuscarApp {
     fun limpiarNombre(nombre: String): String =
         PoliticaAcciones.normal(nombre).replace(articulos, "").replace(alFinal, "").trim()
 
-    /** La app que mejor encaja con [pedido], sin la propia ([propio]). null si nada encaja de verdad. */
-    fun mejor(pedido: String, apps: List<AppInstalada>, propio: String = ""): AppInstalada? {
+    /** Sin espacios: «whats app» y «WhatsApp» quedan iguales. */
+    private fun junto(texto: String) = texto.replace(" ", "")
+
+    /**
+     * Las formas de buscar [pedido], de la más fiel a la menos (el índice resta un poco al desempatar): lo dicho, lo
+     * dicho todo junto (sin quitar «app»: «whats app» → «whatsapp») y sus sinónimos.
+     */
+    private fun variantes(pedido: String): List<String> {
         val buscado = limpiarNombre(pedido).take(MAXIMO_NOMBRE)
-        if (buscado.length < 2) return null
-        val variantes = LinkedHashSet<String>().apply {
+        if (buscado.length < 2) return emptyList()
+        val juntoConApp = junto(PoliticaAcciones.normal(pedido).replace(articulos, "")).take(MAXIMO_NOMBRE)
+        return LinkedHashSet<String>().apply {
             add(buscado)
-            sinonimos[buscado]?.let(::addAll)
-        }
-        var elegida: AppInstalada? = null
-        var puntos = 0
+            add(junto(buscado))
+            if (juntoConApp.length >= 2) add(juntoConApp)
+            for (clave in listOf(buscado, junto(buscado), juntoConApp)) sinonimos[clave]?.let(::addAll)
+        }.toList()
+    }
+
+    /**
+     * 1.3.0 · Qué app encaja con lo dicho. [Una]: la elegida y sus [Una.puntos] (100 = el nombre exacto; menos de
+     * [PUNTOS_SEGUROS] = parecido, no exacto). [Empate]: dos o más apps distintas encajan igual de poco («insta» →
+     * Instagram e Instacart): se pregunta cuál. [Ninguna]: nada encaja de verdad.
+     */
+    sealed class Eleccion {
+        data class Una(val app: AppInstalada, val puntos: Int) : Eleccion()
+        data class Empate(val apps: List<AppInstalada>) : Eleccion()
+        data object Ninguna : Eleccion()
+    }
+
+    /** Desde este puntaje el nombre encaja de verdad (exacto, todo junto, al comienzo o como palabra). */
+    const val PUNTOS_SEGUROS = 60
+    /** Por debajo de este puntaje un empate entre apps distintas se pregunta. */
+    private const val PUNTOS_EMPATE = 80
+
+    fun elegir(pedido: String, apps: List<AppInstalada>, propio: String = ""): Eleccion {
+        val variantes = variantes(pedido)
+        if (variantes.isEmpty()) return Eleccion.Ninguna
+        data class Candidata(val app: AppInstalada, val puntos: Int, val orden: Int)
+        val candidatas = ArrayList<Candidata>()
         for (app in apps) {
             if (app.paquete.isBlank() || (propio.isNotEmpty() && app.paquete == propio)) continue
             val etiqueta = PoliticaAcciones.normal(app.etiqueta)
             if (etiqueta.isEmpty()) continue
-            val p = variantes.maxOf { v -> puntaje(v, etiqueta) }
-            if (p > puntos || (p == puntos && p > 0 && elegida != null && etiqueta.length < PoliticaAcciones.normal(elegida.etiqueta).length)) {
-                puntos = p
-                elegida = app
+            var p = 0
+            var o = Int.MIN_VALUE
+            variantes.forEachIndexed { i, v ->
+                val crudo = puntaje(v, etiqueta)
+                if (crudo > 0 && crudo * 100 - i > o) { o = crudo * 100 - i; p = crudo }
             }
+            if (p >= MINIMO) candidatas += Candidata(app, p, o)
         }
-        return if (puntos >= MINIMO) elegida else null
+        if (candidatas.isEmpty()) return Eleccion.Ninguna
+        val mejorOrden = candidatas.maxOf { it.orden }
+        val arriba = candidatas.filter { it.orden == mejorOrden }
+        var elegida = arriba.first()
+        for (c in arriba.drop(1)) if (desempate(c.app, elegida.app)) elegida = c
+        val distintas = arriba.distinctBy { it.app.paquete }
+        if (elegida.puntos < PUNTOS_EMPATE && distintas.size > 1) {
+            // Por paquete, la del perfil principal (la que se abriría).
+            return Eleccion.Empate(distintas.map { d -> arriba.filter { it.app.paquete == d.app.paquete }
+                .reduce { x, y -> if (desempate(y.app, x.app)) y else x }.app })
+        }
+        return Eleccion.Una(elegida.app, elegida.puntos)
+    }
+
+    /** La app que mejor encaja con [pedido], sin la propia ([propio]). null si nada encaja de verdad o hay empate. */
+    fun mejor(pedido: String, apps: List<AppInstalada>, propio: String = ""): AppInstalada? =
+        (elegir(pedido, apps, propio) as? Eleccion.Una)?.app
+
+    /** Salud, citas y parejas: no se dicen en voz alta ni se abren por un nombre solo parecido sin «sí». */
+    private val intimas = Regex(
+        """(?<![\p{L}\p{N}])(?:salud|health|medic\w*|clinic\w*|clinica|hospital|farmacia|pharmacy|doctor|terapia|therapy|""" +
+            """mychart|tinder|bumble|hinge|grindr|okcupid|badoo|match|citas|dating)(?![\p{L}\p{N}])""",
+    )
+    private val paquetesIntimos = listOf("tinder", "bumble", "hinge", "grindr", "okcupid", "badoo", "match.android",
+        "mychart", "epic.mychart", "health", "salud", "pharmacy", "cvs", "walgreens", "goodrx", "teladoc")
+
+    /** ¿Es una app de salud o de citas (por su nombre o su paquete)? */
+    fun esIntima(app: AppInstalada): Boolean =
+        intimas.containsMatchIn(PoliticaAcciones.normal(app.etiqueta)) ||
+            paquetesIntimos.any { it in app.paquete.lowercase() }
+
+    /** ¿Es delicada para decirla en voz alta o abrirla con un nombre dudoso? (Dinero, sistema, claves, la propia, salud, citas.) */
+    fun delicada(app: AppInstalada, extra: Set<String> = emptySet()): Boolean =
+        PoliticaAcciones.abrir(app.paquete, porIA = true, extra = extra).permiso != PoliticaAcciones.Permiso.LIBRE || esIntima(app)
+
+    /**
+     * 1.3.0 (revisión) · Un nombre solo PARECIDO (menos de [PUNTOS_SEGUROS]) que cae en una app delicada pide el «sí»
+     * aunque lo haya dicho la persona (también con el oído vivo): «Chaste» no debe abrir el banco sin preguntar.
+     */
+    fun pideSi(puntos: Int, app: AppInstalada, extra: Set<String> = emptySet()): Boolean =
+        puntos < PUNTOS_SEGUROS && delicada(app, extra)
+
+    /** Con el mismo puntaje: la del perfil principal antes que la de otro perfil; luego el nombre más corto. */
+    private fun desempate(nueva: AppInstalada, actual: AppInstalada): Boolean {
+        if (nueva.otroPerfil != actual.otroPerfil) return !nueva.otroPerfil
+        return PoliticaAcciones.normal(nueva.etiqueta).length < PoliticaAcciones.normal(actual.etiqueta).length
+    }
+
+    /** Por debajo de este parecido (0 a 1) una app no se nombra como «parecida». */
+    const val PARECIDO_MINIMO = 0.35
+
+    /**
+     * 1.3.0 · Cuando no se encuentra: los nombres (como se ven) de las [cuantas] apps que de verdad se parecen a
+     * [pedido] (al menos [PARECIDO_MINIMO]), sin la propia, sin repetidos y NUNCA las delicadas ([delicada]: dinero,
+     * sistema, claves, salud, citas), tapados con [OcultarDatos] y cortos. Se dicen en voz y quedan en la memoria del
+     * teléfono mientras dura la guía.
+     */
+    fun parecidas(pedido: String, apps: List<AppInstalada>, propio: String = "", cuantas: Int = PARECIDAS,
+        extra: Set<String> = emptySet()): List<String> {
+        val variantes = variantes(pedido).map(::junto).filter { it.length >= 2 }
+        if (variantes.isEmpty()) return emptyList()
+        return apps.asSequence()
+            .filter { it.paquete.isNotBlank() && (propio.isEmpty() || it.paquete != propio) && !delicada(it, extra) }
+            .map { it to junto(PoliticaAcciones.normal(it.etiqueta)) }
+            .filter { it.second.isNotEmpty() }
+            .map { (app, etiqueta) -> app to variantes.maxOf { parecido(it, etiqueta) } }
+            .filter { it.second >= PARECIDO_MINIMO }
+            .sortedByDescending { it.second }
+            .map { OcultarDatos.limpiar(it.first.etiqueta.replace(Regex("""\s+"""), " ").trim()).take(MAXIMO_NOMBRE).trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .take(cuantas)
+            .toList()
+    }
+
+    /** Parecido de 0 a 1 entre dos nombres sin espacios (pares de letras en común, coeficiente de Dice). */
+    internal fun parecido(a: String, b: String): Double {
+        if (a == b) return 1.0
+        if (a.length < 2 || b.length < 2) return if (a.isNotEmpty() && b.startsWith(a)) 0.5 else 0.0
+        val pares = HashMap<String, Int>()
+        for (i in 0 until a.length - 1) pares.merge(a.substring(i, i + 2), 1, Int::plus)
+        var comunes = 0
+        for (i in 0 until b.length - 1) {
+            val par = b.substring(i, i + 2)
+            val n = pares[par] ?: 0
+            if (n > 0) { comunes++; pares[par] = n - 1 }
+        }
+        return 2.0 * comunes / (a.length - 1 + b.length - 1)
     }
 
     private const val MINIMO = 40
 
-    private fun puntaje(buscado: String, etiqueta: String): Int = when {
-        etiqueta == buscado -> 100
-        etiqueta.startsWith("$buscado ") -> 80
-        Regex("""(?<![\p{L}\p{N}])${Regex.escape(buscado)}(?![\p{L}\p{N}])""").containsMatchIn(etiqueta) -> 60
-        buscado.length >= 4 && Regex("""(?<![\p{L}\p{N}])${Regex.escape(etiqueta)}(?![\p{L}\p{N}])""").containsMatchIn(buscado) -> 40
-        else -> 0
+    private fun puntaje(buscado: String, etiqueta: String): Int {
+        val juntoB = junto(buscado)
+        val juntoE = junto(etiqueta)
+        return when {
+            etiqueta == buscado -> 100
+            juntoE == juntoB && juntoB.length >= 3 -> 95 // «Whats App» o «You Tube»
+            etiqueta.startsWith("$buscado ") -> 80
+            Regex("""(?<![\p{L}\p{N}])${Regex.escape(buscado)}(?![\p{L}\p{N}])""").containsMatchIn(etiqueta) -> 60
+            // «insta» → «Instagram»: el comienzo, todo junto (4 letras o más).
+            juntoB.length >= 4 && juntoE.startsWith(juntoB) -> 50
+            // Una letra de más o de menos («whatsap», «telegran»); dos en nombres largos.
+            juntoB.length >= 5 && distancia(juntoB, juntoE) <= (if (juntoB.length >= 8) 2 else 1) -> 45
+            buscado.length >= 4 && Regex("""(?<![\p{L}\p{N}])${Regex.escape(etiqueta)}(?![\p{L}\p{N}])""").containsMatchIn(buscado) -> 40
+            else -> 0
+        }
+    }
+
+    /** Distancia de edición (Levenshtein), cortada: solo importa si es pequeña. */
+    internal fun distancia(a: String, b: String): Int {
+        if (kotlin.math.abs(a.length - b.length) > 2) return 3
+        var previa = IntArray(b.length + 1) { it }
+        for (i in 1..a.length) {
+            val actual = IntArray(b.length + 1)
+            actual[0] = i
+            for (j in 1..b.length) {
+                val costo = if (a[i - 1] == b[j - 1]) 0 else 1
+                actual[j] = minOf(previa[j] + 1, actual[j - 1] + 1, previa[j - 1] + costo)
+            }
+            previa = actual
+        }
+        return previa[b.length]
     }
 }
 
@@ -449,7 +646,7 @@ object Revalidar {
         if (contrasena) return ResultadoAccion.Estado.BLOQUEADA
         var veredicto = PoliticaAcciones.tocar(fresco, pantallaFresca, contexto)
         if (destino != null && destino != fresco.texto) {
-            veredicto = PoliticaAcciones.peor(veredicto, PoliticaAcciones.porRotulo(destino, false, contexto.modoAbierto)
+            veredicto = PoliticaAcciones.peor(veredicto, PoliticaAcciones.porRotulo(destino, false, contexto.modoAbierto, contexto.delicadoLibre)
                 .let { if (it.motivo == PoliticaAcciones.Motivo.SIN_NOMBRE) PoliticaAcciones.Veredicto(PoliticaAcciones.Permiso.LIBRE, it.motivo) else it })
         }
         return when (veredicto.permiso) {
@@ -459,10 +656,65 @@ object Revalidar {
         }
     }
 
+    /**
+     * 1.3.0 · La segunda llave para «Buscar» con la tecla del teclado ([AccionPantalla.Enviar]). [enCampo]: lo que el
+     * campo fresco dice ahora; [esperado]: lo que escribió la guía. [pistas]: rótulo, pista y descripción del campo.
+     * Solo se envía si es el mismo campo de dirección o búsqueda, con lo mismo escrito, editable, sin contraseña, sin
+     * rótulo de mensaje, en una ventana que se puede tocar y sin pantalla de claves o de dinero.
+     */
+    fun enviar(
+        esperado: String,
+        enCampo: String?,
+        editable: Boolean,
+        contrasena: Boolean,
+        pistas: String,
+        ventana: PoliticaPantalla.Decision,
+        pantallaFresca: List<Visible>,
+        contexto: ContextoPantalla,
+    ): ResultadoAccion.Estado {
+        if (contrasena) return ResultadoAccion.Estado.BLOQUEADA
+        if (ventana != PoliticaPantalla.Decision.LEER) return ResultadoAccion.Estado.BLOQUEADA
+        if (!EscrituraWeb.campoEsWeb(pistas) || EscrituraWeb.campoEsMensaje(pistas)) return ResultadoAccion.Estado.BLOQUEADA
+        if (PoliticaAcciones.pantalla(contexto, pantallaFresca) != PoliticaAcciones.Motivo.NINGUNO) return ResultadoAccion.Estado.BLOQUEADA
+        if (!editable || enCampo == null || enCampo.trim() != esperado.trim()) return ResultadoAccion.Estado.NO_SE_PUDO
+        return ResultadoAccion.Estado.HECHO
+    }
+
     /** El centro de uno cae dentro del otro (tolera que la pantalla se movió un poquito, no que sea otra fila). */
     fun mismoLugar(antes: Limites?, ahora: Limites?): Boolean {
         if (antes == null || ahora == null || antes.isEmpty || ahora.isEmpty) return false
         fun dentro(x: Int, y: Int, l: Limites) = x >= l.left && x < l.right && y >= l.top && y < l.bottom
         return dentro(ahora.centerX(), ahora.centerY(), antes) && dentro(antes.centerX(), antes.centerY(), ahora)
+    }
+}
+
+/**
+ * 1.3.0 · Si la tecla «Buscar» del teclado no sirvió: el botón visible de buscar («Buscar», «Search» o la lupa con su
+ * descripción) junto al campo [campo] (como mucho [DISTANCIA] elementos antes o después: nunca un botón lejano de otra
+ * parte de la pantalla). «Ir», «Go» o «Enter» solo en navegadores conocidos ([NAVEGADORES]), donde ese botón es el de la
+ * barra de direcciones (en otras apps un «GO» puede significar otra cosa). Solo botones, con el rótulo
+ * exacto. Tocarlo pasa por [PoliticaAcciones] como cualquier toque. Puro.
+ */
+object BotonBuscar {
+    const val DISTANCIA = 3
+
+    val NAVEGADORES: Set<String> = setOf(
+        "com.android.chrome", "com.chrome.beta", "com.chrome.dev", "com.sec.android.app.sbrowser",
+        "com.sec.android.app.sbrowser.beta", "org.mozilla.firefox", "org.mozilla.firefox_beta", "com.brave.browser",
+        "com.microsoft.emmx", "com.opera.browser", "com.duckduckgo.mobile.android", "com.google.android.googlequicksearchbox",
+    )
+
+    private val buscar = setOf(
+        "buscar", "busca", "search", "lupa", "buscar en google", "search google", "google search", "iniciar busqueda",
+        "start search", "submit search", "buscar ahora", "search now",
+    )
+    private val ir = setOf("ir", "go", "enter", "intro", "ir a la pagina", "go to page")
+
+    fun de(elementos: List<Visible>, campo: Int, paquete: String = ""): Visible? {
+        val navegador = paquete.trim().lowercase() in NAVEGADORES
+        return elementos.filter {
+            it.tocable && !it.esCampo && !it.sensible && kotlin.math.abs(it.indice - campo) <= DISTANCIA &&
+                PoliticaAcciones.normal(it.texto).let { t -> t in buscar || (navegador && t in ir) }
+        }.minByOrNull { (if (it.indice > campo) it.indice - campo else (campo - it.indice) * 2 + 1) }
     }
 }

@@ -73,6 +73,8 @@ enum class InterruptorDelicado(
         pantallaPropia = true,
     ),
     BURBUJA("Ajustes", R.string.tkv_burbuja, listOf(R.string.tkv_burbuja_info)),
+    /** 1.3.0 · Oído vivo de la guía (modo live): micrófono abierto entre tareas durante la sesión. */
+    ESCUCHA_VIVA("Ajustes", R.string.tkv_vivo, listOf(R.string.tkv_vivo_riesgo)),
     AUTOLLENADO("Ajustes", R.string.tka_autollenado, listOf(R.string.tka_autollenado_info, R.string.tka_autollenado_portapapeles)),
     CAPTURAS("Ajustes", R.string.tka_capturas, listOf(R.string.tka_capturas_info)),
     USAR_INTERNET("Internet y claves", R.string.tkn_usar, listOf(R.string.tkn_aviso, R.string.tkn_gratis_aviso, R.string.tkn_gasto_aviso)),

@@ -95,4 +95,42 @@ class ReglasModoAbiertoTest {
         assertFalse(ajustes.burbujaGuia)
         assertFalse(ajustes.modoAbierto("1.2.0-beta"))
     }
+
+    // ---------------- 1.3.0 ----------------
+
+    private fun preferencias12() = PreferenciasDePrueba().apply {
+        edit().putBoolean(AjustesGuia.GUIA, true).putBoolean(AjustesGuia.AVISO, true)
+            .putBoolean(AjustesGuia.ABIERTO, true).putString(AjustesGuia.ACEPTO, "1.2")
+            .putBoolean(AjustesGuia.VIVA, true) // por si acaso: la 1.2 no tenía este ajuste
+            .putBoolean(AjustesGuia.MIGRADO_120, true).apply()
+    }
+
+    @Test fun alActualizarDe12A13ElModoLiveYElModoAbiertoQuedanApagados() {
+        val p = preferencias12()
+        val ajustes = AjustesGuia(p)
+        assertFalse("«Escuchar entre tareas» se vuelve a encender con su «¿Seguro?»", ajustes.escuchaViva)
+        assertFalse(ajustes.modoAbiertoGuardado)
+        assertFalse(ajustes.modoAbierto("1.3.0-beta"))
+        assertEquals("", ajustes.aceptoRiesgoVersion)
+        assertTrue("la guía de la 1.2 ya pasó por su «¿Seguro?»: no se apaga", ajustes.guiaEncendida)
+        assertTrue(ajustes.avisoGuiaVisto)
+        assertTrue(p.getBoolean(AjustesGuia.MIGRADO_130, false))
+    }
+
+    @Test fun laMigracionDe13CorreUnaSolaVez() {
+        val p = preferencias12()
+        val ajustes = AjustesGuia(p)
+        assertFalse("ya migró al crearlos", ajustes.migrar())
+        ajustes.escuchaViva = true
+        ajustes.encenderModoAbierto("1.3.0-beta")
+        val otra = AjustesGuia(p)
+        assertTrue(otra.escuchaViva)
+        assertTrue(otra.modoAbierto("1.3.0-beta"))
+    }
+
+    @Test fun enUnaInstalacionNuevaElModoLiveVieneApagado() {
+        val ajustes = AjustesGuia(PreferenciasDePrueba())
+        assertFalse(ajustes.escuchaViva)
+        assertFalse(ajustes.modoAbierto("1.3.0-beta"))
+    }
 }

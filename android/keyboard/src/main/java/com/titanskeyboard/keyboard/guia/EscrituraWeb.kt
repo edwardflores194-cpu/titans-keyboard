@@ -31,11 +31,31 @@ object EscrituraWeb {
     private val telefono = Regex("""(?:\d[ \-.()]?){7,}""")
     private val correo = Regex("""[^\s@]+@[^\s@]+\.[^\s@]+""")
 
-    /** ¿La etiqueta (texto, pista o descripción) del campo dice que es de dirección web o de búsqueda? */
+    /**
+     * ¿La pista o la descripción del campo dice que es de dirección web o de búsqueda? 1.3.0 (revisión): se mira SOLO
+     * el rótulo ([rotuloDeCampo]), nunca lo que el campo ya tiene escrito (un borrador que dice «buscar» en un chat no
+     * vuelve el chat un campo de búsqueda). Las cajas de asistentes («Pregunta a Meta AI o busca») no son web.
+     */
     fun campoEsWeb(etiqueta: String): Boolean {
-        val baja = etiqueta.lowercase(Locale.ROOT)
-        return pistasCampoWeb.any { it in baja }
+        val rotulo = rotuloDeCampo(etiqueta)
+        val baja = rotulo.lowercase(Locale.ROOT)
+        return pistasCampoWeb.any { it in baja } && !campoDeAsistente(rotulo)
     }
+
+    /**
+     * El rótulo de un campo tal como lo lee la guía («[campo] Buscar en YouTube = lo escrito»): solo la pista y la
+     * descripción, sin « = » y lo que el campo ya tiene escrito.
+     */
+    fun rotuloDeCampo(etiqueta: String): String = etiqueta.substringBefore(" = ")
+
+    /** Cajas para hablarle a una IA (Meta AI, Gemini, ChatGPT…): lo escrito ahí es un mensaje, no una búsqueda. */
+    private val asistente = Regex(
+        """(?<![\p{L}\p{N}])(?:meta ai|ask|ask anything|pregunta|preguntale|preguntar|gemini|chatgpt|chat gpt|copilot|""" +
+            """asistente|assistant|bixby|alexa|siri|claude|perplexity|grok|ia|ai)(?![\p{L}\p{N}])""",
+    )
+
+    /** ¿El rótulo es de una caja para preguntarle a una IA o a un asistente? */
+    fun campoDeAsistente(etiqueta: String): Boolean = asistente.containsMatchIn(plano(rotuloDeCampo(etiqueta)))
 
     /** El anfitrión de una dirección web segura de escribir, o null si no lo es. */
     fun anfitrionDe(texto: String): String? {
@@ -92,6 +112,55 @@ object EscrituraWeb {
     fun decidir(texto: String, etiquetaCampo: String, meta: String): Destino =
         if (campoEsWeb(etiquetaCampo) && (esUrl(texto) || esBusqueda(texto)) && dichoPorLaPersona(texto, meta)) Destino.ESCRIBIR
         else Destino.PANEL
+
+    // ---------------- 1.3.0 · Presionar «Buscar» o «Ir» tras escribir ----------------
+
+    /** Verbos de buscar (sin acentos ni mayúsculas). «Buscador» o «búsqueda» solos NO piden buscar. */
+    private val verboBuscar = Regex(
+        """(?<![\p{L}\p{N}])(?:busca|buscar|buscalo|buscala|buscalos|buscalas|buscame|busque|busques|buscas|buscando|""" +
+            """search|searching|find|look up|lookup|googlea|googlealo|googlear|encuentra|encuentrame|encontrar)(?![\p{L}\p{N}])""",
+    )
+
+    /** Ir a una dirección («ve a amazon.com», «go to google.com»): solo cuenta si lo escrito es una dirección. */
+    private val verboIr = Regex(
+        """(?<![\p{L}\p{N}])(?:ve a|ve al|vete a|ir a|ir al|entra a|entra al|entra en|entrar a|abre|abreme|abrir|visita|""" +
+            """navega a|llevame a|go to|open|visit|navigate to|take me to)(?![\p{L}\p{N}])""",
+    )
+
+    /**
+     * Rótulos de un campo de mensaje, comentario o publicación: ahí NUNCA se presiona nada (aunque diga «buscar»). Con
+     * dudas («Buscar mensajes»), también: mejor no enviar que enviar algo que no era una búsqueda.
+     */
+    private val pistasMensaje = listOf(
+        "meta ai", "pregunta", "gemini", "chatgpt", "copilot", "asistente", "assistant",
+        "mensaje", "message", "chat", "responder", "reply", "comentario", "comment", "publica", "post", "tweet",
+        "escribe algo", "write something", "que estas pensando", "on your mind", "caption", "descripcion", "description",
+        "nota", "note", "correo", "email", "asunto", "subject", "para:", "to:",
+    )
+
+    /** ¿El rótulo del campo dice que es de un mensaje, comentario o publicación? */
+    fun campoEsMensaje(etiqueta: String): Boolean {
+        val baja = plano(etiqueta)
+        return pistasMensaje.any { it in baja } || campoDeAsistente(etiqueta)
+    }
+
+    /**
+     * ¿La [meta] de la persona pide BUSCAR (o IR a una dirección) lo que se escribió ([texto])? Buscar: un verbo de
+     * buscar en la meta. Ir: un verbo de ir o abrir, y solo si [texto] es una dirección web.
+     */
+    fun pideEnviar(texto: String, meta: String): Boolean {
+        val m = plano(meta).replace(Regex("""[^\p{L}\p{N}.]+"""), " ")
+        if (verboBuscar.containsMatchIn(m)) return true
+        return esUrl(texto.trim()) && verboIr.containsMatchIn(m)
+    }
+
+    /**
+     * Tras escribir [texto] en el campo [etiquetaCampo]: ¿la guía presiona «Buscar» o «Ir» sola? Solo si se escribió
+     * de verdad (el campo es de dirección o búsqueda y [decidir] dijo ESCRIBIR), el campo no es de un mensaje y la
+     * meta lo pidió. Lo de los chats y borradores sigue yendo al teclado, nunca se envía.
+     */
+    fun enviarTrasEscribir(texto: String, etiquetaCampo: String, meta: String): Boolean =
+        decidir(texto, etiquetaCampo, meta) == Destino.ESCRIBIR && !campoEsMensaje(etiquetaCampo) && pideEnviar(texto, meta)
 
     private fun plano(texto: String): String =
         Normalizer.normalize(texto.lowercase(Locale.ROOT), Normalizer.Form.NFD).replace(Regex("""\p{M}+"""), "")

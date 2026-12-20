@@ -31,4 +31,24 @@
     <!-- v1.2.0 · Guide bubble. -->
     <string name="tkv_burbuja">Guide bubble</string>
     <string name="tkv_burbuja_info">Off by default. A gold circle with a “T” that floats on the screen while the Screen guide is on. Tap it to open the guide’s menu; drag it to move it. It hides while the keyboard is showing and while the phone is locked.</string>
+    <!-- v1.3.0 · Guide conversation mode -->
+    <string name="tkv_sesion">Conversation with the guide</string>
+    <string name="tkv_sesion_info">The gold arrow (the Accessibility shortcut) or the guide bubble opens the guide: tap it and tell it what to do. After each task it asks “What’s next?”: tap the shortcut and talk to it again, or turn on “Listen between tasks” and it listens by itself.</string>
+    <string name="tkv_sesion_duracion">Maximum length of each session</string>
+    <string name="tkv_sesion_duracion_info">At the limit it says “I’m disconnecting”. It also disconnects with “stop” or “I’m done”, or when you tap the shortcut while it’s thinking or acting; after 60 seconds without you tapping the shortcut (with “Listen between tasks”, after the silence you choose).</string>
+    <string name="tkv_sesion_min">%1$d minutes</string>
+    <string name="tkv_sesion_pips">Sound cues (beep)</string>
+    <string name="tkv_sesion_pips_info">A high beep when it starts listening and a lower one when it stops listening or disconnects. They are generated on the phone; nothing is recorded.</string>
+    <string name="tkv_sesion_resumen">Up to %1$d minutes · Beep %2$s</string>
+    <string name="tkv_sesion_pip_si">on</string>
+    <string name="tkv_sesion_pip_no">off</string>
+    <!-- v1.3.0 · Live listening -->
+    <string name="tkv_vivo">Listen between tasks</string>
+    <string name="tkv_vivo_info">Off by default. When on, one tap on the shortcut opens the session and the keyboard listens between tasks without tapping again. It ends with “stop” or “I’m done”, with “Stop” in the notification, by tapping the shortcut, after the silence you choose or at the session limit. Ask for “read my screen” and “translate it” by voice. The audio never leaves the phone and isn’t saved; the text it understands goes to the AI you connected, someone else’s voice can give it commands and sensitive actions always ask “yes”.</string>
+    <string name="tkv_vivo_riesgo">During the session the microphone stays open between tasks: you’ll see Android’s green dot and the “Guide listening” notification with “Stop”, and it uses more battery. The audio never leaves the phone and isn’t saved, but the TEXT it understands does go to the AI you connected, along with the screen. Someone else’s voice (another person, the TV) can give it commands; so in this session sensitive actions (send, delete, call, post, confirm, allow…) always ask “yes”, even in Open mode, and the “yes” only counts right after the question. It works better with headphones.</string>
+    <string name="tkv_vivo_silencio">Disconnect after silence</string>
+    <string name="tkv_vivo_silencio_info">Between tasks, with the microphone open, if it hears nothing for this long it says “I’m disconnecting”. When the guide is waiting for you to tap or type something, it’s a fixed 60 seconds. Only applies with “Listen between tasks”.</string>
+    <string name="tkv_vivo_seg">%1$d seconds</string>
+    <string name="tkv_vivo_si">Listens between tasks</string>
+    <string name="tkv_vivo_no">One tap per task</string>
 </resources>

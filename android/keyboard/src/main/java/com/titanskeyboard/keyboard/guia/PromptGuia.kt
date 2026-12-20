@@ -68,8 +68,13 @@ object PromptGuia {
             "- Nunca pidas ni repitas contraseñas, claves, códigos, números de cuenta, de tarjeta o de Seguro Social, " +
             "ni fechas de nacimiento. Cuando haga falta escribir información de la persona, usa «escribir» con el " +
             "campo y dile «Aquí escribe tu información» (sin dar el dato).\n" +
+            "- Para abrir una app usa «abrir_app» con su nombre aunque su ícono NO se vea en la pantalla (puede estar " +
+            "dentro de una carpeta, en la barra de abajo o en otra página): la app la busca entre todas las instaladas. " +
+            "No busques el ícono ni abras carpetas para eso.\n" +
             "- Si la meta es abrir una página web o buscar algo y hay un campo de dirección o de búsqueda, usa " +
-            "«escribir» y pon en \"texto\" SOLO la dirección o la búsqueda que la persona dijo en su meta.\n" +
+            "«escribir» y pon en \"texto\" SOLO la dirección o la búsqueda que la persona dijo en su meta. Si la " +
+            "persona pidió buscar o ir a esa dirección, la app presiona «Buscar» o «Ir» sola después de escribir (si " +
+            "sus reglas lo permiten): en el paso siguiente no lo vuelvas a escribir; mira si ya salieron los resultados.\n" +
             "- Si la meta pide redactar un mensaje, usa «escribir» con el campo del mensaje y pon el borrador en \"texto\".\n" +
             "- Si la pantalla está cargando o hay que esperar, usa «esperar». Si la meta ya se cumplió, «listo». " +
             "Si no ves cómo seguir o la pantalla no tiene lo necesario, «no_puedo» y di qué buscar.\n" +

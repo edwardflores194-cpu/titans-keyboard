@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- v1.3.0 · Live listening for the guide: the fixed notification during the session. -->
+    <string name="tkg_vivo_canal">Guide listening</string>
+    <string name="tkg_vivo_titulo">Guide listening</string>
+    <string name="tkg_vivo_texto">Tell me what to do. Say “stop” or tap Stop to finish.</string>
+    <string name="tkg_vivo_parar">Stop</string>
+</resources>

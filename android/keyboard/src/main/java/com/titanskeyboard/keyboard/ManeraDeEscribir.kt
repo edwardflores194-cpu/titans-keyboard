@@ -24,21 +24,69 @@ internal class ManeraDeEscribir(
     private val maxPalabras: Int = MAX_PALABRAS,
     private val maxPares: Int = MAX_PARES,
 ) {
+    /** Lo que ve la pantalla: la forma más escrita, el total de veces (todas sus formas) y el último día. */
     internal data class Palabra(val forma: String, val conteo: Int, val dia: Int) {
         /** v0.2.7 (corrección): la forma sin tildes, calculada una vez (no en cada tecla). */
         val plegada: String = plegar(forma)
     }
-    internal data class Par(val forma: String, val conteo: Int, val dia: Int)
 
-    /** clave (minúsculas, con acentos) → palabra. */
-    private val palabras = HashMap<String, Palabra>()
-    /** clave anterior → (clave siguiente → par). */
-    private val pares = HashMap<String, HashMap<String, Par>>()
-    private var totalPares = 0
+    /** 1.3.0 · Una forma escrita de verdad («esta» o «está») con sus propias veces. */
+    private class Variante(var forma: String, var conteo: Int, var dia: Int)
+
+    /**
+     * 1.3.0 · Todas las formas de una misma palabra sin tildes («esta» y «está»): se busca junta, pero cada forma
+     * lleva su conteo, así nunca se sugiere la tilde equivocada. Clave de cada forma: minúsculas CON tildes.
+     */
+    private class Entrada {
+        val variantes = LinkedHashMap<String, Variante>()
+        val total: Int get() = minOf(variantes.values.sumOf { it.conteo }, MAX_CONTEO)
+        val dia: Int get() = variantes.values.maxOf { it.dia }
+
+        /** La más escrita (empate: la más reciente; luego por orden alfabético, para que sea estable). */
+        fun principal(): Variante = variantes.values.sortedWith(
+            compareByDescending<Variante> { it.conteo }.thenByDescending { it.dia }.thenBy { it.forma },
+        ).first()
+
+        /**
+         * Si la persona escribió una tilde (p. ej. «est» no, «está» sí), la forma que empieza igual que lo tecleado;
+         * si no, la más escrita.
+         */
+        fun elegir(prefijo: String?): Variante {
+            if (prefijo != null) {
+                val tecleado = claveForma(prefijo)
+                if (tecleado != plegar(prefijo)) {
+                    variantes.values.filter { claveForma(it.forma).startsWith(tecleado) }
+                        .sortedWith(compareByDescending<Variante> { it.conteo }.thenByDescending { it.dia }.thenBy { it.forma })
+                        .firstOrNull()?.let { return it }
+                }
+            }
+            return principal()
+        }
+
+        fun sumar(forma: String, conteo: Int, dia: Int) {
+            val k = claveForma(forma)
+            val v = variantes[k]
+            if (v == null) variantes[k] = Variante(forma, minOf(conteo, MAX_CONTEO), dia)
+            else {
+                v.forma = forma
+                v.conteo = minOf(v.conteo + conteo, MAX_CONTEO)
+                v.dia = maxOf(v.dia, dia)
+            }
+        }
+    }
+
+    /** clave (minúsculas, sin tildes; la ñ sigue siendo ñ) → sus formas. */
+    private val palabras = HashMap<String, Entrada>()
+    /** forma anterior (minúsculas CON tildes) → (clave siguiente sin tildes → formas de la siguiente). */
+    private val pares = HashMap<String, HashMap<String, Entrada>>()
+    /** clave sin tildes de la anterior → formas anteriores guardadas («como» → {como, cómo}). */
+    private val anteriores = HashMap<String, HashSet<String>>()
     private var ultimoBarrido = Int.MIN_VALUE
 
     val cantidadPalabras: Int get() = palabras.size
-    val cantidadPares: Int get() = totalPares
+    /** Cuántas líneas de pares se guardan (cada forma de la siguiente cuenta una). */
+    val cantidadPares: Int get() = pares.values.sumOf { m -> m.values.sumOf { it.variantes.size } }
+    private val formasGuardadas: Int get() = palabras.values.sumOf { it.variantes.size }
 
     /**
      * Cuenta una palabra escrita. [anterior] es la palabra que iba justo antes (sin signo de por medio),
@@ -49,14 +97,13 @@ internal class ManeraDeEscribir(
         if (!FiltroAprendizaje.palabraSegura(palabra)) return false
         barrer(dia)
         val clave = clave(palabra)
-        val previa = palabras[clave]
-        val forma = formaNueva(palabra, alInicio, previa?.forma)
-        palabras[clave] = Palabra(forma, minOf((previa?.conteo ?: 0) + 1, MAX_CONTEO), dia)
+        val entrada = palabras.getOrPut(clave) { Entrada() }
+        val forma = formaNueva(palabra, alInicio, entrada.variantes[claveForma(palabra)]?.forma)
+        entrada.sumar(forma, 1, dia)
         if (anterior != null && FiltroAprendizaje.palabraSegura(anterior)) {
-            val delAnterior = pares.getOrPut(clave(anterior)) { HashMap() }
-            val par = delAnterior[clave]
-            if (par == null) totalPares++
-            delAnterior[clave] = Par(forma, minOf((par?.conteo ?: 0) + 1, MAX_CONTEO), dia)
+            val ka = claveForma(anterior)
+            pares.getOrPut(ka) { HashMap() }.getOrPut(clave) { Entrada() }.sumar(forma, 1, dia)
+            anteriores.getOrPut(clave(anterior)) { HashSet() } += ka
         }
         recortar()
         return true
@@ -66,96 +113,142 @@ internal class ManeraDeEscribir(
     fun completar(prefijo: String, maximo: Int = Prediccion.MAXIMO): List<String> {
         if (prefijo.isEmpty() || !prefijo.all(Char::isLetter)) return emptyList()
         val buscar = plegar(prefijo)
-        return palabras.values.asSequence()
-            .filter { it.conteo >= umbral && it.plegada.startsWith(buscar) && it.forma != prefijo }
-            .sortedWith(compareByDescending<Palabra> { it.conteo }.thenByDescending { it.dia }.thenBy { it.forma })
-            .take(maximo).map { it.forma }.toList()
+        // 1.3.0: sin ñ escrita, la n también vale por ñ («manan» → «mañana»), igual que en el diccionario grande.
+        val suelta = sinEnie(buscar)
+        val conEnie = suelta != buscar
+        return palabras.entries.asSequence()
+            .filter { (k, e) ->
+                e.total >= umbral && (if (conEnie) k.startsWith(buscar) else sinEnie(k).startsWith(suelta))
+            }
+            .map { (_, e) -> Triple(e.elegir(prefijo).forma, e.total, e.dia) }
+            .filter { it.first != prefijo }
+            .sortedWith(compareByDescending<Triple<String, Int, Int>> { it.second }.thenByDescending { it.third }.thenBy { it.first })
+            .take(maximo).map { it.first }.toList()
     }
 
-    /** Lo que el usuario suele escribir después de [anterior] (pares que llegaron a [umbralPar]). */
+    /**
+     * Lo que la persona suele escribir después de [anterior] (pares que llegaron a [umbralPar]). Primero los pares de
+     * esa forma exacta («está» → «bien»); si no hay, los de sus otras formas sin tildes («esta» o «como» sin tilde).
+     * De la siguiente se da la forma que de verdad escribió ahí.
+     */
     fun siguientes(anterior: String, maximo: Int = Prediccion.MAXIMO): List<String> {
         if (!FiltroAprendizaje.palabraSegura(anterior)) return emptyList()
-        val delAnterior = pares[clave(anterior)] ?: return emptyList()
-        return delAnterior.entries.asSequence()
-            .filter { it.value.conteo >= umbralPar }
-            .sortedWith(compareByDescending<Map.Entry<String, Par>> { it.value.conteo }.thenByDescending { it.value.dia }.thenBy { it.key })
-            .take(maximo).map { palabras[it.key]?.forma ?: it.value.forma }.toList()
+        fun lista(mapa: Map<String, Entrada>) = mapa.entries.asSequence()
+            .filter { it.value.total >= umbralPar }
+            .sortedWith(compareByDescending<Map.Entry<String, Entrada>> { it.value.total }.thenByDescending { it.value.dia }.thenBy { it.key })
+            .take(maximo).map { it.value.principal().forma }.toList()
+        val exacta = pares[claveForma(anterior)]?.let { lista(it) }.orEmpty()
+        if (exacta.isNotEmpty()) return exacta
+        val juntas = HashMap<String, Entrada>()
+        for (ka in anteriores[clave(anterior)].orEmpty()) for ((k, e) in pares[ka].orEmpty()) {
+            val destino = juntas.getOrPut(k) { Entrada() }
+            for (v in e.variantes.values) destino.sumar(v.forma, v.conteo, v.dia)
+        }
+        return lista(juntas)
     }
 
     /** Para la pantalla: las palabras aprendidas, de la más escrita a la menos. */
-    fun aprendidas(): List<Palabra> = palabras.values.filter { it.conteo >= umbral }
+    fun aprendidas(): List<Palabra> = palabras.values.filter { it.total >= umbral }
+        .map { Palabra(it.principal().forma, it.total, it.dia) }
         .sortedWith(compareByDescending<Palabra> { it.conteo }.thenBy { it.forma.lowercase(Locale.ROOT) })
 
     /** Cuántas palabras se están contando pero aún no llegan al umbral. */
-    fun enObservacion(): Int = palabras.values.count { it.conteo < umbral }
+    fun enObservacion(): Int = palabras.values.count { it.total < umbral }
 
-    /** Borra una palabra y todos sus pares (antes y después). */
+    /** Borra una palabra (todas sus formas) y todos sus pares (antes y después). */
     fun olvidar(palabra: String): Boolean {
         val clave = clave(palabra)
         var cambio = palabras.remove(clave) != null
-        pares.remove(clave)?.let { totalPares -= it.size; cambio = true }
+        anteriores.remove(clave)?.forEach { ka -> if (pares.remove(ka) != null) cambio = true }
         val vacios = mutableListOf<String>()
         for ((anterior, mapa) in pares) {
-            if (mapa.remove(clave) != null) { totalPares--; cambio = true }
+            if (mapa.remove(clave) != null) cambio = true
             if (mapa.isEmpty()) vacios += anterior
         }
         vacios.forEach(pares::remove)
+        if (cambio) rehacerAnteriores()
         return cambio
     }
 
     fun borrarTodo() {
         palabras.clear()
         pares.clear()
-        totalPares = 0
+        anteriores.clear()
     }
 
     /** Lo viejo sin uso se olvida (una vez por día como mucho). */
     fun barrer(dia: Int) {
         if (dia == ultimoBarrido) return
         ultimoBarrido = dia
-        palabras.entries.removeAll { (_, p) ->
-            val limite = if (p.conteo >= umbral) OLVIDO_APRENDIDA_DIAS else OLVIDO_CANDIDATA_DIAS
-            dia - p.dia > limite || p.dia > dia + 1
+        palabras.entries.removeAll { (_, e) ->
+            val limite = if (e.total >= umbral) OLVIDO_APRENDIDA_DIAS else OLVIDO_CANDIDATA_DIAS
+            e.variantes.entries.removeAll { (_, v) -> dia - v.dia > limite || v.dia > dia + 1 }
+            e.variantes.isEmpty()
         }
         val vacios = mutableListOf<String>()
         for ((anterior, mapa) in pares) {
-            mapa.entries.removeAll { (_, par) -> dia - par.dia > OLVIDO_PAR_DIAS || par.dia > dia + 1 }
+            mapa.entries.removeAll { (_, e) ->
+                e.variantes.entries.removeAll { (_, v) -> dia - v.dia > OLVIDO_PAR_DIAS || v.dia > dia + 1 }
+                e.variantes.isEmpty()
+            }
             if (mapa.isEmpty()) vacios += anterior
         }
         vacios.forEach(pares::remove)
-        totalPares = pares.values.sumOf { it.size }
+        rehacerAnteriores()
     }
 
-    /** Si pasa del tope, se queda con el 90 %: primero se va lo que no llegó al umbral, luego lo más viejo. */
+    /**
+     * Si pasa del tope ([maxPalabras] formas guardadas o [maxPares] líneas de pares), se queda con el 90 %:
+     * primero se va lo que no llegó al umbral, luego lo más viejo.
+     */
     private fun recortar() {
-        if (palabras.size > maxPalabras) {
+        if (formasGuardadas > maxPalabras) {
             val quedan = maxPalabras * 9 / 10
-            palabras.entries.sortedWith(
-                compareBy<Map.Entry<String, Palabra>> { if (it.value.conteo >= umbral) 1 else 0 }
-                    .thenBy { it.value.dia }.thenBy { it.value.conteo },
-            ).take(palabras.size - quedan).map { it.key }.forEach(palabras::remove)
+            var cuenta = formasGuardadas
+            for ((k, e) in palabras.entries.sortedWith(
+                compareBy<Map.Entry<String, Entrada>> { if (it.value.total >= umbral) 1 else 0 }
+                    .thenBy { it.value.dia }.thenBy { it.value.total },
+            ).toList()) {
+                if (cuenta <= quedan) break
+                cuenta -= e.variantes.size
+                palabras.remove(k)
+            }
         }
-        if (totalPares > maxPares) {
+        if (cantidadPares > maxPares) {
             val quedan = maxPares * 9 / 10
-            val todos = pares.flatMap { (anterior, mapa) -> mapa.map { (siguiente, par) -> Triple(anterior, siguiente, par) } }
-            todos.sortedWith(
-                compareBy<Triple<String, String, Par>> { if (it.third.conteo >= umbralPar) 1 else 0 }
-                    .thenBy { it.third.dia }.thenBy { it.third.conteo },
-            ).take(todos.size - quedan).forEach { (anterior, siguiente, _) ->
-                val mapa = pares[anterior] ?: return@forEach
+            var cuenta = cantidadPares
+            val todos = pares.flatMap { (anterior, mapa) -> mapa.map { (siguiente, e) -> Triple(anterior, siguiente, e) } }
+            for ((anterior, siguiente, e) in todos.sortedWith(
+                compareBy<Triple<String, String, Entrada>> { if (it.third.total >= umbralPar) 1 else 0 }
+                    .thenBy { it.third.dia }.thenBy { it.third.total },
+            )) {
+                if (cuenta <= quedan) break
+                val mapa = pares[anterior] ?: continue
                 mapa.remove(siguiente)
+                cuenta -= e.variantes.size
                 if (mapa.isEmpty()) pares.remove(anterior)
             }
-            totalPares = pares.values.sumOf { it.size }
+            rehacerAnteriores()
         }
     }
 
-    /** Texto plano para cifrar. Cada línea se revisa al leer; nunca lleva nada que no sean palabras y números. */
+    private fun rehacerAnteriores() {
+        anteriores.clear()
+        for (ka in pares.keys) anteriores.getOrPut(plegar(ka)) { HashSet() } += ka
+    }
+
+    /**
+     * Texto plano para cifrar. Cada línea se revisa al leer; nunca lleva nada que no sean palabras y números.
+     * 1.3.0: el formato no cambia («manera v1»): cada forma va en su propia línea, igual que antes (la 0.3.x ya
+     * guardaba «esta» y «está» por separado), así una versión vieja también lo lee.
+     */
     fun aTexto(): String = buildString {
         append(CABECERA).append('\n')
-        for (p in palabras.values) append("P\t").append(p.forma).append('\t').append(p.conteo).append('\t').append(p.dia).append('\n')
-        for ((anterior, mapa) in pares) for (par in mapa.values) {
-            append("D\t").append(anterior).append('\t').append(par.forma).append('\t').append(par.conteo).append('\t').append(par.dia).append('\n')
+        for (e in palabras.values) for (v in e.variantes.values) {
+            append("P\t").append(v.forma).append('\t').append(v.conteo).append('\t').append(v.dia).append('\n')
+        }
+        for ((anterior, mapa) in pares) for (e in mapa.values) for (v in e.variantes.values) {
+            append("D\t").append(anterior).append('\t').append(v.forma).append('\t').append(v.conteo).append('\t').append(v.dia).append('\n')
         }
     }
 
@@ -172,7 +265,11 @@ internal class ManeraDeEscribir(
         const val MAX_CONTEO = 99_999
         private const val CABECERA = "manera v1"
 
-        /** Lee lo guardado. Las líneas que no pasan el filtro se descartan (nunca se confía en el archivo). */
+        /**
+         * Lee lo guardado. Las líneas que no pasan el filtro se descartan (nunca se confía en el archivo).
+         * Archivos de la 0.3.x: cada forma («esta», «está») ya iba en su línea y queda con su propio conteo.
+         * Leer, guardar y volver a leer da lo mismo.
+         */
         fun desdeTexto(texto: String, umbral: Int = UMBRAL_FABRICA, umbralPar: Int = UMBRAL_PAR_FABRICA): ManeraDeEscribir {
             val manera = ManeraDeEscribir(umbral, umbralPar)
             val lineas = texto.split('\n')
@@ -184,7 +281,7 @@ internal class ManeraDeEscribir(
                         val conteo = c[2].toIntOrNull() ?: continue
                         val dia = c[3].toIntOrNull() ?: continue
                         if (!FiltroAprendizaje.palabraSegura(c[1]) || conteo !in 1..MAX_CONTEO) continue
-                        manera.palabras[clave(c[1])] = Palabra(c[1], conteo, dia)
+                        manera.palabras.getOrPut(clave(c[1])) { Entrada() }.sumar(c[1], conteo, dia)
                     }
                     c.size == 5 && c[0] == "D" -> {
                         val conteo = c[3].toIntOrNull() ?: continue
@@ -192,16 +289,21 @@ internal class ManeraDeEscribir(
                         if (!FiltroAprendizaje.palabraSegura(c[1]) || !FiltroAprendizaje.palabraSegura(c[2]) ||
                             conteo !in 1..MAX_CONTEO
                         ) continue
-                        val mapa = manera.pares.getOrPut(clave(c[1])) { HashMap() }
-                        if (mapa.put(clave(c[2]), Par(c[2], conteo, dia)) == null) manera.totalPares++
+                        manera.pares.getOrPut(claveForma(c[1])) { HashMap() }
+                            .getOrPut(clave(c[2])) { Entrada() }.sumar(c[2], conteo, dia)
                     }
                 }
             }
+            manera.rehacerAnteriores()
             manera.recortar()
             return manera
         }
 
-        internal fun clave(palabra: String): String =
+        /** 1.3.0: la clave de búsqueda va sin tildes (como [plegar]); cada forma guarda su conteo aparte. */
+        internal fun clave(palabra: String): String = plegar(Normalizer.normalize(palabra, Normalizer.Form.NFC))
+
+        /** La clave de una forma: minúsculas con sus tildes («está» ≠ «esta»). Era la clave de la 0.3.x. */
+        internal fun claveForma(palabra: String): String =
             Normalizer.normalize(palabra, Normalizer.Form.NFC).lowercase(Locale.ROOT)
 
         private val tilde = Regex("""[\u0300-\u0302\u0308]""")
@@ -210,6 +312,10 @@ internal class ManeraDeEscribir(
             val sin = Normalizer.normalize(valor.lowercase(Locale.ROOT), Normalizer.Form.NFD).replace(tilde, "")
             return Normalizer.normalize(sin, Normalizer.Form.NFC)
         }
+
+        /** 1.3.0 · Para buscar cuando no se escribió la ñ: la ñ pasa a n (en una cadena ya plegada). */
+        internal fun sinEnie(plegada: String): String =
+            if (plegada.indexOf('ñ') < 0) plegada else plegada.replace('ñ', 'n')
 
         /** La forma que se guarda: la mayúscula del comienzo de oración no convierte la palabra en nombre. */
         private fun formaNueva(escrita: String, alInicio: Boolean, previa: String?): String {
@@ -297,7 +403,8 @@ internal object ExtraerPalabras {
 
     private const val SEPARADORES = ".,;:!?…)]»\"”"
     private const val CIERRE = ".,;:!?…)]»\"”'’"
-    private const val APERTURA = "¿¡([«\"“'‘"
+    /** 1.3.0: también las rayas (— –) y el guion de lista («-hola»), igual que en [PalabraActual]. */
+    private const val APERTURA = "¿¡([«\"“'‘—–-"
     private const val FIN_ORACION = ".!?…"
 
     /**

@@ -26,7 +26,6 @@ import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.PopupMenu
-import android.widget.Space
 import android.widget.TextView
 import kotlin.math.abs
 
@@ -53,8 +52,46 @@ internal enum class AccionTeclado(val icono: Int, val etiqueta: Int) {
 
 @SuppressLint("ViewConstructor") // El IME crea la vista y es su único anfitrión.
 internal class TecladoVista(contexto: Context, private val ime: TitansInputMethodService) : FrameLayout(contexto) {
-    private val medidas = ProporcionesTeclado.para(resources.configuration.screenWidthDp, resources.configuration.screenHeightDp)
     private val densidad = resources.displayMetrics.density
+    /**
+     * 1.3.0: estilo (Clásico, Limpio, Dividido separado o ergonómico) y tamaño ya resueltos para el ancho de hoy.
+     * Se recalcula en cada dibujarTeclas (al cambiar el ajuste, plegar, desplegar o girar).
+     */
+    private var geometria = calcularGeometria(resources.configuration.screenWidthDp)
+    private val medidas: ProporcionesTeclado get() = geometria.medidas
+    /** 1.3.0: cuánto subió la persona el teclado (dp desde abajo), según la postura (cerrado, abierto, apaisado). */
+    private var desplazamiento = 0
+    private var desplazamientoInicial = 0
+    private var arrastreInicioY = 0f
+    private val barrita = BarritaAltura(contexto,
+        alEmpezar = { y ->
+            haptica.pulsar()
+            desplazamientoInicial = desplazamiento
+            arrastreInicioY = y / densidad
+        },
+        alMover = { y ->
+            val nuevo = DesplazamientoTeclado.arrastrar(desplazamientoInicial, arrastreInicioY, y / densidad,
+                resources.configuration.screenHeightDp, altoTecladoDp())
+            if (nuevo != desplazamiento) {
+                desplazamiento = nuevo
+                ponerPaddingInferior()
+            }
+        },
+        alTerminar = { ime.guardarDesplazamiento(postura(), desplazamiento) },
+        alRestablecer = {
+            haptica.pulsar()
+            desplazamiento = 0
+            ponerPaddingInferior()
+            ime.guardarDesplazamiento(postura(), 0)
+        },
+        alPaso = { subir ->
+            desplazamiento = DesplazamientoTeclado.limitar(
+                desplazamiento + if (subir) DesplazamientoTeclado.PASO_DP else -DesplazamientoTeclado.PASO_DP,
+                resources.configuration.screenHeightDp, altoTecladoDp())
+            ponerPaddingInferior()
+            ime.guardarDesplazamiento(postura(), desplazamiento)
+        },
+    )
     private val holguraTactil = ViewConfiguration.get(contexto).scaledTouchSlop.toFloat()
     private val haptica = RespuestaTeclas(contexto)
     private val letras = mutableListOf<Pair<String, Button>>()
@@ -187,8 +224,12 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
         if (autollenado.visibility != verAutollenado) autollenado.visibility = verAutollenado
         val visibilidad = if (conPalabras) VISIBLE else GONE
         if (sugerencias.visibility != visibilidad) sugerencias.visibility = visibilidad
+        // 1.3.0: en los divididos IA, Emoji, Escuchar y el micrófono van al centro (no se repiten arriba) mientras
+        // se ven las teclas; con los emojis o la voz en su lugar, vuelven a la barra para poder cerrarlos.
+        val centroVisible = dividido && teclas.visibility == VISIBLE && centro.isNotEmpty()
         for ((accion, vista) in herramientas) {
-            val ver = if (BarraSugerencias.herramientaVisible(accion, conSugerencias)) VISIBLE else GONE
+            val ver = if (BarraSugerencias.herramientaVisible(accion, conSugerencias) &&
+                GeometriaTeclado.herramientaArriba(accion, centroVisible)) VISIBLE else GONE
             if (vista.visibility != ver) vista.visibility = ver
         }
         // v0.2.7: el botón de estilo se aparta mientras hay sugerencias, como los demás iconos.
@@ -284,7 +325,7 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
             // El mínimo de abajo (barra de Android + 3 dp) se pone ya, en el mismo cuadro, para que el teclado
             // no aparezca un instante más bajo y salte. Es seguro: MargenSeguro nunca da menos que esto.
             val abajo = insets.getInsets(WindowInsets.Type.navigationBars() or WindowInsets.Type.captionBar()).bottom +
-                dp(BASE_INFERIOR_DP)
+                dp(BASE_INFERIOR_DP) + dp(desplazamiento)
             if (paddingBottom < abajo) setPadding(paddingLeft, paddingTop, paddingRight, abajo)
             // Las esquinas necesitan saber dónde quedó la vista: se afinan después.
             revisarMargenSeguro()
@@ -307,6 +348,8 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
             LinearLayout.LayoutParams(0, dp(medidas.altoBarra), PESO_ESTILO))
         acciones.colocar(cancelar, altura = 36)
         acciones.colocar(insertar, altura = 36)
+        // 1.3.0: la barrita para subir y bajar va encima de todo, a lo ancho.
+        panel.addView(barrita, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(ALTO_BARRITA_DP)))
         panel.addView(barra)
         panel.addView(estado)
         panel.addView(medidor)
@@ -338,7 +381,8 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
         super.onSizeChanged(ancho, alto, antes, antesAlto)
         // v0.2.10 · Parte 2: al plegar o desplegar (o cambiar el tamaño de la ventana) se vuelve a decidir
         // si va dividido. Solo se redibujan las teclas: el texto y el estado (idioma, mayúscula) no se tocan.
-        if (ancho != antes && TecladoDividido.activo(ime.modoDividido, anchoDp()) != dividido) {
+        // 1.3.0: también si cambia la forma (Automático) o las medidas (ancho de las mitades, alto de las teclas).
+        if (ancho != antes && calcularGeometria(anchoDp()) != geometria) {
             post { dibujarTeclas() }
         }
         ajustarMargen(ancho)
@@ -355,15 +399,23 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
         centro.clear()
         filaInferiorIzquierda = null
         filaInferiorDerecha = null
-        // v0.2.10 · Parte 2: teclado dividido según Ajustes (Automático, Siempre, Nunca) y el ancho de pantalla.
-        dividido = TecladoDividido.activo(ime.modoDividido, anchoDp())
+        // 1.3.0: estilo escogido en Ajustes (o el Automático de antes) según el ancho de pantalla, con su tamaño.
+        val nueva = calcularGeometria(anchoDp())
+        if (nueva != geometria) alturaTeclas = 0
+        geometria = nueva
+        dividido = geometria.forma.dividida
+        aplicarAltoBarra()
         ajustarMargen(width)
+        aplicarDesplazamiento()
         if (dividido) {
             dibujarDividido()
+            ordenarBarra()
             return
         }
         val estadoTeclas = ime.teclas
+        val conNumeros = GeometriaTeclado.filaNumerosVisible(geometria.numeros, estadoTeclas.simbolos)
         for ((indice, fila) in estadoTeclas.filasBase().withIndex()) {
+            if (indice == 0 && !conNumeros) continue // Limpio: sin la fila 1-0 (salvo con símbolos)
             val ancho = ProporcionesTeclado.anchoFila(indice, estadoTeclas.idioma, estadoTeclas.simbolos)
             val renglon = FilaProporcional(context, ancho)
             val altura = if (indice == 0) medidas.alturaNumeros else medidas.altura
@@ -389,6 +441,58 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
         filaInferiorIzquierda = inferior
         filaInferiorDerecha = inferior
         aplicarLadosSeguros()
+        ordenarBarra()
+    }
+
+    private fun calcularGeometria(anchoDp: Int): GeometriaTeclado = GeometriaTeclado.calcular(
+        ime.estiloTeclado.forma(anchoDp), anchoDp, resources.configuration.screenHeightDp, ime.tamanoTeclas,
+    )
+
+    /** 1.3.0: en Limpio la fila de editar solo sale si se pidió en Ajustes («Pantalla grande» sola no basta). */
+    fun permiteFilaEditar(): Boolean = geometria.forma != FormaTeclado.LIMPIO || ime.tamanoTeclas.limpioEdicion
+
+    /** La barra de herramientas mide lo que diga el estilo (Limpio: más delgada); sus piezas no cambian. */
+    private fun aplicarAltoBarra() {
+        val alto = dp(medidas.altoBarra)
+        for (i in 0 until barra.childCount) {
+            val hijo = barra.getChildAt(i)
+            val parametros = hijo.layoutParams ?: continue
+            if (parametros.height != alto) {
+                parametros.height = alto
+                hijo.layoutParams = parametros
+            }
+        }
+        val estimada = dp(ModoVoz.alturaEstimada(medidas))
+        for (vista in listOf<View>(zonaVoz, emojis)) {
+            val parametros = vista.layoutParams ?: continue
+            if (alturaTeclas == 0 && parametros.height != estimada) {
+                parametros.height = estimada
+                vista.layoutParams = parametros
+            }
+        }
+    }
+
+    private fun postura() = DesplazamientoTeclado.postura(anchoDp(), resources.configuration.screenHeightDp)
+
+    /** Alto del teclado sin lo que se subió (dp): barrita, barra y teclas. Sirve para el tope al subir. */
+    private fun altoTecladoDp(): Int = ALTO_BARRITA_DP + medidas.altoBarra + geometria.altoTeclasDp + BASE_INFERIOR_DP
+
+    /** 1.3.0: lee lo guardado para esta postura y lo aplica (con el tope de esta pantalla). */
+    fun aplicarDesplazamiento() {
+        desplazamiento = DesplazamientoTeclado.limitar(ime.desplazamiento(postura()),
+            resources.configuration.screenHeightDp, altoTecladoDp())
+        ponerPaddingInferior()
+    }
+
+    /**
+     * Subir el teclado = más relleno abajo (del mismo negro del teclado). La ventana del teclado crece y
+     * Android le avisa a la app de abajo (insets del IME), que se acomoda arriba como con cualquier teclado.
+     */
+    private fun ponerPaddingInferior() {
+        // 1.3.0: encima del margen seguro de abajo (barra de Android, esquinas; ver MargenSeguro) va lo que se subió.
+        val abajo = maxOf(margenSeguro.inferior, dp(BASE_INFERIOR_DP)) + dp(desplazamiento)
+        if (paddingBottom != abajo) setPadding(paddingLeft, paddingTop, paddingRight, abajo)
+        barrita.stateDescription = if (desplazamiento > 0) context.getString(R.string.tk_barrita_estado, desplazamiento) else null
     }
 
     /** Tecla de letra o símbolo: escribe, y con pulsación larga muestra los acentos (variantes). */
@@ -430,11 +534,15 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
         ponerRotuloIntro(it, ime.decisionIntro(false))
     }
 
-    /** Ancho útil en dp: el de la vista si ya se midió; si no, el de la pantalla. */
-    private fun anchoDp(): Int = if (width > 0) (width / densidad).toInt() else resources.configuration.screenWidthDp
+    /** Ancho útil en dp: el de la vista si ya se midió (1.3.0: sin lo que tapa Android a los lados); si no, el de la pantalla. */
+    private fun anchoDp(): Int =
+        if (width > 0) ((width - insetIzquierdo - insetDerecho).coerceAtLeast(0) / densidad).toInt()
+        else resources.configuration.screenWidthDp
 
     /**
-     * El teclado normal se queda en 740 dp centrado; el dividido llega a los bordes para los pulgares.
+     * 1.3.0: antes el teclado normal se quedaba en 740 dp centrado y en un plegable abierto apaisado quedaba
+     * pequeño en el medio. Ahora Clásico y Limpio llegan hasta 1100 dp; los divididos usan todo el ancho (las
+     * mitades se pegan a los bordes en dibujarDividido).
      * v1.0.1: si Android tapa un lado (botones de navegación en horizontal o el corte de la cámara), ese
      * lado se respeta y el centrado se hace con el ancho que queda libre.
      */
@@ -445,9 +553,9 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
     }
 
     private fun margenesLaterales(ancho: Int): Pair<Int, Int> {
-        val maximo = dp(if (dividido) TecladoDividido.ANCHO_MAXIMO_DP else 740)
+        val maximo = dp(geometria.anchoMaximoDp)
         val libre = ancho - insetIzquierdo - insetDerecho
-        val margen = dp(medidas.margen) + ((libre - maximo).coerceAtLeast(0) / 2)
+        val margen = dp(medidas.margen) + if (dividido) 0 else ((libre - maximo).coerceAtLeast(0) / 2)
         return (insetIzquierdo + margen) to (insetDerecho + margen)
     }
 
@@ -507,11 +615,13 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
             maximoLateral = dp(MAXIMO_LATERAL_DP),
         )
         ajustarMargen(width)
-        if (paddingBottom != nuevo.inferior) setPadding(paddingLeft, paddingTop, paddingRight, nuevo.inferior)
         if (nuevo != margenSeguro) {
             margenSeguro = nuevo
             aplicarLadosSeguros()
         }
+        ponerPaddingInferior()
+        // 1.3.0: si lo que tapa Android cambió el ancho útil, el estilo o las medidas pueden cambiar.
+        if (calcularGeometria(anchoDp()) != geometria) post { dibujarTeclas() }
     }
 
     /** Estrecha un poco, solo si una esquina lo pide, lo que queda abajo del todo en cada modo. */
@@ -541,39 +651,61 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
     }
 
     /**
-     * v0.2.10 · Parte 2 («Opción B»): dos mitades con el hueco central y, de arriba a abajo, ✨ IA, emoji,
-     * escuchar y micrófono (TecladoDividido.CENTRO). Las teclas son las mismas del teclado normal, con los
-     * mismos gestos; solo cambia dónde están. La fila de iconos y sugerencias sigue arriba a todo el ancho.
+     * v0.2.10 · Parte 2 y 1.3.0: dos mitades pegadas a los bordes (Dividido separado, 38 % del ancho cada una)
+     * o más pequeñas e inclinadas 6° (Dividido ergonómico, 32 %, el lado de adentro más bajo y el pivote arriba
+     * afuera). En el hueco del medio, de arriba a abajo, ✨ IA, emoji, escuchar y micrófono (TecladoDividido.CENTRO)
+     * en círculos de borde dorado. Las teclas son las mismas del teclado normal, con los mismos gestos.
      */
     private fun dibujarDividido() {
         val estadoTeclas = ime.teclas
         val mitades = TecladoDividido.mitades(estadoTeclas.filasBase(), estadoTeclas.simbolos)
-        // v1.0.2: CuerpoDividido reparte el ancho con TecladoDividido.reparto (mitades pegadas a los bordes).
-        val cuerpo = CuerpoDividido(context, densidad)
+        val g = geometria
+        val cuerpo = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            isBaselineAligned = false
+            isMotionEventSplittingEnabled = true
+            // Lo inclinado se dibuja dentro del relleno (márgenes y holgura de abajo calculados para que quepa).
+            clipChildren = false
+            clipToPadding = false
+            val lado = (dp(g.margenBordeDp) - dp(medidas.margen)).coerceAtLeast(0)
+            setPadding(lado, 0, lado, dp(g.holguraInferiorDp))
+        }
         val izquierda = mitad(mitades.izquierda)
-        cuerpo.addView(izquierda, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        cuerpo.addView(Space(context), LinearLayout.LayoutParams(0, 0, 0f))
+        val derecha = mitad(mitades.derecha)
+        cuerpo.addView(izquierda, LinearLayout.LayoutParams(dp(g.anchoMitadDp), LayoutParams.WRAP_CONTENT))
         val columna = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
             isMotionEventSplittingEnabled = true
         }
-        val vertical = dp(medidas.separacionVertical) / 2
-        val lado = dp(medidas.separacion)
+        val pulsado = TECLA_PULSADA
         for (accion in TecladoDividido.CENTRO) {
             val boton = herramienta(accion).apply {
-                prepararTecla()
-                background = android.graphics.drawable.InsetDrawable(background, lado, vertical, lado, vertical)
-                setPadding(lado, vertical, lado, vertical)
-                minimumHeight = dp(TecladoDividido.ALTO_MINIMO_BOTON_DP) + 2 * vertical
+                stateListAnimator = null
+                isHapticFeedbackEnabled = false
+                background = CirculoDorado(densidad, pulsado)
+                setPadding(dp(4), dp(4), dp(4), dp(4))
+                minimumHeight = dp(TecladoDividido.ALTO_MINIMO_BOTON_DP)
             }
             copiarEstado(herramientas.getValue(accion), boton)
             centro[accion] = boton
-            columna.addView(boton, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
+            columna.addView(boton, LinearLayout.LayoutParams(dp(TecladoDividido.ANCHO_CENTRO_DP), 0, 1f))
         }
-        cuerpo.addView(columna, LinearLayout.LayoutParams(dp(TecladoDividido.ANCHO_CENTRO_DP), LayoutParams.MATCH_PARENT))
-        cuerpo.addView(Space(context), LinearLayout.LayoutParams(0, 0, 0f))
-        val derecha = mitad(mitades.derecha)
-        cuerpo.addView(derecha, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        val hueco = FrameLayout(context).apply {
+            addView(columna, LayoutParams(dp(TecladoDividido.ANCHO_CENTRO_DP), LayoutParams.MATCH_PARENT, Gravity.CENTER_HORIZONTAL))
+        }
+        cuerpo.addView(hueco, LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
+        cuerpo.addView(derecha, LinearLayout.LayoutParams(dp(g.anchoMitadDp), LayoutParams.WRAP_CONTENT))
+        if (g.inclinacion != 0f) {
+            // Izquierda: gira a la derecha desde arriba-izquierda. Derecha: al revés desde arriba-derecha.
+            // Android pasa los toques por la misma rotación, así que cada tecla recibe el dedo donde se ve.
+            izquierda.pivotX = 0f
+            izquierda.pivotY = 0f
+            izquierda.rotation = g.inclinacion
+            derecha.pivotY = 0f
+            derecha.rotation = -g.inclinacion
+            derecha.addOnLayoutChangeListener { vista, _, _, _, _, _, _, _, _ -> vista.pivotX = vista.width.toFloat() }
+        }
         teclas.addView(cuerpo, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         // v1.0.1: la esquina izquierda solo toca la mitad izquierda y la derecha, la mitad derecha.
         filaInferiorIzquierda = izquierda.getChildAt(izquierda.childCount - 1)
@@ -1097,7 +1229,7 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
     }
 
     private fun forma(color: Int) = GradientDrawable().apply {
-        cornerRadius = dp(5).toFloat()
+        cornerRadius = dp(medidas.radio).toFloat()
         setColor(color)
     }
 
@@ -1256,32 +1388,9 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
         const val HOLGURA_ESQUINA_DP = 2
         /** v1.0.1: lo más que se estrecha la fila de abajo por una esquina; si no basta, la fila sube. */
         const val MAXIMO_LATERAL_DP = 12
-    }
 
-    /**
-     * v1.0.2: cuerpo del teclado dividido: mitad, hueco, columna central, hueco, mitad. Al medirse, toma su
-     * ancho real (ya sin márgenes ni lo que tapa Android) y pone los pesos de TecladoDividido.reparto: cada
-     * mitad pegada a su borde y el espacio sobrante vacío junto a la columna central. Así sigue bien al
-     * plegar, girar o cambiar los márgenes seguros sin redibujar las teclas.
-     */
-    @SuppressLint("ViewConstructor") // Se crea solo desde la vista del IME.
-    private class CuerpoDividido(contexto: Context, private val densidad: Float) : LinearLayout(contexto) {
-        init {
-            orientation = HORIZONTAL
-            isBaselineAligned = false
-            isMotionEventSplittingEnabled = true
-        }
-
-        override fun onMeasure(ancho: Int, alto: Int) {
-            if (childCount == 5 && MeasureSpec.getMode(ancho) != MeasureSpec.UNSPECIFIED) {
-                val reparto = TecladoDividido.reparto(MeasureSpec.getSize(ancho) / densidad)
-                for ((indice, peso) in listOf(0 to reparto.fraccion, 1 to 1f - reparto.fraccion,
-                        3 to 1f - reparto.fraccion, 4 to reparto.fraccion)) {
-                    (getChildAt(indice).layoutParams as LayoutParams).weight = peso
-                }
-            }
-            super.onMeasure(ancho, alto)
-        }
+        /** 1.3.0: alto de la franja de la barrita para subir y bajar (la rayita mide 4 dp). */
+        const val ALTO_BARRITA_DP = 14
     }
 
     @SuppressLint("ViewConstructor") // Anchos relativos medidos en la vista del IME.

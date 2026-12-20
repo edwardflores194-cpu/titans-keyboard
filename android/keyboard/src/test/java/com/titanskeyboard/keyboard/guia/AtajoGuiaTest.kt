@@ -87,10 +87,12 @@ class AtajoGuiaTest {
 
     // ---------------- Manifest ----------------
 
-    @Test fun elManifestNoTraeReceptoresExportadosNiPermisosNuevos() {
+    @Test fun elManifestNoTraeReceptoresExportadosNiPermisosDeMas() {
         val manifest = File("src/main/AndroidManifest.xml").readText()
         assertFalse("<receiver" in manifest)
-        assertEquals(listOf("android.permission.VIBRATE"),
+        // 1.3.0: los tres de «Escuchar entre tareas» (servicio en primer plano de micrófono y su notificación), nada más.
+        assertEquals(listOf("android.permission.VIBRATE", "android.permission.FOREGROUND_SERVICE",
+            "android.permission.FOREGROUND_SERVICE_MICROPHONE", "android.permission.POST_NOTIFICATIONS"),
             Regex("""uses-permission android:name="([^"]+)"""").findAll(manifest).map { it.groupValues[1] }.toList())
         val accesibilidad = File("src/main/res/xml/guia_accesibilidad.xml").readText()
         assertTrue("""android:canPerformGestures="false"""" in accesibilidad)

@@ -464,7 +464,9 @@ class PlanChatGptTest {
         val teclado = File("../keyboard/src/main/AndroidManifest.xml").readText()
         val permisos = Regex("""uses-permission android:name="([^"]+)"""").findAll(manifiesto + teclado).map { it.groupValues[1] }.toSet()
         // Sin permisos nuevos: el servidor local de ChatGPT solo usa INTERNET, que ya estaba.
-        assertEquals(setOf("android.permission.RECORD_AUDIO", "android.permission.INTERNET", "android.permission.VIBRATE"), permisos)
+        // 1.3.0: los únicos nuevos son los del oído vivo de la guía (servicio en primer plano de micrófono y su aviso).
+        assertEquals(setOf("android.permission.RECORD_AUDIO", "android.permission.INTERNET", "android.permission.VIBRATE",
+            "android.permission.FOREGROUND_SERVICE", "android.permission.FOREGROUND_SERVICE_MICROPHONE", "android.permission.POST_NOTIFICATIONS"), permisos)
         assertTrue("""android:usesCleartextTraffic="false"""" in manifiesto)
     }
 

@@ -175,6 +175,7 @@ class GuiaAccesibilidad : AccessibilityService(), FuentePantalla {
                 is AccionPantalla.AbrirApp -> abrirApp(accion, confirmado)
                 is AccionPantalla.Desplazar -> desplazar(accion.abajo)
                 is AccionPantalla.Tocar -> tocar(accion, confirmado)
+                is AccionPantalla.Enviar -> enviar(accion)
             }
         } catch (_: RuntimeException) {
             ResultadoAccion.NO_SE_PUDO
@@ -183,37 +184,130 @@ class GuiaAccesibilidad : AccessibilityService(), FuentePantalla {
 
     private fun resultado(hecho: Boolean) = if (hecho) ResultadoAccion.HECHO else ResultadoAccion.NO_SE_PUDO
 
-    /** Apps del lanzador (se guardan 10 min; se olvidan al instalar o quitar una app). Fuera del hilo principal. */
-    @Volatile private var appsGuardadas: Pair<Long, List<AppInstalada>>? = null
+    /**
+     * Una app que se puede abrir: [componente] y [perfil] solo cuando viene de LauncherApps (para abrirla en otro
+     * perfil, como el de trabajo o Dual Messenger).
+     */
+    private class Lanzable(val app: AppInstalada, val componente: android.content.ComponentName?, val perfil: android.os.UserHandle?)
 
-    private fun appsLanzador(): List<AppInstalada> {
-        val ahora = SystemClock.elapsedRealtime()
-        appsGuardadas?.let { (cuando, lista) -> if (ahora - cuando < APPS_VIGENCIA_MS) return lista }
-        val pm = packageManager
-        val lanzador = android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER)
-        val lista = pm.queryIntentActivities(lanzador, 0).map {
-            AppInstalada(it.loadLabel(pm)?.toString().orEmpty(), it.activityInfo?.packageName.orEmpty())
+    /**
+     * Apps del lanzador. 1.3.0: se leen CADA vez que se pide una app (antes se guardaban 10 minutos y una app
+     * recién puesta o cambiada podía no estar). Con LauncherApps se ven también las de otros perfiles de la persona
+     * (trabajo, Dual Messenger) si Android lo deja; si no, la lista de siempre (PackageManager). Da igual en qué
+     * carpeta, página o barra esté el ícono. Solo en memoria, fuera del hilo principal.
+     */
+    private fun appsLanzador(): List<Lanzable> {
+        val lista = ArrayList<Lanzable>()
+        val yo = android.os.Process.myUserHandle()
+        try {
+            val lanzador = getSystemService(android.content.pm.LauncherApps::class.java)
+            for (perfil in lanzador?.profiles.orEmpty()) {
+                if (lanzador == null) break
+                val actividades = try { lanzador.getActivityList(null, perfil) } catch (_: RuntimeException) { continue }
+                val principal = perfil == yo
+                for (a in actividades.orEmpty()) {
+                    val componente = a.componentName ?: continue
+                    lista += Lanzable(AppInstalada(a.label?.toString().orEmpty(), componente.packageName, otroPerfil = !principal),
+                        componente, if (principal) null else perfil)
+                }
+            }
+        } catch (_: RuntimeException) {
+            lista.clear()
         }
-        appsGuardadas = ahora to lista
+        if (lista.none { !it.app.otroPerfil }) {
+            // Respaldo: la lista de siempre del perfil principal.
+            val pm = packageManager
+            val intento = android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER)
+            try {
+                for (info in pm.queryIntentActivities(intento, 0)) {
+                    lista += Lanzable(AppInstalada(info.loadLabel(pm)?.toString().orEmpty(), info.activityInfo?.packageName.orEmpty()), null, null)
+                }
+            } catch (_: RuntimeException) {
+                Unit
+            }
+        }
         return lista
     }
 
     /**
-     * Con el lanzador: solo apps que se ven en la pantalla de apps, nunca este teclado. No toca nada dentro. Si la
-     * pidió la IA y es de dinero, del sistema o de contraseñas, hace falta el «sí» ([PoliticaAcciones.abrir]).
+     * Con el lanzador: solo apps que se ven en la pantalla de apps (en cualquier carpeta o página), nunca este
+     * teclado. No toca nada dentro. Si la pidió la IA y es de dinero, del sistema o de contraseñas, hace falta el «sí»
+     * ([PoliticaAcciones.abrir]). 1.3.0: si no la encuentra, dice cuántas apps vio y las 3 más parecidas.
      */
     private fun abrirApp(accion: AccionPantalla.AbrirApp, confirmado: Boolean): ResultadoAccion {
-        val app = BuscarApp.mejor(accion.nombre, appsLanzador(), packageName) ?: return ResultadoAccion.NO_ENCONTRADA
-        val veredicto = PoliticaAcciones.abrir(app.paquete, accion.porIA, ajustes.paquetesExtra)
+        val lanzables = appsLanzador()
+        val apps = lanzables.map { it.app }
+        val extra = ajustes.paquetesExtra
+        val (app, puntos) = when (val eleccion = BuscarApp.elegir(accion.nombre, apps, packageName)) {
+            is BuscarApp.Eleccion.Una -> eleccion.app to eleccion.puntos
+            // Varias apps encajan igual («insta»): se pregunta cuál (sin decir en voz alta las delicadas).
+            is BuscarApp.Eleccion.Empate -> return ResultadoAccion(ResultadoAccion.Estado.NO_ENCONTRADA,
+                parecidas = eleccion.apps.filterNot { BuscarApp.delicada(it, extra) }
+                    .map { OcultarDatos.limpiar(it.etiqueta).take(BuscarApp.MAXIMO_NOMBRE) }.distinct(),
+                appsVistas = apps.count { it.paquete != packageName }, empate = true)
+            BuscarApp.Eleccion.Ninguna -> return ResultadoAccion(ResultadoAccion.Estado.NO_ENCONTRADA,
+                parecidas = BuscarApp.parecidas(accion.nombre, apps, packageName, extra = extra),
+                appsVistas = apps.count { it.paquete != packageName })
+        }
+        val elegida = lanzables.first { it.app === app }
+        // Un nombre solo parecido que cae en una app delicada pide el «sí», aunque lo haya dicho la persona.
+        val veredicto = PoliticaAcciones.peor(PoliticaAcciones.abrir(app.paquete, accion.porIA, extra),
+            if (BuscarApp.pideSi(puntos, app, extra)) PoliticaAcciones.Veredicto(PoliticaAcciones.Permiso.PREGUNTAR, PoliticaAcciones.Motivo.DELICADO)
+            else PoliticaAcciones.Veredicto(PoliticaAcciones.Permiso.LIBRE, PoliticaAcciones.Motivo.NINGUNO))
         when (veredicto.permiso) {
             PoliticaAcciones.Permiso.BLOQUEADO -> return ResultadoAccion.BLOQUEADA
             PoliticaAcciones.Permiso.PREGUNTAR -> if (!confirmado) return ResultadoAccion(ResultadoAccion.Estado.FALTA_SI, app.etiqueta)
             PoliticaAcciones.Permiso.LIBRE -> Unit
         }
+        if (elegida.perfil != null && elegida.componente != null) {
+            // Otro perfil de la persona: se abre con LauncherApps (la misma regla de arriba ya se miró con su paquete).
+            val lanzador = getSystemService(android.content.pm.LauncherApps::class.java) ?: return ResultadoAccion.NO_SE_PUDO
+            lanzador.startMainActivity(elegida.componente, elegida.perfil, null, null)
+            return ResultadoAccion(ResultadoAccion.Estado.HECHO, app.etiqueta)
+        }
         val intent = packageManager.getLaunchIntentForPackage(app.paquete) ?: return ResultadoAccion.NO_ENCONTRADA
         intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
         startActivity(intent)
         return ResultadoAccion(ResultadoAccion.Estado.HECHO, app.etiqueta)
+    }
+
+    /**
+     * 1.3.0 · «Buscar» con la tecla del teclado (ACTION_IME_ENTER) en el campo de dirección o búsqueda de la última
+     * lectura DE LA GUÍA, donde la guía acaba de escribir. Segunda llave ([Revalidar.enviar]) con el nodo y la pantalla
+     * frescos. No relee la lectura guardada (así el botón «Buscar» de respaldo sigue con los mismos números).
+     */
+    private fun enviar(accion: AccionPantalla.Enviar): ResultadoAccion {
+        val lectura = ultima ?: return ResultadoAccion.NO_SE_PUDO
+        val anterior = lectura.elementos.getOrNull(accion.indice) ?: return ResultadoAccion.NO_SE_PUDO
+        if (!anterior.esCampo) return ResultadoAccion.NO_SE_PUDO
+        val nodo = (lectura.nodos.getOrNull(accion.indice) as? LectorPantalla.NodoAndroid)?.real ?: return ResultadoAccion.NO_SE_PUDO
+        if (!nodo.refresh() || !nodo.isVisibleToUser) return ResultadoAccion.NO_SE_PUDO
+        val abierto = ajustes.modoAbierto(version)
+        val raiz = rootInActiveWindow ?: return ResultadoAccion.NO_SE_PUDO
+        val paquete = raiz.packageName?.toString().orEmpty()
+        val fresca = LectorPantalla.extraer(LectorPantalla.NodoAndroid(raiz), abierto).elementos.map { it.visible() }
+        // Solo el rótulo (pista y descripción), nunca lo que el campo tiene escrito.
+        val pistas = listOfNotNull(EscrituraWeb.rotuloDeCampo(anterior.texto), nodo.hintText?.toString(),
+            nodo.contentDescription?.toString()).joinToString(" ")
+        val estado = Revalidar.enviar(
+            esperado = accion.texto,
+            enCampo = nodo.text?.toString(),
+            editable = nodo.isEditable,
+            contrasena = nodo.isPassword,
+            pistas = pistas,
+            ventana = PoliticaPantalla.ventana(paquete, abierto, packageName, ajustes.paquetesExtra),
+            pantallaFresca = fresca,
+            contexto = ContextoPantalla(paquete, abierto, ajustes.paquetesExtra, delicadoPregunta = PuenteGuia.delicadoPregunta),
+        )
+        if (estado != ResultadoAccion.Estado.HECHO) return ResultadoAccion(estado)
+        // La tecla «Buscar» solo la ofrece un campo con el foco: se le da primero (no toca nada más).
+        if (!nodo.isFocused) {
+            nodo.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+            nodo.refresh()
+        }
+        val tecla = AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER
+        if (nodo.actionList.none { it.id == tecla.id }) return ResultadoAccion.NO_SE_PUDO
+        return resultado(nodo.performAction(tecla.id))
     }
 
     /**
@@ -303,7 +397,7 @@ class GuiaAccesibilidad : AccessibilityService(), FuentePantalla {
             destino = textoDestino,
             contrasena = nodo.isPassword || destino.isPassword,
             pantallaFresca = fresca.map { it.visible() },
-            contexto = ContextoPantalla(paquete, abierto, ajustes.paquetesExtra),
+            contexto = ContextoPantalla(paquete, abierto, ajustes.paquetesExtra, delicadoPregunta = PuenteGuia.delicadoPregunta),
             confirmado = confirmado,
         )
         if (estado != ResultadoAccion.Estado.HECHO) return ResultadoAccion(estado)
@@ -369,18 +463,16 @@ class GuiaAccesibilidad : AccessibilityService(), FuentePantalla {
     }
 
     /** Pantalla apagada o bloqueada: fuera burbuja y menú. Al desbloquear vuelve la burbuja (si toca). */
-    private val pantallaYPaquetes = object : android.content.BroadcastReceiver() {
+    private val pantalla = object : android.content.BroadcastReceiver() {
         override fun onReceive(contexto: android.content.Context, intent: android.content.Intent?) {
             when (intent?.action) {
                 android.content.Intent.ACTION_SCREEN_OFF -> {
                     menu?.cerrar()
                     burbuja?.quitar()
+                    ControlGuia.siExiste()?.pantallaApagada() // 1.3.0: la sesión de la guía se apaga
                 }
                 android.content.Intent.ACTION_USER_PRESENT, android.content.Intent.ACTION_SCREEN_ON -> refrescarBurbuja()
-                android.content.Intent.ACTION_PACKAGE_REMOVED, android.content.Intent.ACTION_PACKAGE_REPLACED,
-                android.content.Intent.ACTION_PACKAGE_ADDED -> {
-                    appsGuardadas = null // 1.2.0: la lista de apps para «abre X»
-                }
+                // 1.3.0 · La lista de apps para «abre X» se lee cada vez (LauncherApps): ya no hace falta oír los paquetes.
             }
         }
     }
@@ -389,20 +481,14 @@ class GuiaAccesibilidad : AccessibilityService(), FuentePantalla {
     private fun ponerReceptores() {
         if (receptoresPuestos) return
         try {
-            registerReceiver(pantallaYPaquetes, android.content.IntentFilter().apply {
+            registerReceiver(pantalla, android.content.IntentFilter().apply {
                 addAction(android.content.Intent.ACTION_SCREEN_OFF)
                 addAction(android.content.Intent.ACTION_SCREEN_ON)
                 addAction(android.content.Intent.ACTION_USER_PRESENT)
             }, noExportado())
-            registerReceiver(pantallaYPaquetes, android.content.IntentFilter().apply {
-                addAction(android.content.Intent.ACTION_PACKAGE_REMOVED)
-                addAction(android.content.Intent.ACTION_PACKAGE_REPLACED)
-                addAction(android.content.Intent.ACTION_PACKAGE_ADDED)
-                addDataScheme("package")
-            }, noExportado())
             receptoresPuestos = true
         } catch (_: RuntimeException) {
-            runCatching { unregisterReceiver(pantallaYPaquetes) }
+            runCatching { unregisterReceiver(pantalla) }
         }
     }
 
@@ -413,7 +499,7 @@ class GuiaAccesibilidad : AccessibilityService(), FuentePantalla {
     private fun quitarReceptores() {
         if (!receptoresPuestos) return
         receptoresPuestos = false
-        runCatching { unregisterReceiver(pantallaYPaquetes) }
+        runCatching { unregisterReceiver(pantalla) }
     }
 
     /** Plegar o desplegar el Fold: la burbuja se recoloca según la fracción guardada. */
@@ -461,13 +547,49 @@ class GuiaAccesibilidad : AccessibilityService(), FuentePantalla {
                 abrirMenu(listOf(MenuDorado.Opcion.SI, MenuDorado.Opcion.PARAR), pregunta)
                 return
             }
-            if (control.bucle.activa) {
-                control.parar()
-                control.callar()
-                return
+            // 1.3.0 · Con la ventanita, si la guía espera a la persona el atajo es para hablar; si piensa o actúa (o el
+            // oído vivo está abierto), lo corta al instante (ver AtajoEnSesion).
+            when (AtajoEnSesion.de(control.sesionActiva, control.bucle.activa,
+                control.bucle.esperaPersona, control.sesion.fase, viva = control.sesion.viva)) {
+                AtajoEnSesion.Que.HABLAR -> {
+                    if (EnlaceGuia.privado(this)) EnlaceGuia.aviso(this, EnlaceGuia.avisoPrivado(this)) else escucharMeta()
+                    return
+                }
+                AtajoEnSesion.Que.CORTAR -> {
+                    control.cortarConAtajo()
+                    return
+                }
+                AtajoEnSesion.Que.NADA -> Unit
             }
         }
-        EnlaceGuia.alAtajo(this) { abrirMenu() }
+        EnlaceGuia.alAtajo(this, menu = { abrirMenu() }, vivo = { empezarVivo() })
+    }
+
+    /**
+     * 1.3.0 · Con «Escuchar entre tareas»: abre la sesión con el oído vivo. El servicio en primer plano
+     * (micrófono) se arranca desde una ventanita invisible que se cierra al instante: así Android lo cuenta como
+     * iniciado por la persona y deja usar el micrófono con la app de fondo.
+     */
+    private fun empezarVivo() {
+        if (EnlaceGuia.privado(this)) {
+            EnlaceGuia.aviso(this, EnlaceGuia.avisoPrivado(this))
+            return
+        }
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            EnlaceGuia.aviso(this, com.titanskeyboard.keyboard.Interfaz.t(
+                "Para escucharte, permite el micrófono a Titans Keyboard en sus Ajustes.",
+                "To hear you, allow the microphone for Titans Keyboard in its settings.",
+            ))
+            return
+        }
+        val control = ControlGuia.de(this)
+        if (!control.empezarViva()) return
+        try {
+            startActivity(android.content.Intent(this, ArranqueOidoVivoActivity::class.java)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_NO_ANIMATION))
+        } catch (_: RuntimeException) {
+            control.cerrarViva(CierreSesion.SIN_MICROFONO)
+        }
     }
 
     /** El oyente que cierra el menú «Sí, tócalo» en cuanto la guía deja de esperar ese «sí». */
@@ -544,7 +666,6 @@ class GuiaAccesibilidad : AccessibilityService(), FuentePantalla {
     }
 
     private companion object {
-        const val APPS_VIGENCIA_MS = 10 * 60_000L
         const val ESPERA_CONTENIDO_MS = 700L
     }
 }

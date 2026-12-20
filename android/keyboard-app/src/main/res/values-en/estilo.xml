@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 1.3.0 · Keyboard style and key size. -->
+    <string name="tka_estilo">Keyboard style</string>
+    <string name="tka_estilo_automatico">Automatic (as before)</string>
+    <string name="tka_estilo_clasico">Classic</string>
+    <string name="tka_estilo_limpio">Clean</string>
+    <string name="tka_estilo_separado">Split apart</string>
+    <string name="tka_estilo_ergonomico">Ergonomic split</string>
+    <string name="tka_estilo_info">Automatic: Classic with the phone folded and Split apart on a wide screen (a foldable unfolded or a tablet); it switches on its own when you fold or unfold.\n\nClassic: the toolbar, the number row and, with “Large screen”, the editing row.\n\nClean: like the iPhone. Thin toolbar, bigger keys with more space, no number or editing rows (you can bring them back below).\n\nSplit apart: two halves against the edges, one for each thumb.\n\nErgonomic split: smaller, tilted halves that are easier on the thumbs.\n\nIn both split styles, AI, Emoji, Listen and the mic sit in the middle.</string>
+    <string name="tka_estilo_angosto_info">On a narrow screen (under 500 dp, like the folded phone held upright), a split style is shown as Clean: the halves would end up with tiny keys. It splits again when you unfold or rotate.</string>
+    <string name="tka_limpio_numeros">Number row in Clean</string>
+    <string name="tka_limpio_edicion">Editing row in Clean</string>
+    <string name="tka_limpio_edicion_info">The Select all, Copy, Paste, Cut, Undo and Redo row. In Clean it only shows when both this box and “Large screen” are on.</string>
+    <string name="tka_tamano">Key size</string>
+    <string name="tka_tamano_pequeno">Small</string>
+    <string name="tka_tamano_normal">Normal</string>
+    <string name="tka_tamano_grande">Large</string>
+    <string name="tka_tamano_a_mano">Custom</string>
+    <string name="tka_tamano_altura">Height: %1$d%%</string>
+    <string name="tka_tamano_separacion">Spacing: %1$d%%</string>
+    <string name="tka_tamano_resumen">%1$s · Height %2$d%% · Spacing %3$d%%</string>
+    <string name="tka_tamano_info">Small, Normal and Large are shortcuts for the height; “Height” and “Spacing” fine-tune it. It works with all four styles. If the keys would take more than half the screen (for example, with the phone sideways), they shrink on their own.</string>
+    <string name="tka_altura_restablecer">Put the keyboard back in place</string>
+    <string name="tka_altura_restablecer_info">To raise or lower the keyboard, press and hold the small handle at the top of the keyboard and drag. It is remembered separately with the phone folded, unfolded and sideways. Double tap the handle: it goes back in place. This button does it for all three.</string>
+    <string name="tka_altura_restablecida">Done: the keyboard is back in place.</string>
+</resources>

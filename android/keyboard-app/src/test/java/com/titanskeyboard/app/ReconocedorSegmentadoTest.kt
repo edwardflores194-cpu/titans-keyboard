@@ -12,15 +12,15 @@ class ReconocedorSegmentadoTest {
     private class Detector : DetectorSegmentos {
         private var final: FloatArray? = null
 
-        override fun aceptar(pcm: ShortArray, cantidad: Int, entregar: (FloatArray) -> Unit) {
-            if (pcm[0] > 0) entregar(floatArrayOf(pcm[0].toFloat()))
+        override fun aceptar(pcm: ShortArray, cantidad: Int, entregar: (Tramo) -> Unit) {
+            if (pcm[0] > 0) entregar(Tramo(floatArrayOf(pcm[0].toFloat()), solapado = cantidad > 1))
             if (pcm[0] < 0) final = floatArrayOf(-pcm[0].toFloat())
         }
 
-        override fun finalizar(entregar: (FloatArray) -> Unit) {
+        override fun finalizar(entregar: (Tramo) -> Unit) {
             val cola = final
             final = null
-            cola?.let(entregar)
+            cola?.let { entregar(Tramo(it)) }
         }
 
         override fun close() {}
@@ -28,12 +28,116 @@ class ReconocedorSegmentadoTest {
 
     @Test
     fun cortaHablaContinuaSinCerrarLaSesionYReiniciaConSilencio() {
-        val limite = LimiteHabla(limite = 110)
-        val cortes = (1..25).filter { limite.cortar(hayVoz = true, nuevas = 10) }
+        // Sin micropausas: corte forzado al límite, como antes.
+        val limite = LimiteHabla(limite = 110, buscarDesde = 75)
+        val cortes = (1..25).filter { limite.cortar(hayVoz = true, micropausa = false, nuevas = 10) == LimiteHabla.Corte.FORZADO }
         assertEquals(listOf(11, 22), cortes)
-        assertTrue(!limite.cortar(hayVoz = false, nuevas = 10))
-        assertTrue(!limite.cortar(hayVoz = true, nuevas = 100))
-        assertTrue(limite.cortar(hayVoz = true, nuevas = 10))
+        assertEquals(LimiteHabla.Corte.NINGUNO, limite.cortar(hayVoz = false, micropausa = false, nuevas = 10))
+        assertEquals(LimiteHabla.Corte.NINGUNO, limite.cortar(hayVoz = true, micropausa = false, nuevas = 100))
+        assertEquals(LimiteHabla.Corte.FORZADO, limite.cortar(hayVoz = true, micropausa = false, nuevas = 10))
+    }
+
+    @Test
+    fun desdeSieteYMedioSegundosCortaEnLaPrimeraMicropausa() {
+        val limite = LimiteHabla()
+        val segundo = 16000
+        // Antes de 7,5 s una micropausa no corta (el tramo sería muy corto y perdería contexto).
+        repeat(7) { assertEquals(LimiteHabla.Corte.NINGUNO, limite.cortar(true, micropausa = true, nuevas = segundo)) }
+        assertEquals(LimiteHabla.Corte.NINGUNO, limite.cortar(true, micropausa = false, nuevas = segundo / 2))
+        assertEquals(LimiteHabla.Corte.EN_PAUSA, limite.cortar(true, micropausa = true, nuevas = segundo / 2))
+        // Tras el corte vuelve a contar desde cero.
+        assertEquals(LimiteHabla.Corte.NINGUNO, limite.cortar(true, micropausa = true, nuevas = segundo))
+        // Sin micropausa, a los 11 s: forzado.
+        val otro = LimiteHabla()
+        val cortes = (1..110).map { otro.cortar(true, micropausa = false, nuevas = 1600) }
+        assertEquals(LimiteHabla.Corte.FORZADO, cortes[109])
+        assertTrue(cortes.dropLast(1).all { it == LimiteHabla.Corte.NINGUNO })
+    }
+
+    @Test
+    fun trasUnCorteElDetectorNoSeReinicia() {
+        // reset() tras el corte perdía 0,3–0,5 s de voz (una o dos palabras) al empezar el tramo siguiente.
+        for (corte in LimiteHabla.Corte.entries) assertTrue(!PlanCorte.de(corte).reiniciar)
+        assertEquals(PlanCorte(vaciar = false, reiniciar = false, solapar = false), PlanCorte.de(LimiteHabla.Corte.NINGUNO))
+        assertEquals(PlanCorte(vaciar = true, reiniciar = false, solapar = false), PlanCorte.de(LimiteHabla.Corte.EN_PAUSA))
+        assertEquals(PlanCorte(vaciar = true, reiniciar = false, solapar = true), PlanCorte.de(LimiteHabla.Corte.FORZADO))
+        assertEquals(0.5f, TiemposCorte.SILENCIO_TRAMO)
+        assertEquals(0.2f, TiemposCorte.SILENCIO_MICROPAUSA)
+    }
+
+    @Test
+    fun elSolapeDiceCuantosSegundosTrae() {
+        val solape = SolapeTramos()
+        solape.alCortarForzado(FloatArray(16000))
+        assertEquals(0.75, solape.tramo(FloatArray(10)).segundosSolape, 1e-9)
+        // Un tramo cortado más corto que el solape va entero.
+        solape.alCortarForzado(FloatArray(8000))
+        assertEquals(0.5, solape.tramo(FloatArray(10)).segundosSolape, 1e-9)
+    }
+
+    @Test
+    fun elSolapeVaDelanteDelTramoSiguienteYSeBorra() {
+        val solape = SolapeTramos(solape = 3, espera = 5)
+        val cortado = floatArrayOf(1f, 2f, 3f, 4f, 5f)
+        solape.alCortarForzado(cortado)
+        // Copia: el tramo cortado sigue intacto para el motor.
+        assertEquals(5f, cortado[4])
+        val siguiente = floatArrayOf(6f, 7f)
+        val tramo = solape.tramo(siguiente)
+        assertTrue(tramo.solapado)
+        assertEquals(listOf(3f, 4f, 5f, 6f, 7f), tramo.muestras.toList())
+        assertTrue(siguiente.all { it == 0f })
+        // Solo una vez.
+        assertTrue(!solape.tramo(floatArrayOf(8f)).solapado)
+    }
+
+    @Test
+    fun siLaVozNoVuelveProntoNoHaySolape() {
+        val solape = SolapeTramos(solape = 3, espera = 5)
+        solape.alCortarForzado(floatArrayOf(1f, 2f, 3f))
+        solape.alAceptar(hayVoz = false, nuevas = 3)
+        solape.alAceptar(hayVoz = true, nuevas = 3)
+        solape.alAceptar(hayVoz = false, nuevas = 3)
+        // 6 muestras de silencio > 5: se descarta.
+        assertTrue(!solape.tramo(floatArrayOf(9f)).solapado)
+        // Un corte sin tramo no deja solape.
+        solape.alCortarForzado(null)
+        assertTrue(!solape.tramo(floatArrayOf(9f)).solapado)
+    }
+
+    @Test
+    fun alUnirTramosConSolapeSeQuitanLasPalabrasRepetidas() {
+        val textos = ArrayDeque(listOf("Quiero pagar el charge-off", "charge-off de Experian hoy.", "Gracias."))
+        val motor = object : MotorSegmentos {
+            override fun transcribir(muestras: FloatArray) = textos.removeFirst()
+            override fun close() {}
+        }
+        val salida = mutableListOf<ResultadoPcm>()
+        ReconocedorSegmentado(Detector(), motor).use {
+            salida += it.aceptar(shortArrayOf(1), 1)
+            salida += it.aceptar(shortArrayOf(2, 2), 2) // tramo con solape
+            salida += it.aceptar(shortArrayOf(3), 1)    // sin solape: no se toca
+            it.finalizar({ true }, salida::add)
+        }
+        assertEquals(
+            listOf("Quiero pagar el charge-off", "de Experian hoy.", "Gracias."),
+            salida.filter { it.confirmado }.map { it.texto },
+        )
+    }
+
+    @Test
+    fun laColaAguantaSeisTramosYNoMas() {
+        val soltar = CountDownLatch(1)
+        val motor = object : MotorSegmentos {
+            override fun transcribir(muestras: FloatArray): String { soltar.await(2, TimeUnit.SECONDS); return "x" }
+            override fun close() {}
+        }
+        ReconocedorSegmentado(Detector(), motor).use {
+            repeat(ReconocedorSegmentado.COLA_MAXIMA) { _ -> it.aceptar(shortArrayOf(1), 1) }
+            val error = runCatching { it.aceptar(shortArrayOf(1), 1) }.exceptionOrNull()
+            assertTrue(error is IllegalStateException)
+            soltar.countDown()
+        }
     }
 
     @Test

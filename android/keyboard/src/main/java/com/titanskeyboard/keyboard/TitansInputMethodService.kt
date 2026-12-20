@@ -35,6 +35,8 @@ class TitansInputMethodService : InputMethodService() {
     private var pantallaGrande = false
     /** v0.2.8: Pantalla grande y Modo privado se cambian en Ajustes; el teclado los sigue al momento. */
     private val cambiosAjustes = android.content.SharedPreferences.OnSharedPreferenceChangeListener { prefs, clave ->
+        // v0.2.10/1.3.0 (revisión): escoger motor en Ajustes vuelve a darle una oportunidad a Canary.
+        if (MotorLocal.reintentaCanary(clave)) canaryFalloSesion = false
         when (clave) {
             AjustesBarra.PRIVADO -> {
                 val nuevo = AjustesBarra.privado(prefs)
@@ -44,13 +46,14 @@ class TitansInputMethodService : InputMethodService() {
                 pantallaGrande = AjustesBarra.pantallaGrande(prefs)
                 presentar()
             }
-            // v0.2.10 (revisión): escoger motor en Ajustes vuelve a darle una oportunidad a Canary.
-            "motor_local" -> canaryFalloSesion = false
             // v0.2.10 · Parte 2: «Teclado dividido» cambiado en Ajustes; se redibujan solo las teclas.
-            ModoDividido.CLAVE -> {
+            // 1.3.0: también el estilo nuevo y el tamaño de las teclas.
+            ModoDividido.CLAVE, EstiloTeclado.CLAVE, in TamanoTeclas.CLAVES -> {
                 vista?.dibujarTeclas()
                 presentar()
             }
+            // 1.3.0: «Restablecer altura» en Ajustes (o lo que guardó la barrita, que ya está aplicado).
+            in DesplazamientoTeclado.CLAVES -> vista?.aplicarDesplazamiento()
             // 1.2.0: apagar «Autocompletar de contraseñas y códigos» quita al momento lo que hubiera en la barra.
             AjustesAutollenado.CLAVE -> if (!AjustesAutollenado.encendido(prefs)) olvidarAutollenado()
         }
@@ -76,6 +79,15 @@ class TitansInputMethodService : InputMethodService() {
     private val preferencias by lazy { getSharedPreferences("titans_keyboard", MODE_PRIVATE) }
     /** v0.2.10 · Parte 2: Automático (de fábrica), Siempre o Nunca. */
     internal val modoDividido: ModoDividido get() = ModoDividido.leer(preferencias)
+    /** 1.3.0: estilo del teclado (lee el ajuste viejo si nunca se escogió) y tamaño de las teclas. */
+    internal val estiloTeclado: EstiloTeclado get() = EstiloTeclado.leer(preferencias)
+    internal val tamanoTeclas: TamanoTeclas get() = TamanoTeclas.leer(preferencias)
+    internal fun desplazamiento(postura: DesplazamientoTeclado.Postura): Int = DesplazamientoTeclado.leer(preferencias, postura)
+    internal fun guardarDesplazamiento(postura: DesplazamientoTeclado.Postura, valor: Int) {
+        if (DesplazamientoTeclado.leer(preferencias, postura) != valor) DesplazamientoTeclado.guardar(preferencias, postura, valor)
+    }
+    /** 1.3.0: en Limpio «Pantalla grande» no muestra la fila de editar salvo que se pida en Ajustes. */
+    private val pantallaGrandeEfectiva: Boolean get() = pantallaGrande && vista?.permiteFilaEditar() != false
     private val memoria by lazy { MemoriaEscritura.de(applicationContext) }
     private var permiteSugerencias = false
     private var versionSugerencias = 0L
@@ -185,8 +197,30 @@ class TitansInputMethodService : InputMethodService() {
         ampliado = false
         presentar()
     }
-    internal val mostrarSugerencias get() = avanzado && permiteSugerencias && !privado &&
-        politica.permiteDictado && memoria.sugerenciasActivas
+    /**
+     * 1.3.0: la regla está en [ReglaSugerencias]. Si la memoria cifrada no se pudo leer (Keystore), las
+     * sugerencias siguen con el diccionario grande y los pares base, sin la memoria personal y sin aprender.
+     */
+    private val bloqueoSugerencias: MotivoSinSugerencia?
+        get() = ReglaSugerencias.bloqueo(permiteSugerencias, politica.permiteDictado, privado, memoria.estadoSugerencias)
+    internal val mostrarSugerencias get() = avanzado && bloqueoSugerencias == null
+
+    /** 1.3.0 · «Diagnóstico de sugerencias»: solo números por idioma y motivo, nunca texto. */
+    private val diagnosticoSugerencias by lazy { DiagnosticoSugerencias.de(applicationContext) }
+
+    /** El último motivo anotado (null = salieron sugerencias o no hubo nada que anotar). */
+    private var ultimoMotivo: MotivoSinSugerencia? = null
+
+    /** 1.3.0 (revisión): nunca se cuenta por tecla en contraseñas, campos privados ni modo privado. */
+    private val politicaDiagnostico = PoliticaDiagnostico()
+
+    private fun anotar(motivo: MotivoSinSugerencia?) {
+        ultimoMotivo = motivo
+        if (avanzado && politicaDiagnostico.debeAnotar(motivo, generacionEditor)) diagnosticoSugerencias.anotar(teclas.idioma, motivo)
+    }
+
+    /** Por qué [palabraEnCursor] no dio palabra (null = el cursor simplemente no está tras una palabra). */
+    private var motivoCursor: MotivoSinSugerencia? = null
     private val enRevision get() = vista?.revision?.activo == true
     private val avanzado by lazy { resources.getBoolean(R.bool.tk_dictado_avanzado) }
 
@@ -198,6 +232,8 @@ class TitansInputMethodService : InputMethodService() {
 
     override fun onCreate() {
         super.onCreate()
+        // 1.3.0 · «Insértalo» por voz en la guía = el botón «Insertar» del panel (mismas reglas).
+        com.titanskeyboard.keyboard.guia.ControlGuia.insertador = insertadorGuia
         val filtro = android.content.IntentFilter(Intent.ACTION_SCREEN_OFF)
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(apagar, filtro, RECEIVER_NOT_EXPORTED)
         else registerReceiver(apagar, filtro)
@@ -276,8 +312,14 @@ class TitansInputMethodService : InputMethodService() {
             )
         if (avanzado && politica.permiteDictado && !privado) {
             val id = generacionEditor
-            memoria.consultar { if (id == generacionEditor && vigente()) presentar() }
-            prediccion.precargar(teclas.idioma) // v0.2.7: el diccionario grande carga en segundo plano
+            memoria.consultar {
+                if (id == generacionEditor && vigente()) {
+                    presentar()
+                    // 1.3.0: si la barra quedó vacía porque la memoria aún se leía, se vuelve a sugerir.
+                    if (ReglaSugerencias.rellenarAlCargar(ultimoMotivo, MotivoSinSugerencia.MEMORIA_SIN_LEER)) sugerir()
+                }
+            }
+            precargarDiccionarios() // 1.3.0: los dos idiomas en segundo plano (antes solo el que estaba en uso)
         }
         editor.abrir(currentInputConnection, info?.initialSelStart ?: -1, info?.initialSelEnd ?: -1)
         vista?.refrescarHaptica()
@@ -363,6 +405,7 @@ class TitansInputMethodService : InputMethodService() {
     }
 
     override fun onFinishInputView(fin: Boolean) {
+        if (avanzado) diagnosticoSugerencias.guardar() // 1.3.0: solo números
         cerrarEditor()
         super.onFinishInputView(fin)
     }
@@ -393,6 +436,9 @@ class TitansInputMethodService : InputMethodService() {
 
     override fun onDestroy() {
         com.titanskeyboard.keyboard.guia.EnlaceGuia.tecladoVisible = false // 1.2.0
+        if (com.titanskeyboard.keyboard.guia.ControlGuia.insertador === insertadorGuia) {
+            com.titanskeyboard.keyboard.guia.ControlGuia.insertador = null
+        }
         unregisterReceiver(apagar)
         preferencias.unregisterOnSharedPreferenceChangeListener(cambiosAjustes)
         cerrarEditor()
@@ -445,11 +491,30 @@ class TitansInputMethodService : InputMethodService() {
         if (idioma.isNotEmpty()) {
             teclas.elegirIdioma(if (idioma.startsWith("es")) Idioma.ES else Idioma.EN)
             guardarIdiomaTeclas()
+            if (avanzado) precargarDiccionarios()
         }
         vista?.dibujarTeclas()
     }
 
-    internal fun cambiarIdioma() { descartarSugerencias(); teclas.cambiarIdioma(); guardarIdiomaTeclas(); vista?.dibujarTeclas() }
+    internal fun cambiarIdioma() {
+        descartarSugerencias(); teclas.cambiarIdioma(); guardarIdiomaTeclas(); vista?.dibujarTeclas()
+        if (avanzado) precargarDiccionarios() // 1.3.0
+    }
+
+    /**
+     * 1.3.0 · Carga en segundo plano los diccionarios de los dos idiomas (primero el que está en uso). Si una tecla
+     * llegó mientras cargaba y la barra quedó vacía por eso, al terminar se vuelve a sugerir.
+     */
+    private fun precargarDiccionarios() {
+        val id = generacionEditor
+        prediccion.precargarTodos(teclas.idioma) {
+            vista?.post {
+                if (id == generacionEditor && vigente() &&
+                    ReglaSugerencias.rellenarAlCargar(ultimoMotivo, MotivoSinSugerencia.DICCIONARIO_CARGANDO)
+                ) sugerir()
+            }
+        }
+    }
     internal fun selectorAndroid() { getSystemService(InputMethodManager::class.java).showInputMethodPicker() }
     internal fun abrirAjustes() {
         cancelar()
@@ -470,7 +535,7 @@ class TitansInputMethodService : InputMethodService() {
     }
 
     internal fun editarCampo(accion: Int) {
-        if (!revisionPermitida() || enRevision || !AjustesBarra.ampliadoVisible(ampliado, pantallaGrande, false)) return
+        if (!revisionPermitida() || enRevision || !AjustesBarra.ampliadoVisible(ampliado, pantallaGrandeEfectiva, false)) return
         descartarSugerencias()
         val aplicada = try { currentInputConnection?.performContextMenuAction(accion) == true }
             catch (_: RuntimeException) { false }
@@ -693,6 +758,9 @@ class TitansInputMethodService : InputMethodService() {
         }
     }
 
+    /** 1.3.0 · El mismo «Insertar», para la voz de la guía (se guarda una sola instancia para poder soltarla). */
+    private val insertadorGuia: (String) -> Boolean = { texto -> insertarDeGuia(texto) }
+
     /** «Insertar» del panel de la guía: con las mismas reglas que la Revisión (nunca en contraseñas ni en privado). */
     internal fun insertarDeGuia(texto: String): Boolean {
         if (!revisionPermitida() || enRevision || leyendoCopiado || texto.isBlank()) return false
@@ -831,12 +899,29 @@ class TitansInputMethodService : InputMethodService() {
     }
 
     private fun palabraEnCursor(): PalabraActual? {
-        if (!mostrarSugerencias || enRevision || !revisionPermitida() || editor.seleccion || editor.composicion) return null
+        motivoCursor = null
+        if (!mostrarSugerencias || enRevision || !revisionPermitida()) return null
+        if (editor.seleccion || editor.composicion) {
+            motivoCursor = MotivoSinSugerencia.SELECCION_O_COMPOSICION
+            return null
+        }
         val conexion = currentInputConnection ?: return null
-        val zona = try { conexion.getSurroundingText(41, 1, 0) } catch (_: RuntimeException) { null } ?: return null
+        val zona = try { conexion.getSurroundingText(41, 1, 0) } catch (_: RuntimeException) { null }
+        if (zona == null) {
+            motivoCursor = MotivoSinSugerencia.SIN_TEXTO_APP
+            return null
+        }
         val pos = zona.selectionStart
-        if (pos != zona.selectionEnd || pos !in 1..zona.text.length || zona.offset < 0) return null
-        return PalabraActual.obtener(zona.text.subSequence(0, pos).toString(), zona.text.getOrNull(pos), zona.offset + pos)
+        if (pos != zona.selectionEnd) {
+            motivoCursor = MotivoSinSugerencia.SELECCION_O_COMPOSICION
+            return null
+        }
+        if (pos !in 1..zona.text.length || zona.offset < 0) return null
+        val antes = zona.text.subSequence(0, pos).toString()
+        val palabra = PalabraActual.obtener(antes, zona.text.getOrNull(pos), zona.offset + pos)
+        // 1.3.0 (diagnóstico): solo la palabra pegada a un apóstrofo o un guion («don't», «e-mail»).
+        if (palabra == null && PalabraActual.pegadaASigno(antes, zona.text.getOrNull(pos))) motivoCursor = MotivoSinSugerencia.SIGNO_PEGADO
+        return palabra
     }
 
     private fun sugerir() {
@@ -848,6 +933,7 @@ class TitansInputMethodService : InputMethodService() {
         opciones = emptyList()
         actual = null
         if (!mostrarSugerencias || enRevision) {
+            if (avanzado && !enRevision) bloqueoSugerencias?.let { anotar(it) }
             palabraEnCurso = false
             vista?.sugerir(opciones, false)
             return
@@ -859,6 +945,13 @@ class TitansInputMethodService : InputMethodService() {
             if (palabra == null) {
                 // v0.2.7: tras «palabra + espacio», la palabra que suele seguir (si hay alguna).
                 val siguientes = siguientesEnCursor()
+                // 1.3.0 (diagnóstico): solo se anota si había algo que sugerir y no salió.
+                when {
+                    motivoCursor != null -> anotar(motivoCursor)
+                    siguientes.isNotEmpty() -> anotar(null)
+                    anteriorConsultado -> anotar(MotivoSinSugerencia.SIN_PAR_SIGUIENTE)
+                    else -> ultimoMotivo = null
+                }
                 opciones = siguientes
                 palabraEnCurso = siguientes.isNotEmpty()
                 vista?.sugerir(siguientes, siguientes.isNotEmpty())
@@ -875,6 +968,7 @@ class TitansInputMethodService : InputMethodService() {
                 corregida,
             ) { memoria.sugerencias(palabra.texto, idioma) }
             palabraEnCurso = true
+            anotar(if (opciones.isNotEmpty()) null else ReglaSugerencias.sinOpciones(prediccion.diccionarioListo(teclas.idioma)))
             vista?.sugerir(opciones, true)
             mejorarConIA(turno, palabra, corregida, guardada != null) // v1.0.3: la IA solo reordena la barra, si llega a tiempo
         }, 65)
@@ -945,9 +1039,13 @@ class TitansInputMethodService : InputMethodService() {
     /** Dónde estaba el cursor al ofrecer «la palabra que sigue» (para no escribirla en otro lado). */
     private var siguienteEn = -1
 
+    /** 1.3.0 (diagnóstico): true si [siguientesEnCursor] encontró una palabra anterior y buscó qué sigue. */
+    private var anteriorConsultado = false
+
     /** v0.2.7: tras «palabra + espacio», lo que suele seguir (pares del usuario primero, luego los comunes). */
     private fun siguientesEnCursor(): List<String> {
         siguienteEn = -1
+        anteriorConsultado = false
         if (!mostrarSugerencias || enRevision || !revisionPermitida() || editor.seleccion || editor.composicion) return emptyList()
         val conexion = currentInputConnection ?: return emptyList()
         val zona = try { conexion.getSurroundingText(40, 1, 0) } catch (_: RuntimeException) { null } ?: return emptyList()
@@ -955,6 +1053,7 @@ class TitansInputMethodService : InputMethodService() {
         if (pos != zona.selectionEnd || pos !in 2..zona.text.length || zona.offset < 0) return emptyList()
         if (zona.text.getOrNull(pos)?.isLetterOrDigit() == true) return emptyList()
         val anterior = ExtraerPalabras.anteriorParaSiguiente(zona.text.subSequence(0, pos)) ?: return emptyList()
+        anteriorConsultado = true
         val lista = prediccion.siguientes(anterior, teclas.idioma, mayuscula = false)
         if (lista.isNotEmpty()) siguienteEn = zona.offset + pos
         return lista
@@ -1182,6 +1281,13 @@ class TitansInputMethodService : InputMethodService() {
             abrirAjustes()
             return
         }
+        // 1.3.0 · Si el oído vivo de la guía tiene el micrófono, lo suelta y se pausa mientras dictas; se reintenta una
+        // vez en un instante (cuando ya lo soltó). Lo dictado nunca se toma como meta nueva de la guía.
+        if (!reintentoMicrofonoGuia && com.titanskeyboard.keyboard.guia.ControlGuia.siExiste()?.tecladoPideMicrofono() == true) {
+            reintentoMicrofonoGuia = true
+            principal.postDelayed({ microfono(); reintentoMicrofonoGuia = false }, ESPERA_OIDO_VIVO_MS)
+            return
+        }
         cambiarDestino()
         bluetooth = false
         idiomaCaptura = teclas.idioma
@@ -1225,6 +1331,7 @@ class TitansInputMethodService : InputMethodService() {
             val seleccionado = MotorLocal.efectivo(
                 if (proveedor == null) MotorLocal.VOSK else MotorLocal.leer(this), idioma,
                 proveedor != null && MotorLocal.memoriaSuficiente(this), proveedor != null,
+                MotorEspanol.leer(this),
             )
             worker.execute { capturar(captura, turno, proveedor, seleccionado, idioma) }
             if (ancla != null) observarCursor(conexion)
@@ -1309,7 +1416,9 @@ class TitansInputMethodService : InputMethodService() {
     private fun abrirMotor(intento: IntentoMotor, proveedor: MotoresLocales?, idioma: String): ReconocedorPcm {
         val pagina = MotorLocal.pagina()
         // v0.2.10 (revisión): si Canary ya falló en esta sesión del teclado, se va directo a su respaldo.
-        val motor = MotorLocal.aAbrir(intento.elegido, canaryFalloSesion, idioma, pagina)
+        // 1.3.0: el motor guardado en «Motor local» es el respaldo de Canary en español (p. ej. Whisper).
+        val guardado = if (proveedor == null) null else MotorLocal.leer(applicationContext)
+        val motor = MotorLocal.aAbrir(intento.elegido, canaryFalloSesion, idioma, pagina, guardado)
         if (motor != intento.elegido) intento.canaryFallo = true
         intento.probado = motor
         if (motor == MotorLocal.VOSK) return VoskDictado.abrir(applicationContext)
@@ -1317,8 +1426,7 @@ class TitansInputMethodService : InputMethodService() {
         return try {
             app.abrir(motor, idioma)
         } catch (error: Throwable) {
-            val respaldo = MotorLocal.respaldo(motor, idioma, pagina)
-            if (error is MotorOcupadoException || respaldo == null) throw error
+            val respaldo = MotorLocal.trasFallo(error, motor, idioma, pagina, guardado) ?: throw error
             canaryFalloSesion = true
             intento.canaryFallo = true
             intento.probado = respaldo
@@ -1508,6 +1616,9 @@ class TitansInputMethodService : InputMethodService() {
     private var codigoChip: String? = null
     private var turnoChip = 0L
     private val principal by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
+    /** 1.3.0 · El dictado ya pidió el micrófono al oído vivo de la guía (un solo reintento). */
+    private var reintentoMicrofonoGuia = false
+    private val ESPERA_OIDO_VIVO_MS = 450L
     private val vencerChip = Runnable { quitarChip() }
     private var escuchandoPortapapeles = false
     private val cambioPortapapeles = android.content.ClipboardManager.OnPrimaryClipChangedListener {
@@ -1732,6 +1843,6 @@ class TitansInputMethodService : InputMethodService() {
         else ventana?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
         val liberando = turnoDictado != null && sesion.estado == SesionDictado.Estado.LISTO
         vista?.presentar(sesion, !politica.permiteDictado, privado,
-            AjustesBarra.ampliadoVisible(ampliado, pantallaGrande, enRevision), aviso, avanzado, liberando, cursorFuera)
+            AjustesBarra.ampliadoVisible(ampliado, pantallaGrandeEfectiva, enRevision), aviso, avanzado, liberando, cursorFuera)
     }
 }

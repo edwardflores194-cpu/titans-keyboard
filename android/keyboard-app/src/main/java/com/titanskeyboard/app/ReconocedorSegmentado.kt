@@ -2,6 +2,7 @@ package com.titanskeyboard.app
 
 import com.titanskeyboard.keyboard.ReconocedorPcm
 import com.titanskeyboard.keyboard.ResultadoPcm
+import com.titanskeyboard.keyboard.UnionTramos
 import java.util.ArrayDeque
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
@@ -9,8 +10,8 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 
 internal interface DetectorSegmentos : AutoCloseable {
-    fun aceptar(pcm: ShortArray, cantidad: Int, entregar: (FloatArray) -> Unit)
-    fun finalizar(entregar: (FloatArray) -> Unit)
+    fun aceptar(pcm: ShortArray, cantidad: Int, entregar: (Tramo) -> Unit)
+    fun finalizar(entregar: (Tramo) -> Unit)
 }
 
 internal class ReconocedorSegmentado(
@@ -23,6 +24,11 @@ internal class ReconocedorSegmentado(
     private val worker = Executors.newSingleThreadExecutor()
     private val cola = ArrayDeque<Trabajo>()
     private var cerrado = false
+    /** 1.3.0: lo último transcrito (solo las últimas palabras, en memoria y solo en el hilo del motor) para el solape. */
+    private var ultimoTexto = ""
+    /** 1.3.0 (revisión): ritmo del tramo anterior (palabras y segundos), para no quitar más de lo que cabe en el solape. */
+    private var ritmoPalabras = 0
+    private var ritmoSegundos = 0.0
 
     override fun aceptar(pcm: ShortArray, cantidad: Int): List<ResultadoPcm> {
         val resultados = mutableListOf<ResultadoPcm>()
@@ -37,16 +43,23 @@ internal class ReconocedorSegmentado(
 
     companion object {
         const val EN_CURSO = "…"
+        /**
+         * 1.3.0 · Habla rápida: tramos en espera antes de dar por perdido el ritmo (antes 3). Cada tramo dura como
+         * mucho ~16 s (≈ 1 MB de audio en memoria), así que 6 son unos 6 MB como máximo; nunca crece más.
+         */
+        const val COLA_MAXIMA = 6
+        /** Segundos para terminar lo que quedó en cola al pulsar Terminar (antes 20, con cola de 3). */
+        const val PLAZO_FINAL_S = 30L
     }
 
     override fun finalizar(vigente: () -> Boolean, entregar: (ResultadoPcm) -> Unit) {
         if (!vigente()) return
         listos { if (vigente()) entregar(it) }
         if (!vigente()) return
-        detector.finalizar { if (vigente()) encolar(it) else it.fill(0f) }
+        detector.finalizar { if (vigente()) encolar(it) else it.muestras.fill(0f) }
         val inicio = System.nanoTime()
         while (cola.isNotEmpty() && vigente()) {
-            check(System.nanoTime() - inicio < TimeUnit.SECONDS.toNanos(20)) {
+            check(System.nanoTime() - inicio < TimeUnit.SECONDS.toNanos(PLAZO_FINAL_S)) {
                 "El motor local no terminó dentro del plazo"
             }
             val siguiente = cola.first
@@ -66,12 +79,25 @@ internal class ReconocedorSegmentado(
         }
     }
 
-    private fun encolar(muestras: FloatArray) {
+    private fun encolar(tramo: Tramo) {
+        val muestras = tramo.muestras
         try {
-            check(cola.size < 3) { "El motor local no mantiene el ritmo de captura" }
-            check(muestras.size in 1..(16 * 16000))
+            check(cola.size < COLA_MAXIMA) { "El motor local no mantiene el ritmo de captura" }
+            check(muestras.size in 1..(17 * 16000))
             val salida = worker.submit<String> {
-                try { motor.transcribir(muestras) } finally { muestras.fill(0f) }
+                val texto = try { motor.transcribir(muestras) } finally { muestras.fill(0f) }
+                // 1.3.0: un tramo con solape repite las últimas palabras del anterior; se quitan aquí, antes de
+                // que lleguen al borrador o al campo (en modo directo se escriben al momento).
+                val limpio = if (tramo.solapado) {
+                    val maximo = UnionTramos.palabrasEnSolape(ritmoPalabras, ritmoSegundos, tramo.segundosSolape)
+                    UnionTramos.quitarRepetido(ultimoTexto, texto, maximo)
+                } else {
+                    texto
+                }
+                ritmoPalabras = UnionTramos.contarPalabras(texto)
+                ritmoSegundos = muestras.size / 16000.0
+                ultimoTexto = (ultimoTexto + " " + limpio).trim().takeLast(160)
+                limpio
             }
             cola.addLast(Trabajo(muestras, salida))
         } catch (error: Throwable) {
@@ -93,6 +119,9 @@ internal class ReconocedorSegmentado(
             // La captura y la reserva del micrófono pueden terminar antes.
             worker.execute {
                 pendientes.forEach { it.muestras.fill(0f) }
+                ultimoTexto = ""
+                ritmoPalabras = 0
+                ritmoSegundos = 0.0
                 try { motor.close() } finally { alLiberar() }
             }
             worker.shutdown()

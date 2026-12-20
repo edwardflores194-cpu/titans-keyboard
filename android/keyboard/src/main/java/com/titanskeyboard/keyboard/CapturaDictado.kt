@@ -23,6 +23,8 @@ internal interface EventosDictado {
     fun confirmar(segmento: SegmentoDictado)
     fun nivel(amplitud: Float)
     fun ruta(bluetooth: Boolean) {}
+    /** 1.3.0 · El número de la grabación (el oído vivo lo usa para saber si Android silenció la SUYA). */
+    fun sesionAudio(id: Int) {}
 }
 
 internal class CapturaDictado(private val contexto: Context) {
@@ -130,6 +132,7 @@ internal class CapturaDictado(private val contexto: Context) {
             if (!grabadorVigente() || control.actual != OrdenDictado.CAPTURAR) return false
             eventos.inicio(inicio)
             eventos.ruta(ruta.bluetooth)
+            eventos.sesionAudio(grabador.audioSessionId)
             var ultimoNivel = inicio
             while (control.actual == OrdenDictado.CAPTURAR) {
                 if (!grabadorVigente()) return false

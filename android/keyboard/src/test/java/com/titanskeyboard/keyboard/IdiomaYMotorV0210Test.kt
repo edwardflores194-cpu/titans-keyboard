@@ -67,7 +67,8 @@ class IdiomaYMotorV0210Test {
     @Test fun conElTecladoEnInglesVoskNoSeUsa() {
         assertEquals(MotorLocal.CANARY, MotorLocal.efectivo(MotorLocal.VOSK, "en", memoriaSuficiente = true, hayProveedor = true))
         assertEquals(MotorLocal.WHISPER, MotorLocal.efectivo(MotorLocal.VOSK, "en", memoriaSuficiente = false, hayProveedor = true))
-        assertEquals(MotorLocal.VOSK, MotorLocal.efectivo(MotorLocal.VOSK, "es", memoriaSuficiente = true, hayProveedor = true))
+        // 1.3.0: con «Motor para español» en «El de Motor local», en español manda lo escogido.
+        assertEquals(MotorLocal.VOSK, MotorLocal.efectivo(MotorLocal.VOSK, "es", memoriaSuficiente = true, hayProveedor = true, MotorEspanol.ELEGIDO))
         // Lo que la persona escogió no cambia.
         for (motor in listOf(MotorLocal.WHISPER, MotorLocal.CANARY, MotorLocal.NEMOTRON)) {
             assertEquals(motor, MotorLocal.efectivo(motor, "en", memoriaSuficiente = true, hayProveedor = true))
@@ -83,9 +84,11 @@ class IdiomaYMotorV0210Test {
         assertEquals(MotorLocal.WHISPER, MotorLocal.respaldo(MotorLocal.CANARY, "es", 16384L))
         assertNull(MotorLocal.respaldo(MotorLocal.WHISPER, "es", 4096L))
         assertNull(MotorLocal.respaldo(MotorLocal.VOSK, "es", 4096L))
-        val servicio = File("src/main/java/com/titanskeyboard/keyboard/TitansInputMethodService.kt").readText()
-        assertTrue("MotorLocal.respaldo(motor, idioma, pagina)" in servicio)
-        assertTrue("if (error is MotorOcupadoException || respaldo == null) throw error" in servicio)
+        // «Motor ocupado» no cambia de motor; cualquier otro fallo de Canary sí pasa al respaldo.
+        assertNull(MotorLocal.trasFallo(MotorOcupadoException(), MotorLocal.CANARY, "es", 4096L, null))
+        assertEquals(MotorLocal.VOSK, MotorLocal.trasFallo(OutOfMemoryError(), MotorLocal.CANARY, "es", 4096L, null))
+        assertEquals(MotorLocal.WHISPER, MotorLocal.trasFallo(UnsatisfiedLinkError(), MotorLocal.CANARY, "en", 4096L, null))
+        assertNull(MotorLocal.trasFallo(OutOfMemoryError(), MotorLocal.WHISPER, "es", 4096L, null))
     }
 
     @Test fun memoriaSuficiente() {
@@ -95,8 +98,14 @@ class IdiomaYMotorV0210Test {
     }
 
     @Test fun laEleccionGuardadaDelMotorNoCambia() {
-        val motor = File("src/main/java/com/titanskeyboard/keyboard/MotorLocal.kt").readText()
-        assertTrue("entries.firstOrNull { it.name == preferido }?.let { return it }" in motor)
+        var calculado = 0
+        for (motor in MotorLocal.entries) {
+            assertEquals(motor, MotorLocal.guardadoOFabrica(motor.name) { calculado++; MotorLocal.CANARY })
+        }
+        assertEquals(0, calculado)
+        assertEquals(MotorLocal.CANARY, MotorLocal.guardadoOFabrica(null) { calculado++; MotorLocal.CANARY })
+        assertEquals(MotorLocal.WHISPER, MotorLocal.guardadoOFabrica("raro") { calculado++; MotorLocal.WHISPER })
+        assertEquals(2, calculado)
     }
 
     /** Todas las cadenas traducibles del teclado tienen su versión en inglés (y nada sobra). */
@@ -161,8 +170,10 @@ class AvisoMotorV0210Test {
         assertEquals(MotorLocal.VOSK, MotorLocal.aAbrir(MotorLocal.CANARY, canaryFallo = true, "es", 4096L))
         assertEquals(MotorLocal.WHISPER, MotorLocal.aAbrir(MotorLocal.CANARY, canaryFallo = true, "en", 4096L))
         assertEquals(MotorLocal.WHISPER, MotorLocal.aAbrir(MotorLocal.WHISPER, canaryFallo = true, "es", 4096L))
-        val servicio = File("src/main/java/com/titanskeyboard/keyboard/TitansInputMethodService.kt").readText()
-        // Se olvida al escoger motor en Ajustes.
-        assertTrue("\"motor_local\" -> canaryFalloSesion = false" in servicio)
+        // Se olvida al escoger motor en Ajustes (también «Motor para español»), no con otros ajustes.
+        assertTrue(MotorLocal.reintentaCanary("motor_local"))
+        assertTrue(MotorLocal.reintentaCanary(MotorEspanol.CLAVE))
+        assertFalse(MotorLocal.reintentaCanary("modo_dictado"))
+        assertFalse(MotorLocal.reintentaCanary(null))
     }
 }

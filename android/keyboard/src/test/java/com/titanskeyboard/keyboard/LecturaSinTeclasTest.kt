@@ -112,7 +112,8 @@ class LecturaSinTeclasTest {
         // Solo vibración en el manifiesto del teclado: nada de Internet ni permisos nuevos.
         val manifiesto = File("src/main/AndroidManifest.xml").readText()
         val permisos = Regex("""uses-permission\s+android:name="([^"]+)"""").findAll(manifiesto).map { it.groupValues[1] }.toList()
-        assertEquals(listOf("android.permission.VIBRATE"), permisos)
+        // 1.3.0: el oído vivo de la guía suma su servicio en primer plano de micrófono y su notificación (nada de Internet).
+        assertEquals(listOf("android.permission.VIBRATE", "android.permission.FOREGROUND_SERVICE", "android.permission.FOREGROUND_SERVICE_MICROPHONE", "android.permission.POST_NOTIFICATIONS"), permisos)
         assertFalse("INTERNET" in manifiesto)
     }
 

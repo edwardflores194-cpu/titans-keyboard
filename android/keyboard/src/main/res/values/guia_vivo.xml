@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- v1.3.0 · Oído vivo de la guía: la notificación fija mientras dura la sesión. -->
+    <string name="tkg_vivo_canal">Guía escuchando</string>
+    <string name="tkg_vivo_titulo">Guía escuchando</string>
+    <string name="tkg_vivo_texto">Dime qué hago. Di «ya» o toca Parar para terminar.</string>
+    <string name="tkg_vivo_parar">Parar</string>
+</resources>

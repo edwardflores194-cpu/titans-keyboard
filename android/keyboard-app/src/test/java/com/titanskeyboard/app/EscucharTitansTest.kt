@@ -34,7 +34,9 @@ class EscucharTitansTest {
             .map { it.groupValues[1] }.toSortedSet()
         // v0.2.5: el único permiso nuevo es INTERNET, solo en la app (IA y Traducir) y solo HTTPS. v0.2.6: ninguno nuevo.
         assertEquals(
-            sortedSetOf("android.permission.INTERNET", "android.permission.RECORD_AUDIO", "android.permission.VIBRATE"), permisos,
+            // 1.3.0: más los tres del oído vivo de la guía (servicio en primer plano de micrófono y su notificación).
+            sortedSetOf("android.permission.INTERNET", "android.permission.RECORD_AUDIO", "android.permission.VIBRATE",
+                "android.permission.FOREGROUND_SERVICE", "android.permission.FOREGROUND_SERVICE_MICROPHONE", "android.permission.POST_NOTIFICATIONS"), permisos,
         )
         assertFalse(teclado.contains("INTERNET"))
         assertTrue(app.contains("""android:usesCleartextTraffic="false""""))

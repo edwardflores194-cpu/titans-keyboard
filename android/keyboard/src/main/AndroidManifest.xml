@@ -1,5 +1,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- v1.3.0 · Oído vivo de la guía («Escuchar entre tareas», APAGADO de fábrica): un servicio en primer plano de tipo
+         micrófono que solo existe durante la sesión, con la notificación «Guía escuchando» y su botón «Parar». -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <queries>
         <!-- v1.2.0 · «Abre WhatsApp»: ver las apps del lanzador (visibilidad de paquetes, no es un permiso). -->
         <intent>
@@ -29,6 +34,7 @@
             android:name=".guia.GuiaAccesibilidad"
             android:exported="true"
             android:label="@string/tk_guia_servicio"
+            android:icon="@drawable/tk_guia_atajo"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />
@@ -40,6 +46,21 @@
             android:name=".guia.EscucharMetaActivity"
             android:exported="false"
             android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:launchMode="singleTask"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboardHidden"
+            android:label="@string/tk_guia_servicio"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <!-- v1.3.0 · Oído vivo: no exportados (solo los arranca el propio teclado; «Parar» va por un PendingIntent propio). -->
+        <service
+            android:name=".guia.ServicioOidoVivo"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+        <activity
+            android:name=".guia.ArranqueOidoVivoActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
             android:taskAffinity=""
             android:launchMode="singleTask"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboardHidden"

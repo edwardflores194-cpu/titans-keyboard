@@ -309,7 +309,7 @@ class GuiaPantallaTest {
         n.ayuda!!.responder("""{"accion":"escribir","elemento":2,"dilo":"Escribo.","texto":"premios-gratis.com"}""")
         assertTrue(n.pantalla.escritos.isEmpty())
         assertEquals(listOf("premios-gratis.com"), n.salida.textos)
-        assertTrue(n.salida.dichos.last().contains("Copiar o Insertar"))
+        assertTrue(n.salida.dichos.last().contains("toca Insertar")) // 1.3.0: también «di insértalo»
     }
 
     @Test fun unBorradorVaAlPanel() {

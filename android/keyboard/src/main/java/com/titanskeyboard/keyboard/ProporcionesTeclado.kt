@@ -10,6 +10,8 @@ internal data class ProporcionesTeclado(
     val alturaNumeros: Int,
     val separacionVertical: Int,
     val altoBarra: Int,
+    /** 1.3.0: esquinas de las teclas (5 dp en Clásico, 10 en Limpio, 8 en los divididos). */
+    val radio: Int = 5,
 ) {
     companion object {
         fun para(anchoDp: Int, altoDp: Int): ProporcionesTeclado {

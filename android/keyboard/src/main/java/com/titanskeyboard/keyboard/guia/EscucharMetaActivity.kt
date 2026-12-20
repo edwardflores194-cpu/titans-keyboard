@@ -20,13 +20,9 @@ import com.titanskeyboard.keyboard.CapturaDictado
 import com.titanskeyboard.keyboard.ControlDictado
 import com.titanskeyboard.keyboard.EventosDictado
 import com.titanskeyboard.keyboard.Interfaz
-import com.titanskeyboard.keyboard.MotorLocal
-import com.titanskeyboard.keyboard.MotorOcupadoException
-import com.titanskeyboard.keyboard.MotoresLocales
 import com.titanskeyboard.keyboard.OrdenDictado
 import com.titanskeyboard.keyboard.ReconocedorPcm
 import com.titanskeyboard.keyboard.SegmentoDictado
-import com.titanskeyboard.keyboard.VoskDictado
 import java.util.concurrent.Executors
 
 /**
@@ -156,6 +152,8 @@ class EscucharMetaActivity : Activity() {
         }
         EnlaceGuia.escuchando = true
         val app = applicationContext
+        // 1.3.0 · Siempre un pip antes de escuchar (se puede apagar en «Avisos sonoros»).
+        if (AjustesGuia(app).avisosSonoros) PipGuia.agudo()
         val eventos = object : EventosDictado {
             override fun inicio(desde: Long) = Unit
             override fun nivel(amplitud: Float) = Unit
@@ -194,23 +192,8 @@ class EscucharMetaActivity : Activity() {
         principal.postDelayed(revisar, 250)
     }
 
-    /** El mismo motor que el dictado del teclado (con su respaldo si Canary no abre). */
-    private fun abrirMotor(): ReconocedorPcm {
-        val proveedor = applicationContext as? MotoresLocales
-        val idioma = if (Interfaz.ingles) "en" else "es"
-        val elegido = MotorLocal.efectivo(
-            if (proveedor == null) MotorLocal.VOSK else MotorLocal.leer(this), idioma,
-            proveedor != null && MotorLocal.memoriaSuficiente(this), proveedor != null,
-        )
-        if (elegido == MotorLocal.VOSK || proveedor == null) return VoskDictado.abrir(applicationContext)
-        return try {
-            proveedor.abrir(elegido, idioma)
-        } catch (error: Throwable) {
-            val respaldo = MotorLocal.respaldo(elegido, idioma, MotorLocal.pagina())
-            if (error is MotorOcupadoException || respaldo == null) throw error
-            if (respaldo == MotorLocal.VOSK) VoskDictado.abrir(applicationContext) else proveedor.abrir(respaldo, idioma)
-        }
-    }
+    /** El mismo motor que el dictado del teclado (con su respaldo si Canary no abre). 1.3.0: compartido con el oído vivo. */
+    private fun abrirMotor(): ReconocedorPcm = MotorDeGuia.abrir(this)
 
     private fun mostrarDicho() {
         val texto = escucha?.texto.orEmpty()
@@ -224,8 +207,10 @@ class EscucharMetaActivity : Activity() {
         principal.removeCallbacks(revisar)
         val cancelado = control?.actual == OrdenDictado.CANCELAR
         val meta = escucha?.texto.orEmpty().trim()
+        if (AjustesGuia(applicationContext).avisosSonoros) PipGuia.grave() // 1.3.0: dejó de escuchar
         if (cancelado) return finish()
         if (!completo || meta.isBlank()) {
+            if (completo) ControlGuia.siExiste()?.escuchaPropiaSinVoz() // 1.3.0: en una sesión, se desconecta
             // Sin terminar bien (llamada, pantalla bloqueada, micrófono perdido) no se usa nada de lo oído.
             cerrarConAviso(if (completo) Interfaz.t("No te oí. Toca la burbuja otra vez cuando quieras.",
                 "I didn’t hear you. Tap the bubble again whenever you want.")
@@ -237,12 +222,14 @@ class EscucharMetaActivity : Activity() {
         val app = applicationContext
         val guia = ControlGuia.de(app)
         principal.postDelayed({
-            if (guia.bucle.activa && guia.bucle.orden(meta)) return@postDelayed
             if (EnlaceGuia.privado(app)) { // se encendió el modo privado mientras escuchaba
+                guia.cerrarPorImpedimento(Impedimento.PRIVADO)
                 EnlaceGuia.aviso(app, EnlaceGuia.avisoPrivado(app))
                 return@postDelayed
             }
-            guia.guiar(meta)
+            // 1.3.0 · Modo conversación: «para», «continúa», «toca X»… los entiende guiar() (antes iban
+            // directo a la guía activa; ahora también cierran la sesión o insertan el borrador).
+            guia.guiar(meta, ControlGuia.Origen.ESCUCHA_PROPIA)
         }, ESPERA_CIERRE_MS)
     }
 

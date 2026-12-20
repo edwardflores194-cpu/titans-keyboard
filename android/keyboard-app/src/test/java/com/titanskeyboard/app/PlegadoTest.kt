@@ -111,6 +111,7 @@ class PlegadoTest {
         val esperados = setOf(
             "GUIA", "MODO_ABIERTO", "BURBUJA", "AUTOLLENADO", "CAPTURAS",
             "USAR_INTERNET", "CORREGIR_DICTADO", "CORREGIR_PALABRAS", "PROVEEDOR", "VOZ_MEJORADA",
+            "ESCUCHA_VIVA", // 1.3.0
         )
         assertEquals(esperados, InterruptorDelicado.entries.map { it.name }.toSet())
         // Solo el Modo abierto conserva su pantalla completa de aviso.
@@ -128,6 +129,7 @@ class PlegadoTest {
         assertEquals(listOf("tkv_burbuja_info"), riesgos["BURBUJA"])
         assertEquals(listOf("tkn_corregir_dictado_info"), riesgos["CORREGIR_DICTADO"])
         assertEquals(listOf("tkn_corregir_palabras_info"), riesgos["CORREGIR_PALABRAS"])
+        assertEquals(listOf("tkv_vivo_riesgo"), riesgos["ESCUCHA_VIVA"])
     }
 
     @Test fun losTextosCopiadosDicenLoMismoQuePrivacidad() {

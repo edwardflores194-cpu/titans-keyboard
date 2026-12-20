@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 1.3.0 · Estilo del teclado y tamaño de las teclas. -->
+    <string name="tka_estilo">Estilo del teclado</string>
+    <string name="tka_estilo_automatico">Automático (como antes)</string>
+    <string name="tka_estilo_clasico">Clásico</string>
+    <string name="tka_estilo_limpio">Limpio</string>
+    <string name="tka_estilo_separado">Dividido separado</string>
+    <string name="tka_estilo_ergonomico">Dividido ergonómico</string>
+    <string name="tka_estilo_info">Automático: Clásico con el teléfono cerrado y Dividido separado con la pantalla ancha (un plegable abierto o una tableta); cambia solo al plegar o desplegar.\n\nClásico: la barra, la fila de números y, con «Pantalla grande», la fila de editar.\n\nLimpio: como el iPhone. Barra delgada, teclas más grandes y más separadas, sin las filas de números y de editar (se pueden volver a mostrar aquí abajo).\n\nDividido separado: dos mitades pegadas a los bordes, una para cada pulgar.\n\nDividido ergonómico: mitades más pequeñas e inclinadas, más cómodas para los pulgares.\n\nEn los dos divididos, IA, Emoji, Escuchar y el micrófono van en el centro.</string>
+    <string name="tka_estilo_angosto_info">Con una pantalla angosta (menos de 500 dp, como el teléfono cerrado en vertical), un dividido se muestra como Limpio: las mitades quedarían con teclas diminutas. Al desplegar o girar vuelve a salir dividido.</string>
+    <string name="tka_limpio_numeros">Fila de números en Limpio</string>
+    <string name="tka_limpio_edicion">Fila de editar en Limpio</string>
+    <string name="tka_limpio_edicion_info">La fila Todo, Copiar, Pegar, Cortar, Deshacer y Rehacer. En Limpio sale solo si esta casilla y «Pantalla grande» están encendidas.</string>
+    <string name="tka_tamano">Tamaño de las teclas</string>
+    <string name="tka_tamano_pequeno">Pequeño</string>
+    <string name="tka_tamano_normal">Normal</string>
+    <string name="tka_tamano_grande">Grande</string>
+    <string name="tka_tamano_a_mano">A tu medida</string>
+    <string name="tka_tamano_altura">Altura: %1$d %%</string>
+    <string name="tka_tamano_separacion">Separación: %1$d %%</string>
+    <string name="tka_tamano_resumen">%1$s · Altura %2$d %% · Separación %3$d %%</string>
+    <string name="tka_tamano_info">Pequeño, Normal y Grande son atajos de la altura; «Altura» y «Separación» la ajustan fino. Sirve para los cuatro estilos. Si las teclas pasaran de la mitad de la pantalla (por ejemplo, con el teléfono apaisado), se achican solas.</string>
+    <string name="tka_altura_restablecer">Volver el teclado a su lugar</string>
+    <string name="tka_altura_restablecer_info">Para subir o bajar el teclado, mantén pulsada la barrita de arriba del teclado y arrastra. Se recuerda aparte con el teléfono cerrado, abierto y apaisado. Doble toque en la barrita: vuelve a su lugar. Este botón lo hace en las tres posturas.</string>
+    <string name="tka_altura_restablecida">Listo: el teclado volvió a su lugar.</string>
+</resources>

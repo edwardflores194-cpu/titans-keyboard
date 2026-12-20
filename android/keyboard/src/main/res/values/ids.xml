@@ -2,4 +2,5 @@
 <resources>
     <!-- v0.2.8: dibujo que muestra ahora la tecla Intro o la de mayúscula (para no redibujar de más). -->
     <item name="tk_estado_dibujo" type="id" />
+    <item name="tk_accion_altura_fabrica" type="id" />
 </resources>

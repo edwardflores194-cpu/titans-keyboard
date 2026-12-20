@@ -20,20 +20,59 @@ class MemoriaEscritura private constructor(private val app: android.app.Applicat
     private val archivo = AtomicFile(File(app.noBackupFilesDir, "vocabulario-v1.bin"))
     @Volatile private var actual: DiccionarioEscritura? = null
 
+    /** 1.3.0 · true si la última lectura falló (Keystore o archivo dañado); la memoria queda sin usar. */
+    @Volatile private var fallo = false
+
+    /**
+     * 1.3.0 · Copia del interruptor «Sugerencias» fuera del archivo cifrado (solo un sí o no, nada escrito), para
+     * respetarlo aunque el archivo no se pueda leer.
+     */
+    private val espejo = app.getSharedPreferences("titans_keyboard", android.content.Context.MODE_PRIVATE)
+
     init {
-        disco.execute {
-            actual = try {
-                leer()
-            } catch (_: Exception) {
-                // Un fallo de Keystore no autoriza sustituir los datos por una lista vacía.
-                null
-            }
-            actual?.sugerencias("a", "es")
-            actual?.sugerencias("a", "en")
+        disco.execute { cargar() }
+    }
+
+    /** Lee una vez; un fallo de Keystore no autoriza sustituir los datos por una lista vacía (queda null). */
+    private fun cargar() {
+        espejo.contains(ESPEJO_SUGERIR) // 1.3.0: carga las preferencias aquí, fuera del hilo principal
+        if (actual != null) return
+        actual = try {
+            leer().also { fallo = false }
+        } catch (_: Exception) {
+            fallo = true
+            null
+        }
+        actual?.let { reflejar(it) }
+        actual?.sugerencias("a", "es")
+        actual?.sugerencias("a", "en")
+    }
+
+    private fun reflejar(diccionario: DiccionarioEscritura) {
+        if (!espejo.contains(ESPEJO_SUGERIR) || espejo.getBoolean(ESPEJO_SUGERIR, true) != diccionario.sugerir) {
+            espejo.edit().putBoolean(ESPEJO_SUGERIR, diccionario.sugerir).apply()
         }
     }
 
-    val sugerenciasActivas: Boolean get() = actual?.sugerir == true
+    /**
+     * 1.3.0 · ¿Se pueden mostrar sugerencias? Según el interruptor de la persona; «leyendo» mientras la memoria se lee
+     * (unos milisegundos). Si la lectura falló, se usa la copia del interruptor: las sugerencias del diccionario
+     * grande y de los pares siguen, sin la memoria personal y sin aprender ni guardar nada. Si además no hay copia
+     * (venía de la 0.3.x), no se sabe si las había apagado: no se muestran ([EstadoMemoriaSugerencias.FALLO_SIN_COPIA]).
+     * La copia solo se lee tras el fallo, cuando el hilo del disco ya cargó las preferencias.
+     */
+    internal val estadoSugerencias: EstadoMemoriaSugerencias
+        get() {
+            val leida = actual
+            val fallida = fallo
+            val copia = if (leida == null && fallida && espejo.contains(ESPEJO_SUGERIR)) espejo.getBoolean(ESPEJO_SUGERIR, true) else null
+            return EstadoMemoriaSugerencias.de(leida?.sugerir, fallida, copia)
+        }
+
+    /** 1.3.0 · La memoria no se pudo leer: se sugiere solo con el diccionario (para el diagnóstico). */
+    val sinMemoria: Boolean get() = actual == null && fallo
+
+    val sugerenciasActivas: Boolean get() = estadoSugerencias == EstadoMemoriaSugerencias.ENCENDIDAS
     val correccionesActivas: Boolean get() = actual?.let { it.personalizar && it.corregir } == true
 
     fun sugerencias(prefijo: String, idioma: String): List<String> =
@@ -57,9 +96,7 @@ class MemoriaEscritura private constructor(private val app: android.app.Applicat
 
     internal fun consultar(recibir: (DiccionarioEscritura?) -> Unit) {
         disco.execute {
-            if (actual == null) {
-                actual = try { leer() } catch (_: Exception) { null }
-            }
+            cargar()
             app.mainExecutor.execute { recibir(actual) }
         }
     }
@@ -77,6 +114,7 @@ class MemoriaEscritura private constructor(private val app: android.app.Applicat
                 val nuevo = cambio(previo)
                 if (nuevo != previo) guardar(nuevo)
                 actual = nuevo
+                reflejar(nuevo)
                 Resultado.GUARDADO
             } catch (_: IllegalArgumentException) {
                 Resultado.INVALIDO
@@ -94,6 +132,8 @@ class MemoriaEscritura private constructor(private val app: android.app.Applicat
                 archivo.delete()
                 check(!archivo.baseFile.exists())
                 actual = DiccionarioEscritura()
+                fallo = false
+                reflejar(DiccionarioEscritura())
                 almacen().deleteEntry(ALIAS)
                 Resultado.GUARDADO
             } catch (_: Exception) {
@@ -189,6 +229,7 @@ class MemoriaEscritura private constructor(private val app: android.app.Applicat
 
     companion object {
         private const val ALIAS = "titans.teclado.memoria.v1"
+        private const val ESPEJO_SUGERIR = "memoria.sugerir"
         private const val CIFRADO = "AES/GCM/NoPadding"
         private const val IV = 12
         @Volatile private var compartida: MemoriaEscritura? = null

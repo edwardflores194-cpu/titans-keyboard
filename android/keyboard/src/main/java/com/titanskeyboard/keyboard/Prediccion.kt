@@ -85,23 +85,33 @@ internal class LexicoGrande private constructor(private val formas: Array<String
     val tamano: Int get() = formas.size
 
     /**
+     * 1.3.0 · Las claves con la ñ vuelta n («mañana» → «manana»). Así «manan» encuentra «mañana» y «ano»
+     * encuentra «año» aunque no se haya escrito la ñ. Si la palabra no lleva ñ, es la misma cadena (no gasta memoria).
+     */
+    private val sueltas: Array<String> = Array(claves.size) { ManeraDeEscribir.sinEnie(claves[it]) }
+
+    /**
      * v0.2.7 (corrección de rendimiento): índice de las claves en orden alfabético. Las palabras con un
      * mismo comienzo quedan juntas, así se encuentran con una búsqueda binaria en vez de recorrer las
      * 40.000. El número de cada palabra es su rango de frecuencia (0 = la más común), así que el
-     * resultado es el mismo que recorrer en orden de frecuencia.
+     * resultado es el mismo que recorrer en orden de frecuencia. 1.3.0: se ordena por la clave sin ñ.
      */
-    private val orden: IntArray = (0 until claves.size).sortedWith { a, b -> claves[a].compareTo(claves[b]) }.toIntArray()
+    private val orden: IntArray = (0 until sueltas.size).sortedWith { a, b -> sueltas[a].compareTo(sueltas[b]) }.toIntArray()
 
     fun completar(prefijo: String, maximo: Int = Prediccion.MAXIMO): List<String> {
         if (prefijo.isEmpty() || prefijo.length > 32 || !prefijo.all(Char::isLetter) || maximo <= 0) return emptyList()
         val buscar = ManeraDeEscribir.plegar(prefijo)
+        // 1.3.0: sin ñ escrita, la n también vale por ñ; con ñ escrita, solo las palabras con ñ en ese sitio.
+        val buscarSuelta = ManeraDeEscribir.sinEnie(buscar)
+        val conEnie = buscar != buscarSuelta
         // Las «maximo» de menor rango (más comunes) entre las que empiezan con «buscar».
         val mejores = IntArray(maximo)
         var cuantas = 0
-        var k = primeroDesde(buscar)
+        var k = primeroDesde(buscarSuelta)
         while (k < orden.size) {
             val i = orden[k++]
-            if (!claves[i].startsWith(buscar)) break
+            if (!sueltas[i].startsWith(buscarSuelta)) break
+            if (conEnie && !claves[i].startsWith(buscar)) continue
             if (formas[i].equals(prefijo, ignoreCase = true)) continue
             if (cuantas < maximo) {
                 mejores[cuantas++] = i
@@ -118,21 +128,27 @@ internal class LexicoGrande private constructor(private val formas: Array<String
         return List(cuantas) { formas[mejores[it]] }
     }
 
-    /** Primera posición de [orden] cuya clave es mayor o igual que [buscar]. */
+    /** Primera posición de [orden] cuya clave (sin ñ) es mayor o igual que [buscar]. */
     private fun primeroDesde(buscar: String): Int {
         var bajo = 0
         var alto = orden.size
         while (bajo < alto) {
             val medio = (bajo + alto) ushr 1
-            if (claves[orden[medio]] < buscar) bajo = medio + 1 else alto = medio
+            if (sueltas[orden[medio]] < buscar) bajo = medio + 1 else alto = medio
         }
         return bajo
     }
 
+    /** La palabra exacta (sin importar tildes ni mayúsculas; la ñ sí cuenta: «ano» no es «año»). */
     fun contiene(palabra: String): Boolean {
         val c = ManeraDeEscribir.plegar(palabra)
-        val k = primeroDesde(c)
-        return k < orden.size && claves[orden[k]] == c
+        val suelta = ManeraDeEscribir.sinEnie(c)
+        var k = primeroDesde(suelta)
+        while (k < orden.size && sueltas[orden[k]] == suelta) {
+            if (claves[orden[k]] == c) return true
+            k++
+        }
+        return false
     }
 
     companion object {
@@ -235,13 +251,17 @@ internal object SiguientesBase {
         """,
     )
 
+    /**
+     * 1.3.0 · Se busca sin tildes y sin mayúsculas: «como», «Como» y «cómo» dan lo mismo («que» y «qué»,
+     * «esta» y «está» también). Mucha gente escribe rápido sin tildes y antes no salía nada.
+     */
     fun para(anterior: String, idioma: Idioma): List<String> {
         val mapa = if (idioma == Idioma.EN) en else es
-        return mapa[anterior.lowercase(Locale.ROOT)].orEmpty()
+        return mapa[ManeraDeEscribir.plegar(anterior)].orEmpty()
     }
 
     private fun leer(texto: String): Map<String, List<String>> = texto.trim().lines().mapNotNull { linea ->
         val partes = linea.trim().split(Regex("""\s+"""))
-        if (partes.size < 2) null else partes[0].lowercase(Locale.ROOT) to partes.drop(1).take(Prediccion.MAXIMO)
+        if (partes.size < 2) null else ManeraDeEscribir.plegar(partes[0]) to partes.drop(1).take(Prediccion.MAXIMO)
     }.toMap()
 }

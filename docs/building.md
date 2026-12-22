@@ -6,7 +6,7 @@ Code comments and identifiers are mostly in Spanish; this guide is in English.
 
 - JDK 17.
 - Android SDK with `platforms;android-35` and `build-tools;35.0.0` (`android/scripts/preparar-sdk.sh` installs them from `dl.google.com` and writes `android/local.properties`; or point `local.properties`/`ANDROID_HOME` to your own SDK). Note: `preparar-sdk.sh` accepts the Android SDK licenses for you (`sdkmanager --licenses`); read them first if that matters to you.
-- Gradle 8.14.3 (use the wrapper: `./gradlew`). Dependency verification is on (`android/gradle/verification-metadata.xml`); do not disable it.
+- Gradle 8.14.3 (use the wrapper: `./gradlew`). Dependency verification is on (`android/gradle/verification-metadata.xml`); do not disable it. After adding a dependency, run `./gradlew --write-verification-metadata sha256 <tasks>`, review the diff and compare the new checksums with the official repository.
 - For a full APK: about 1 GB of free disk for the speech models, plus Android NDK r28c (28.2.13676358), CMake ≥ 3.22 and Ninja to compile the Whisper JNI library.
 
 ## Speech models and native inputs (not in the repository)
@@ -31,6 +31,10 @@ ANDROID_NDK=/path/to/ndk/28.2.13676358 bash scripts/compilar-whisper.sh
 | `jni/arm64-v8a/libtitans_whisper.so` | Built from whisper.cpp 1.8.4 + `keyboard-app/src/main/cpp/whisper-jni.cpp` |
 | `vosk-es/` | https://alphacephei.com/vosk/models/vosk-model-small-es-0.42.zip |
 
+The optional models that the app downloads on request (Parakeet, Qwen2.5) are **not** build inputs and must not be packaged. `scripts/modelo-propio-sha256.ps1` checks the pinned size and SHA-256 of the Qwen file on a Windows PC.
+
+Since 1.4.0 the Whisper library must include the language functions (`versionIdioma`, `idioma`): build it again with `compilar-whisper.sh`. With an older `libtitans_whisper.so` everything works except *Detect language when dictating*, and Settings says so.
+
 Other locations: `-PtitansAsrInputs=/abs/path` and `-PtitansVoskModel=/abs/path`, or `TITANS_MODELS_DIR` for the scripts. On Windows, `keyboard-app/preparar-whisper.ps1` does the same as `compilar-whisper.sh`.
 
 The Gradle build checks the hashes of everything above (except the Vosk folder, which is checked for its required files). Without these inputs the `:keyboard-app` build stops with a clear message. **Do not ship an APK built without the models: dictation would not work.**
@@ -43,7 +47,7 @@ cd android
 ./gradlew :keyboard-app:testDebugUnitTest :keyboard-app:lintDebug
 ```
 
-`:core` and `:keyboard` do not need the models. **`:keyboard-app` (tests and lint included) needs all three inputs**, because its build runs `verificarModeloVosk` and `verificarMotoresLocales` first: run `modelo-vosk.sh` (Vosk model), `descargar-motores.sh` (`models/asr-inputs`, including the sherpa-onnx AAR it compiles against) and `compilar-whisper.sh` (`libtitans_whisper.so`). The unit tests themselves do not load the models. An optional test uses an imported Nemotron package: `-PtitansPruebaNemotron=/path/to/package.tar.bz2`.
+`:core` and `:keyboard` do not need the models. **`:keyboard-app` (tests and lint included) needs all three inputs**, because its build runs `verificarModeloVosk` and `verificarMotoresLocales` first: run `modelo-vosk.sh` (Vosk model), `descargar-motores.sh` (`models/asr-inputs`, including the sherpa-onnx AAR it compiles against) and `compilar-whisper.sh` (`libtitans_whisper.so`). The unit tests themselves do not load the models. Two optional tests use real packages: `-PtitansPruebaNemotron=/path/to/package.tar.bz2` (Nemotron) and `-PtitansPruebaParakeet=/path/to/package.tar.bz2` (checks the pinned Parakeet hashes end to end).
 
 ## APK
 

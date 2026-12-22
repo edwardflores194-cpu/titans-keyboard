@@ -2,6 +2,46 @@
 
 Only user-visible changes. What leaves the phone is described in [PRIVACY.md](../PRIVACY.md).
 
+## 1.4.0-beta (versionCode 8)
+
+This is a **beta**. Read "Less tested" below before relying on the new parts.
+
+**Updating from 1.3.0:** nothing new turns on by itself and nothing is downloaded by itself. *Phone AI*, *On-device model*, *Parakeet*, *Detect language when dictating* and *Learn from my dictation corrections* are off until you turn them on. If you already had keys or ChatGPT connected, or had reordered the list, *Phone AI* and *On-device model* appear at the end of your AI list; on a new install they appear first (also off). As in every minor version, *Open mode* turns off and has to be accepted again.
+
+**Dictation**
+- The microphone opens first and the speech engine loads while you are already talking, so the first words are not lost. Finishing before the engine has loaded now waits for it and gives you the text.
+- *Detect language when dictating* (new, off): decides between Spanish and English from the first two seconds and tells Canary. If it is not sure, the keyboard language is used. Decided once per dictation; only with Canary.
+- *Parakeet* (new, optional download of about 490 MB, about 670 MB on the phone): NVIDIA Parakeet TDT 0.6B v3 for Spanish and English. Needs a phone with 8 GB of memory or more. The download can be paused and resumed and is checked by SHA-256. If there is not enough free memory, dictation uses the usual engine and says so.
+- *Learn from my dictation corrections* (new, off; turning it on shows an "Are you sure?" window): if you fix the same misheard word twice in the Review, it becomes a rule. Everything is encrypted on the phone and can be deleted in *Memory*. The rules apply if *Apply my corrections automatically when dictating* is on.
+
+**AI inside the phone** (new, off)
+- *Phone AI*: Gemini Nano through Google's AICore, on phones that have it. A folded *Google details (AICore)* section shows the raw state and the last Android error code.
+- *On-device model*: Qwen2.5-1.5B-Instruct run by MediaPipe, an optional download of about 1.6 GB checked by SHA-256. Needs a phone with 8 GB of memory or more; it takes about 2 GB of memory while in use and is released after 10 minutes without use or when memory runs low.
+- Both can answer *AI*, *Translate* and *Fix dictation with AI* without internet. If one fails or takes too long, the next one on your list is used. They are not used for the spell checker or the Screen guide.
+- Broken letters such as "usÃ³" in an AI answer are repaired to "usó"; an answer that cannot be repaired is discarded and the next AI is used.
+
+**Translate and AI list**
+- *Translate* now opens a row with *Correct*, *English* and *Spanish*, and the keyboard's own microphone dictates into it. Only *Insert* writes into the app. Text that looks private is translated with the local rules, without any AI.
+- *Move up* and *Move down* are always visible on each AI card, without opening it.
+- The Review waits up to 18 seconds (before 15) for the AI to fix a dictation. You can still insert without waiting.
+
+**Listen**
+- *Voice for Listen*: choose the phone voice for Spanish and for English, with a sample and an *Install voice* button. Without a choice, Android's system voice for that language is used (before, the first one in alphabetical order).
+
+**Permissions and size**
+- New permissions, both added by Google's ML Kit library for *Phone AI*: `com.google.android.apps.aicore.service.BIND_SERVICE` and `ACCESS_NETWORK_STATE`. The component ML Kit uses to send usage statistics to Google is removed (see PRIVACY.md).
+- The APK grows by about 36 MB, mostly the MediaPipe engine.
+
+**Less tested in this beta**
+- *Parakeet*, above all on phones with little free memory. Its memory limits are estimates.
+- *On-device model*: memory use, heat and battery have not been measured. It has been downloaded and used on one phone.
+- *Detect language when dictating*: accuracy with real voices, and mixing both languages in one sentence, which it does not handle well.
+- *Phone AI* depends on the phone: many do not have it, on some Google's download never finishes, and Android may refuse to run it from a keyboard (the details section then shows code 30).
+- Opening the microphone before the engine: with Bluetooth headphones, the Screen guide could hear the end of its own beep or voice.
+- The removal of ML Kit's statistics sender was checked in the APK, not by watching a phone's network traffic.
+
+New components: ML Kit GenAI Prompt API and MediaPipe Tasks GenAI, with their dependencies (see THIRD_PARTY_LICENSES.md).
+
 ## 1.3.0-beta (versionCode 7)
 
 **Updating from 1.2.0:** *Listen between tasks* and *Open mode* are off after the update (a one-time migration, key `guia_migrado_1_3_0`). The Screen guide's own switch, its warning and the Android Accessibility service are left as you had them. Three new permissions are declared for *Listen between tasks* (see below); they are only used while that option is on and a session is open.

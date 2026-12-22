@@ -2,21 +2,26 @@
 
 [Español más abajo](#español).
 
-This page describes what the Titans Keyboard app (package `com.titanskeyboard.app`, version 1.3.0-beta) does with your data, based on its source code. If the code and this page ever disagree, that is a bug: please report it.
+This page describes what the Titans Keyboard app (package `com.titanskeyboard.app`, version 1.4.0-beta) does with your data, based on its source code. If the code and this page ever disagree, that is a bug: please report it.
 
 ## Short version
 
 - Typing, offline dictation, emojis, GIFs, autocomplete, quick phrases, local *AI*/*Translate* rules and *Listen* with the phone voice all work **on the phone, without internet**.
 - Text only leaves the phone if **you** paste an API key of an AI provider (or sign in with ChatGPT) **and** *Use internet* is on. Then only the specific text described below is sent, directly to the provider you chose, with your own key or account.
+- From 1.4.0 you can also turn on an AI that runs **inside the phone** (off by default). With it, the text goes to that AI and does not leave the phone.
+- The optional model downloads (Parakeet, On-device model) use the internet only if you tap *Download* and accept; nothing of yours is sent.
 - Your **microphone audio never leaves the phone** and is never saved.
-- There are **no analytics, no ads, no crash reporting and no accounts** of our own. There is no server of ours: the app does not send anything to the authors.
+- There are **no analytics, no ads, no crash reporting and no accounts** of our own (see "Google's ML Kit library" below for a third-party library that would normally send usage statistics). There is no server of ours: the app does not send anything to the authors.
 
 ## What stays on the phone
 
 | Data | Where | Notes |
 | --- | --- | --- |
-| Microphone audio while dictating (and while the Screen guide listens for your goal or, with *Listen between tasks*, for your next order) | Memory only | Recognized on the phone (Vosk, Whisper, Canary or an optional model you import). Never saved to a file, never uploaded. |
-| Words learned from your typing ("my way of writing"), proper names and corrections, quick phrases | App's private storage | Encrypted with AES-GCM using a key kept in Android Keystore. Only words you type with the keys are learned (not dictation, not pasted text); words with digits, `@`, dots, slashes and similar are not learned. You can view and delete them in the app. |
+| Microphone audio while dictating (and while the Screen guide listens for your goal or, with *Listen between tasks*, for your next order) | Memory only | Recognized on the phone (Vosk, Whisper, Canary, Parakeet if you download it, or an optional model you import). From 1.4.0 the microphone opens before the engine has loaded: up to 30 seconds of audio wait in memory and are overwritten with zeros when used or cancelled. Never saved to a file, never uploaded. |
+| Words learned from your typing ("my way of writing"), proper names and corrections, quick phrases | App's private storage | Encrypted with AES-GCM using a key kept in Android Keystore. Only words you type with the keys are learned (not dictation, except as described in the next row, and not pasted text); words with digits, `@`, dots, slashes and similar are not learned. You can view and delete them in the app. |
+| Fixes you make to your dictations (*Learn from my dictation corrections*, from 1.4.0; **off by default**, turning it on shows an "Are you sure?" window) | The same encrypted file | When you fix a misheard word in the Review of a dictation and tap *Insert*, the pair (misheard → correct, 1 to 3 words) is noted; the second time it becomes a rule. Never in passwords or sensitive fields, private mode or with the phone locked; no numbers, emails or text that looks like a key or private data. You can see and delete all of it in *Memory*. Never sent. |
+| Downloaded models (*Parakeet*, *On-device model*), from 1.4.0 | App's private folder (no-backup area) | Only if you download them; each file is checked by SHA-256 before use. *Delete* removes them. |
+| Last state and last error code of *Phone AI* | Memory only | A status and a number from Android, never your text. |
 | Your GIFs | App's private folder (no-backup area) | Never added to the gallery. Shared with a chat app only when you tap one, through a temporary read-only permission. |
 | Settings, recent emojis, keyboard style, key size and the keyboard height you set with the small bar | App's private preferences | |
 | *Suggestion diagnostics* (from 1.3.0) | App's private preferences | Only counters by language and reason (for example "the field asked not to suggest"). Never the text, the app or the field. *Clear counters* deletes them. |
@@ -26,7 +31,9 @@ Android backups and device-to-device transfer are disabled for all of this app's
 
 ## What can leave the phone, and when
 
-Nothing below happens unless *Use internet* is on **and** at least one provider has a key pasted (or ChatGPT is connected). On a new install *Use internet* and *Fix dictation with AI* come on, but with no key and no ChatGPT nothing is sent.
+Except for the model downloads in point 9, nothing below happens unless *Use internet* is on **and** at least one provider has a key pasted (or ChatGPT is connected). On a new install *Use internet* and *Fix dictation with AI* come on, but with no key and no ChatGPT nothing is sent.
+
+If you turned on *Phone AI* or the *On-device model*, points 1, 2 and 3 may be answered inside the phone instead, in the order of your list. If the one in the phone fails, is slow or the text does not fit, **the next one on your list is used**; if that is an internet provider (with *Use internet* on), the text goes to it as described below. To make sure nothing leaves, turn *Use internet* off.
 
 1. **AI and Translate buttons.** When you tap them, the text in the Review panel (typed, dictated, or the text you had selected in the field, which is copied into the panel when you open it; up to 4,000 characters) is sent to the first provider on your list that answers. Only *Insert* writes the result into the app you are using.
 2. **Fix dictation with AI** (on by default; turn it off in *Internet and keys*). When you finish a dictation *with review*, the dictated text in the panel is sent to fix misheard words, punctuation and capitalization. It is **not** sent if it looks like private data (card or account numbers, Social Security numbers, codes of 6 or more digits, keys), if it is longer than 4,000 characters, or in the cases listed under "never". If the AI changes too much, the original text is kept. *Direct* dictation does not go through the AI.
@@ -46,7 +53,19 @@ Nothing below happens unless *Use internet* is on **and** at least one provider 
    - For the *Paste code* chip, the keyboard looks at the **last copied item** only while it is open in an allowed field. It first checks the clipboard's description: if Android marks the item as private (sensitive) or it was copied **more than 2 minutes ago** (or has no time), the text is not read. Otherwise it reads the text and uses it only if it is **just a code of 4 to 8 digits** (for example `123456`, `123 456`, `123-456` or `G-123456`). The code is **not saved, not sent anywhere, not given to any AI and not learned**; it is forgotten when you paste it, type by hand, change fields, hide the keyboard or after 2 minutes. Tapping the chip writes the code into the field (without pressing Enter).
    - **The chip never appears** in private mode, with the phone locked, in password or PIN fields, in fields for card numbers, CVV/CVC or security codes, Social Security numbers, bank account or routing numbers, tax IDs (ITIN, EIN), dates of birth or PINs, in fields for other kinds of "codes" (postal/ZIP, area, country, promo, coupon, discount, referral, gift, invite, voucher), in amount, price, total, payment or tip fields (and number fields that accept decimals or a sign), or in other fields the keyboard treats as sensitive. The keyboard does not read your SMS or notifications.
 
+9. **Model downloads** (from 1.4.0; never automatic). They start only if you tap *Download* and accept the "Are you sure?" window, and only run while that screen is open. They do not depend on *Use internet*. They are plain downloads of public files over HTTPS, with no key, no cookies and nothing of yours; as in any download, the server sees your IP address.
+   - *Parakeet* (about 490 MB): from `github.com/k2-fsa/sherpa-onnx` and GitHub's download servers.
+   - *On-device model* (about 1.6 GB): from `huggingface.co/litert-community` and Hugging Face's download servers.
+   - The file is checked against the SHA-256 written in the app; if it does not match, it is deleted.
+
 **Who receives the text:** only the provider that answers, with your key: Groq, Cloudflare Workers AI, OpenRouter, Ollama Cloud, Google Gemini, or OpenAI (ChatGPT, requested with `store: false`). Each provider has its own privacy policy. Free tiers may use your text to improve their products (for example, Gemini's free tier). For sensitive text, type it yourself without AI.
+
+## AI inside the phone (from 1.4.0, off by default)
+
+- **Phone AI** (Gemini Nano). The app hands the text to **AICore**, a system service made by Google that runs the model on the phone; it only exists on some phones. The app does not send that text over the internet. If the model is missing, the *Download Phone AI* button asks AICore for it and **Google downloads it**. AICore is a separate component with Google's own policy.
+- **On-device model** (Qwen2.5-1.5B-Instruct with MediaPipe). Runs inside this app. The text does not leave the app; each request uses a new session and nothing is kept.
+- Both follow the same rules as the internet AI: never in passwords or sensitive fields, private mode or with the phone locked, and dictations that look like private data are not corrected. They are not used for the spell checker or the Screen guide.
+- **Google's ML Kit library** is included to talk to AICore. ML Kit normally sends Google statistics about how its API is used (not your text). In this app the component that sends them (the `CctBackendFactory` of datatransport) is **removed from the manifest**, so the statistics have no way out and should be discarded on the phone. This was checked in the built APK's manifest, not by watching the network traffic of a phone.
 
 ## What never leaves the phone
 
@@ -54,36 +73,41 @@ Nothing below happens unless *Use internet* is on **and** at least one provider 
 - Anything while the field is a **password**, PIN or other sensitive field, while **private mode** is on, or while the phone is locked.
 - What you type in the app you are using (outside the Review panel), except the current sentence when *Improve the spell checker with AI* is on, as described in point 2b.
 - Copied text, except with *Enhanced voice* on as described in point 4. A copied verification code shown in the *Paste code* chip (point 8) stays on the phone.
-- Your learned words, quick phrases, GIFs and settings.
+- Your learned words, learned dictation fixes, quick phrases, GIFs and settings.
 
 ## Permissions
 
-`RECORD_AUDIO` (dictation), `INTERNET` (only the optional features above; HTTPS only, cleartext traffic is disabled), `VIBRATE` (key feedback). From 1.3.0, for the optional *Listen between tasks* only: `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_MICROPHONE` (the microphone service that exists only during a session) and `POST_NOTIFICATIONS` (to show its "Guide listening" notification with *Stop*; on Android 13 or newer it is asked when you turn the option on, and if you refuse, the session still works and Android lists it among active apps). Showing a notification is not reading notifications: the app does not request contacts, location, storage, phone, SMS or notification access (it cannot read other apps' notifications). The optional Screen guide is an Accessibility service that you turn on yourself in Android settings; it does not use gestures or screenshots. To open apps by name, the app declares that it can see launcher apps (package visibility, not a permission).
+`RECORD_AUDIO` (dictation), `INTERNET` (only the optional features and downloads above; HTTPS only, cleartext traffic is disabled), `VIBRATE` (key feedback). From 1.4.0, both added by ML Kit for *Phone AI*: `com.google.android.apps.aicore.service.BIND_SERVICE` (to talk to AICore) and `ACCESS_NETWORK_STATE` (to know whether there is a network; Android does not ask you about it). From 1.3.0, for the optional *Listen between tasks* only: `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_MICROPHONE` (the microphone service that exists only during a session) and `POST_NOTIFICATIONS` (to show its "Guide listening" notification with *Stop*; on Android 13 or newer it is asked when you turn the option on, and if you refuse, the session still works and Android lists it among active apps). Showing a notification is not reading notifications: the app does not request contacts, location, storage, phone, SMS or notification access (it cannot read other apps' notifications). The optional Screen guide is an Accessibility service that you turn on yourself in Android settings; it does not use gestures or screenshots. To open apps by name, the app declares that it can see launcher apps (package visibility, not a permission).
 
 ## Other things to know
 
-- *Listen* uses the text-to-speech engine installed on your phone (for example, Google's or Samsung's). That engine is a separate app with its own policy.
+- *Listen* uses the text-to-speech engine installed on your phone (for example, Google's or Samsung's), with the voice you choose in *Voice for Listen* or the system one. That engine is a separate app with its own policy.
 - Like any Android keyboard, Titans Keyboard can see what you type into the apps where you use it. That is how keyboards work; Android warns about it when you enable one.
 
 ---
 
 ## Español
 
-Esta página explica qué hace la app Titans Keyboard (paquete `com.titanskeyboard.app`, versión 1.3.0-beta) con tus datos, según su código fuente. Si el código y esta página no coinciden, es un error: repórtalo, por favor.
+Esta página explica qué hace la app Titans Keyboard (paquete `com.titanskeyboard.app`, versión 1.4.0-beta) con tus datos, según su código fuente. Si el código y esta página no coinciden, es un error: repórtalo, por favor.
 
 ### Resumen
 
 - Escribir, dictar sin Internet, emojis, GIFs, autocompletar, frases rápidas, las reglas locales de *IA* y *Traducir*, y *Escuchar* con la voz del teléfono funcionan **en el teléfono, sin Internet**.
 - Un texto solo sale del teléfono si **tú** pegas la clave de un proveedor de IA (o te conectas con ChatGPT) **y** *Usar Internet* está encendido. Entonces solo sale el texto que se explica abajo, directo al proveedor que escogiste, con tu propia clave o cuenta.
+- Desde 1.4.0 también puedes encender una IA que corre **dentro del teléfono** (viene apagada). Con ella, el texto va a esa IA y no sale del teléfono.
+- Las descargas opcionales de modelos (Parakeet, Modelo propio) usan Internet solo si tocas *Descargar* y aceptas; no se envía nada tuyo.
 - El **audio del micrófono nunca sale del teléfono** y nunca se guarda.
-- **Sin analíticas, sin anuncios, sin reportes de fallos y sin cuentas** propias. No hay ningún servidor nuestro: la app no les manda nada a los autores.
+- **Sin analíticas, sin anuncios, sin reportes de fallos y sin cuentas** propias (mira «La biblioteca ML Kit de Google» más abajo: es de un tercero y normalmente enviaría estadísticas de uso). No hay ningún servidor nuestro: la app no les manda nada a los autores.
 
 ### Lo que se queda en el teléfono
 
 | Dato | Dónde | Notas |
 | --- | --- | --- |
-| Audio del micrófono al dictar (y cuando la Guía de pantalla escucha tu meta o, con *Escuchar entre tareas*, tu siguiente orden) | Solo en memoria | Se reconoce en el teléfono (Vosk, Whisper, Canary o un modelo opcional que tú importes). Nunca se guarda en un archivo ni se sube. |
-| Palabras aprendidas de lo que tecleas («mi manera de escribir»), nombres propios y correcciones, frases rápidas | Almacenamiento privado de la app | Cifradas con AES-GCM con una llave guardada en Android Keystore. Solo se aprende lo que escribes con las teclas (lo dictado y lo pegado no se aprenden); no se aprenden palabras con cifras, `@`, puntos, barras y parecidos. Puedes verlas y borrarlas en la app. |
+| Audio del micrófono al dictar (y cuando la Guía de pantalla escucha tu meta o, con *Escuchar entre tareas*, tu siguiente orden) | Solo en memoria | Se reconoce en el teléfono (Vosk, Whisper, Canary, Parakeet si lo descargas, o un modelo opcional que tú importes). Desde 1.4.0 el micrófono abre antes de que cargue el motor: hasta 30 segundos de audio esperan en memoria y se borran con ceros al usarse o cancelarse. Nunca se guarda en un archivo ni se sube. |
+| Palabras aprendidas de lo que tecleas («mi manera de escribir»), nombres propios y correcciones, frases rápidas | Almacenamiento privado de la app | Cifradas con AES-GCM con una llave guardada en Android Keystore. Solo se aprende lo que escribes con las teclas (lo pegado no se aprende, y lo dictado solo como dice la fila siguiente); no se aprenden palabras con cifras, `@`, puntos, barras y parecidos. Puedes verlas y borrarlas en la app. |
+| Lo que corriges en tus dictados (*Aprender de mis correcciones del dictado*, desde 1.4.0; **apagado de fábrica**, al encenderlo sale una ventana «¿Seguro?») | El mismo archivo cifrado | Cuando arreglas una palabra mal oída en la Revisión de un dictado y tocas *Insertar*, se anota el par (mal oído → correcto, de 1 a 3 palabras); a la segunda vez se vuelve regla. Nunca en contraseñas ni campos sensibles, en modo privado o con el teléfono bloqueado; sin cifras, correos ni textos que parezcan una clave o un dato privado. Puedes verlo y borrarlo todo en *Memoria*. Nunca se envía. |
+| Modelos descargados (*Parakeet*, *Modelo propio*), desde 1.4.0 | Carpeta privada de la app (zona sin copia de seguridad) | Solo si los descargas; cada archivo se comprueba con su SHA-256 antes de usarlo. *Borrar* los quita. |
+| Último estado y último código de error de la *IA del teléfono* | Solo en memoria | Un estado y un número de Android, nunca tu texto. |
 | Tus GIFs | Carpeta privada de la app (zona sin copia de seguridad) | Nunca van a la galería. Se comparten con la app del chat solo cuando tocas uno, con un permiso temporal de solo lectura. |
 | Ajustes, emojis recientes, estilo del teclado, tamaño de las teclas y la altura que pones con la barrita | Preferencias privadas de la app | |
 | *Diagnóstico de sugerencias* (desde 1.3.0) | Preferencias privadas de la app | Solo contadores por idioma y motivo (por ejemplo, «el campo pide no sugerir»). Nunca el texto, la app ni el campo. *Borrar contadores* los borra. |
@@ -93,7 +117,9 @@ Las copias de seguridad de Android y el paso de datos a otro teléfono están de
 
 ### Lo que puede salir del teléfono, y cuándo
 
-Nada de esto pasa a menos que *Usar Internet* esté encendido **y** haya al menos un proveedor con clave (o ChatGPT conectado). En una instalación nueva *Usar Internet* y *Corregir el dictado con IA* vienen encendidos, pero sin clave y sin ChatGPT no sale nada.
+Salvo las descargas de modelos del punto 9, nada de esto pasa a menos que *Usar Internet* esté encendido **y** haya al menos un proveedor con clave (o ChatGPT conectado). En una instalación nueva *Usar Internet* y *Corregir el dictado con IA* vienen encendidos, pero sin clave y sin ChatGPT no sale nada.
+
+Si encendiste la *IA del teléfono* o el *Modelo propio*, los puntos 1, 2 y 3 los puede contestar el propio teléfono, en el orden de tu lista. Si la del teléfono falla, tarda o el texto no le cabe, **se usa la siguiente de tu lista**; si esa es de Internet (con *Usar Internet* encendido), el texto va a ella como se explica abajo. Para asegurarte de que no salga nada, apaga *Usar Internet*.
 
 1. **Botones IA y Traducir.** Al tocarlos, el texto del panel de Revisión (escrito, dictado, o el que tenías seleccionado en el campo, que se copia al panel al abrirlo; hasta 4.000 caracteres) va al primer proveedor de tu lista que conteste. Solo *Insertar* escribe el resultado en la app que estás usando.
 2. **Corregir el dictado con IA** (viene encendido; se apaga en *Internet y claves*). Al terminar un dictado *con revisión*, el texto dictado del panel sale para arreglar palabras mal oídas, puntuación y mayúsculas. **No** sale si parece un dato privado (números de tarjeta o cuenta, Seguro Social, códigos de 6 cifras o más, claves), si pasa de 4.000 caracteres, ni en los casos de la lista de «nunca». Si la IA cambia demasiado, se queda el texto original. El dictado *directo* no pasa por la IA.
@@ -113,7 +139,19 @@ Nada de esto pasa a menos que *Usar Internet* esté encendido **y** haya al meno
    - Para el chip *Pegar código*, el teclado mira **lo último que copiaste** solo mientras está abierto en un campo permitido. Primero revisa la descripción del portapapeles: si Android lo marca como privado (sensible) o se copió **hace más de 2 minutos** (o no tiene hora), el texto no se lee. Si pasa eso, lee el texto y solo lo usa si es **solo un código de 4 a 8 dígitos** (por ejemplo `123456`, `123 456`, `123-456` o `G-123456`). El código **no se guarda, no se envía a ningún lado, no va a ninguna IA y no se aprende**; se olvida al pegarlo, al escribir a mano, al cambiar de campo, al esconder el teclado o a los 2 minutos. Tocar el chip escribe el código en el campo (sin pulsar Intro).
    - **El chip nunca sale** en modo privado, con el teléfono bloqueado, en campos de contraseña o PIN, en campos de número de tarjeta, CVV/CVC o código de seguridad, Seguro Social, número de cuenta bancaria o de ruta, número de impuestos (ITIN, EIN), fecha de nacimiento o PIN, en campos de otros «códigos» (postal o ZIP, de área, de país, promocional, cupón, descuento, referido, regalo, invitación, vale), en campos de monto, precio, total, pago o propina (y campos de números que aceptan decimales o signo), ni en otros campos que el teclado trata como sensibles. El teclado no lee tus SMS ni tus notificaciones.
 
+9. **Descargas de modelos** (desde 1.4.0; nunca automáticas). Empiezan solo si tocas *Descargar* y aceptas la ventana «¿Seguro?», y solo corren con esa pantalla abierta. No dependen de *Usar Internet*. Son descargas de archivos públicos por HTTPS, sin clave, sin cookies y sin nada tuyo; como en cualquier descarga, el servidor ve tu dirección IP.
+   - *Parakeet* (unos 490 MB): de `github.com/k2-fsa/sherpa-onnx` y los servidores de descarga de GitHub.
+   - *Modelo propio* (unos 1,6 GB): de `huggingface.co/litert-community` y los servidores de descarga de Hugging Face.
+   - El archivo se compara con el SHA-256 escrito en la app; si no coincide, se borra.
+
 **Quién recibe el texto:** solo el proveedor que contesta, con tu clave: Groq, Cloudflare Workers AI, OpenRouter, Ollama Cloud, Google Gemini u OpenAI (ChatGPT, pedido con `store: false`). Cada proveedor tiene su propia política de privacidad. Los planes gratis pueden usar tu texto para mejorar sus productos (por ejemplo, el plan gratis de Gemini). Para textos delicados, escríbelos tú sin IA.
+
+### La IA dentro del teléfono (desde 1.4.0, apagada de fábrica)
+
+- **IA del teléfono** (Gemini Nano). La app le pasa el texto a **AICore**, un servicio del sistema hecho por Google que corre el modelo en el teléfono; solo existe en algunos teléfonos. La app no manda ese texto por Internet. Si falta el modelo, el botón *Descargar IA del teléfono* se lo pide a AICore y **lo descarga Google**. AICore es un componente aparte, con la política de Google.
+- **Modelo propio del teléfono** (Qwen2.5-1.5B-Instruct con MediaPipe). Corre dentro de esta app. El texto no sale de la app; cada pedido usa una sesión nueva y no se guarda nada.
+- Las dos siguen las mismas reglas que la IA de Internet: nunca en contraseñas ni campos sensibles, en modo privado o con el teléfono bloqueado, y no se corrigen los dictados que parecen un dato privado. No se usan para el corrector de palabras ni para la Guía de pantalla.
+- **La biblioteca ML Kit de Google** viene incluida para hablar con AICore. ML Kit normalmente le envía a Google estadísticas de cómo se usa su API (no tu texto). En esta app, el componente que las envía (`CctBackendFactory`, de datatransport) está **quitado del manifiesto**, así que las estadísticas no tienen por dónde salir y deberían descartarse en el teléfono. Se comprobó en el manifiesto de la APK compilada, no mirando el tráfico de red de un teléfono.
 
 ### Lo que nunca sale del teléfono
 
@@ -121,13 +159,13 @@ Nada de esto pasa a menos que *Usar Internet* esté encendido **y** haya al meno
 - Nada mientras el campo es de **contraseña**, PIN u otro dato sensible, mientras está el **modo privado** o con el teléfono bloqueado.
 - Lo que escribes en la app que estás usando (fuera del panel de Revisión), salvo la oración en curso cuando *Mejorar el corrector con IA* está encendido, como dice el punto 2b.
 - Lo copiado, salvo con *Voz mejorada* encendida como dice el punto 4. Un código de verificación copiado que sale en el chip *Pegar código* (punto 8) se queda en el teléfono.
-- Tus palabras aprendidas, frases rápidas, GIFs y ajustes.
+- Tus palabras aprendidas, lo aprendido de tus dictados, frases rápidas, GIFs y ajustes.
 
 ### Permisos
 
-`RECORD_AUDIO` (dictar), `INTERNET` (solo para lo opcional de arriba; solo HTTPS, el tráfico sin cifrar está desactivado), `VIBRATE` (vibración de las teclas). Desde 1.3.0, solo para la opción *Escuchar entre tareas*: `FOREGROUND_SERVICE` y `FOREGROUND_SERVICE_MICROPHONE` (el servicio de micrófono que solo existe durante una sesión) y `POST_NOTIFICATIONS` (para mostrar su notificación «Guía escuchando» con *Parar*; en Android 13 o más nuevo se pide al encender la opción y, si lo niegas, la sesión funciona igual y Android la muestra entre las apps activas). Mostrar una notificación no es leer notificaciones: la app no pide contactos, ubicación, almacenamiento, teléfono, SMS ni acceso a notificaciones (no puede leer las notificaciones de otras apps). La Guía de pantalla opcional es un servicio de Accesibilidad que enciendes tú en los ajustes de Android; no usa gestos ni capturas. Para abrir apps por su nombre, la app declara que puede ver las apps de la pantalla de inicio (visibilidad de paquetes, no es un permiso).
+`RECORD_AUDIO` (dictar), `INTERNET` (solo para lo opcional y las descargas de arriba; solo HTTPS, el tráfico sin cifrar está desactivado), `VIBRATE` (vibración de las teclas). Desde 1.4.0, los dos los agrega ML Kit para la *IA del teléfono*: `com.google.android.apps.aicore.service.BIND_SERVICE` (para hablar con AICore) y `ACCESS_NETWORK_STATE` (para saber si hay red; Android no te lo pregunta). Desde 1.3.0, solo para la opción *Escuchar entre tareas*: `FOREGROUND_SERVICE` y `FOREGROUND_SERVICE_MICROPHONE` (el servicio de micrófono que solo existe durante una sesión) y `POST_NOTIFICATIONS` (para mostrar su notificación «Guía escuchando» con *Parar*; en Android 13 o más nuevo se pide al encender la opción y, si lo niegas, la sesión funciona igual y Android la muestra entre las apps activas). Mostrar una notificación no es leer notificaciones: la app no pide contactos, ubicación, almacenamiento, teléfono, SMS ni acceso a notificaciones (no puede leer las notificaciones de otras apps). La Guía de pantalla opcional es un servicio de Accesibilidad que enciendes tú en los ajustes de Android; no usa gestos ni capturas. Para abrir apps por su nombre, la app declara que puede ver las apps de la pantalla de inicio (visibilidad de paquetes, no es un permiso).
 
 ### Otras cosas que conviene saber
 
-- *Escuchar* usa el motor de voz instalado en tu teléfono (por ejemplo, el de Google o el de Samsung). Ese motor es otra app con su propia política.
+- *Escuchar* usa el motor de voz instalado en tu teléfono (por ejemplo, el de Google o el de Samsung), con la voz que escojas en *Voz para Escuchar* o la del sistema. Ese motor es otra app con su propia política.
 - Como cualquier teclado de Android, Titans Keyboard ve lo que escribes en las apps donde lo usas. Así funcionan los teclados; Android lo avisa al activarlo.

@@ -22,10 +22,12 @@ if [ -z "${WHISPER_TARBALL:-}" ]; then
 fi
 echo "$HUELLA_FUENTE  $fuente" | sha256sum -c - >/dev/null || { echo "SHA-256 mismatch for the whisper.cpp 1.8.4 source." >&2; exit 1; }
 tar -xzf "$fuente" -C "$tmp"
+# Paths of this machine are not embedded in the binary (the .so contains __FILE__ strings).
+rutas="-ffile-prefix-map=$tmp=. -ffile-prefix-map=$aqui=."
 cmake -S "$aqui/keyboard-app/src/main/cpp" -B "$tmp/build" -G Ninja \
   "-DCMAKE_TOOLCHAIN_FILE=$ndk/build/cmake/android.toolchain.cmake" \
   -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-31 -DANDROID_STL=c++_static \
-  -DCMAKE_BUILD_TYPE=Release "-DWHISPER_SOURCE=$tmp/whisper.cpp-1.8.4"
+  -DCMAKE_BUILD_TYPE=Release "-DCMAKE_C_FLAGS=$rutas" "-DCMAKE_CXX_FLAGS=$rutas" "-DWHISPER_SOURCE=$tmp/whisper.cpp-1.8.4"
 cmake --build "$tmp/build" --parallel 4
 mkdir -p "$insumos/jni/arm64-v8a"
 cp "$tmp/build/libtitans_whisper.so" "$insumos/jni/arm64-v8a/libtitans_whisper.so"

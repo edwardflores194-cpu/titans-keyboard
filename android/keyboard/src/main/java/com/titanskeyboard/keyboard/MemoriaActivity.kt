@@ -123,13 +123,18 @@ class MemoriaActivity : Activity() {
         casilla(R.string.tk_memoria_corregir, datos.corregir, datos.personalizar) { d, activar ->
             d.copy(corregir = activar)
         }
+        // 1.4.0 · «Aprender de mis correcciones del dictado» (apagado de fábrica; al encender, «¿Seguro?»).
+        casillaAprenderCorrecciones(cabecera, datos)
+        seccionAprendido(cabecera, datos)
+        seccionFabrica(cabecera, datos)
         cabecera.addView(detalle(R.string.tk_memoria_reglas))
         cabecera.addView(detalle(R.string.tk_memoria_nombres))
         cabecera.addView(titulo(getString(R.string.tk_memoria_cantidad, datos.entradas.size, DiccionarioEscritura.LIMITE), 19f))
         if (datos.entradas.size < DiccionarioEscritura.LIMITE) {
             cabecera.addView(boton(R.string.tk_memoria_agregar, true) { editar(null) })
         }
-        val entradas = datos.entradas.sortedWith(compareByDescending<EntradaEscritura> { it.usos }.thenBy { it.texto.lowercase() })
+        // 1.4.0: lo aprendido tiene su propia lista plegada arriba.
+        val entradas = datos.entradas.filterNot { it.aprendida }.sortedWith(compareByDescending<EntradaEscritura> { it.usos }.thenBy { it.texto.lowercase() })
         val filas = object : ArrayAdapter<EntradaEscritura>(this, android.R.layout.simple_list_item_1, entradas.toMutableList()) {
             override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
                 val fila = convertView as? TextView ?: TextView(context).apply {
@@ -231,6 +236,170 @@ class MemoriaActivity : Activity() {
                 return@setOnClickListener
             }
             guardarEntrada(dialogo, guardar, aviso, anterior, nueva)
+        }
+    }
+
+    // ---------- 1.4.0 · Términos de fábrica y lo aprendido de las correcciones ----------
+
+    /** Secciones abiertas (se recuerdan mientras la pantalla está abierta). */
+    private val abiertas = mutableSetOf<String>()
+
+    private fun casillaAprenderCorrecciones(cabecera: LinearLayout, datos: DiccionarioEscritura) {
+        val habilitada = datos.personalizar && datos.sugerir && datos.aprender
+        cabecera.addView(CheckBox(this).apply {
+            setText(R.string.tk_memapr_interruptor)
+            setTextColor(BLANCO)
+            buttonTintList = ColorStateList.valueOf(DORADO)
+            textSize = 16f
+            minHeight = dp(48)
+            isChecked = datos.aprenderCorrecciones
+            isEnabled = habilitada
+            alpha = if (habilitada) 1f else .55f
+            setOnCheckedChangeListener { casilla, valor ->
+                if (!valor) {
+                    isEnabled = false
+                    memoria.actualizar({ it.copy(aprenderCorrecciones = false) }, ::resultado)
+                    return@setOnCheckedChangeListener
+                }
+                // Encender pide un sí claro: solo en el teléfono, nunca sale, sin contraseñas, se ve y se borra todo.
+                val dialogo = AlertDialog.Builder(this@MemoriaActivity)
+                    .setTitle(R.string.tk_memapr_seguro_titulo)
+                    .setMessage(R.string.tk_memapr_seguro)
+                    .setNegativeButton(android.R.string.cancel) { _, _ -> casilla.isChecked = false }
+                    .setPositiveButton(R.string.tk_memapr_encender) { _, _ ->
+                        isEnabled = false
+                        memoria.actualizar({ it.copy(aprenderCorrecciones = true) }, ::resultado)
+                    }
+                    .setOnCancelListener { casilla.isChecked = false }
+                    .create()
+                CapturasPantalla.aplicar(dialogo.window, this@MemoriaActivity)
+                dialogo.show()
+            }
+        })
+    }
+
+    /** Una sección plegada: encabezado con su flecha y un «?» pequeño; el contenido empieza cerrado. */
+    private fun seccion(cabecera: LinearLayout, clave: String, nombre: String, ayuda: Int): LinearLayout {
+        val contenido = columna().apply { visibility = if (clave in abiertas) View.VISIBLE else View.GONE }
+        val fila = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val encabezado = Button(this).apply {
+            isAllCaps = false
+            textSize = 17f
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            setTextColor(DORADO)
+            typeface = Typeface.DEFAULT_BOLD
+            background = null
+            minHeight = dp(48)
+            fun pintar() {
+                text = getString(if (contenido.visibility == View.VISIBLE) R.string.tk_mem_seccion_abierta else R.string.tk_mem_seccion_cerrada, nombre)
+            }
+            pintar()
+            contentDescription = getString(R.string.tk_mem_abrir_desc, nombre)
+            setOnClickListener {
+                val abrir = contenido.visibility != View.VISIBLE
+                contenido.visibility = if (abrir) View.VISIBLE else View.GONE
+                if (abrir) abiertas += clave else abiertas -= clave
+                pintar()
+            }
+        }
+        val signo = Button(this).apply {
+            setText(R.string.tk_mem_ayuda_boton)
+            contentDescription = getString(R.string.tk_mem_ayuda_desc)
+            isAllCaps = false
+            setTextColor(DORADO)
+            background = null
+            minWidth = dp(48)
+            minimumWidth = dp(48)
+            minHeight = dp(48)
+            setOnClickListener {
+                val d = AlertDialog.Builder(this@MemoriaActivity).setTitle(nombre).setMessage(ayuda)
+                    .setPositiveButton(android.R.string.ok, null).create()
+                CapturasPantalla.aplicar(d.window, this@MemoriaActivity)
+                d.show()
+            }
+        }
+        fila.addView(encabezado, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        fila.addView(signo)
+        cabecera.addView(fila)
+        cabecera.addView(contenido)
+        return contenido
+    }
+
+    private fun texto(valor: String) = TextView(this).apply {
+        text = valor
+        textSize = 15f
+        setTextColor(BLANCO)
+        gravity = Gravity.CENTER_VERTICAL
+        minHeight = dp(48)
+    }
+
+    /** Una fila «texto … [botón]». */
+    private fun filaConBoton(etiqueta: String, nombreBoton: Int, accion: () -> Unit) = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        addView(texto(etiqueta), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        addView(boton(nombreBoton) { accion() })
+    }
+
+    private fun preguntar(mensaje: String, si: Int, accion: () -> Unit) {
+        val d = AlertDialog.Builder(this).setMessage(mensaje)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(si) { _, _ -> accion() }
+            .create()
+        CapturasPantalla.aplicar(d.window, this)
+        d.show()
+    }
+
+    private fun seccionAprendido(cabecera: LinearLayout, datos: DiccionarioEscritura) {
+        val aprendidas = datos.aprendidas
+        if (!datos.aprenderCorrecciones && aprendidas.isEmpty() && datos.candidatas.isEmpty()) return
+        val nombre = getString(R.string.tk_memapr_titulo) + " (" + aprendidas.size + ")"
+        val contenido = seccion(cabecera, "aprendido", nombre, R.string.tk_memapr_ayuda)
+        if (aprendidas.isEmpty()) contenido.addView(texto(getString(R.string.tk_memapr_vacio)))
+        for (entrada in aprendidas.sortedByDescending { it.usos }) {
+            val par = getString(R.string.tk_memoria_par, entrada.origen, entrada.texto)
+            contenido.addView(filaConBoton(resources.getQuantityString(R.plurals.tk_memapr_usos, entrada.usos, par, entrada.usos), R.string.tk_memapr_olvidar) {
+                memoria.actualizar({ d -> d.entradas.firstOrNull { it.aprendida && it.clase == entrada.clase && it.idioma == entrada.idioma && it.origen == entrada.origen && it.texto == entrada.texto }?.let { d.olvidar(it) } ?: d }, ::resultado)
+            })
+        }
+        if (datos.candidatas.isNotEmpty()) contenido.addView(texto(resources.getQuantityString(R.plurals.tk_memapr_esperando, datos.candidatas.size, datos.candidatas.size)))
+        if (aprendidas.isNotEmpty() || datos.candidatas.isNotEmpty()) {
+            contenido.addView(boton(R.string.tk_memapr_olvidar_todo) {
+                preguntar(getString(R.string.tk_memapr_olvidar_todo_aviso), R.string.tk_memapr_olvidar) {
+                    memoria.actualizar({ it.olvidarTodo() }, ::resultado)
+                }
+            })
+        }
+    }
+
+    private fun seccionFabrica(cabecera: LinearLayout, datos: DiccionarioEscritura) {
+        if (datos.fabrica.isEmpty()) return
+        val titulo = TerminosDeFabrica.titulo.takeIf { it != 0 }?.let { getString(it) } ?: getString(R.string.tk_memfab_titulo)
+        val vigentes = datos.fabricaVigente
+        val contenido = seccion(cabecera, "fabrica", "$titulo (${vigentes.size})", R.string.tk_memfab_ayuda)
+        contenido.addView(CheckBox(this).apply {
+            setText(R.string.tk_memfab_interruptor)
+            setTextColor(BLANCO)
+            buttonTintList = ColorStateList.valueOf(DORADO)
+            textSize = 16f
+            minHeight = dp(48)
+            isChecked = datos.fabricaActiva
+            setOnCheckedChangeListener { _, valor ->
+                isEnabled = false
+                memoria.actualizar({ it.copy(fabricaActiva = valor) }, ::resultado)
+            }
+        })
+        if (!datos.fabricaActiva) return
+        for (entrada in vigentes) {
+            val etiqueta = if (entrada.origen.isEmpty()) entrada.texto else getString(R.string.tk_memoria_par, entrada.origen, entrada.texto)
+            contenido.addView(filaConBoton(etiqueta, R.string.tk_memfab_quitar) {
+                preguntar(getString(R.string.tk_memfab_quitar_aviso, etiqueta), R.string.tk_memfab_quitar) {
+                    memoria.actualizar({ d -> if (entrada in d.fabrica) d.quitarFabrica(entrada) else d }, ::resultado)
+                }
+            })
         }
     }
 

@@ -119,10 +119,12 @@ class LectorLocal(
         if (!preparado || !permitido() || partes.isEmpty()) return
         val motor = sintetizador ?: return
         val disponibles = voces()
-        val guardada = ajustes.getString("voz_" + idioma.name, null)
-        val voz = disponibles.find { it.name == guardada } ?: disponibles.firstOrNull()
+        val guardada = ajustes.getString(VozInstalada.clave(idioma), null)
+        // 1.4.0: sin voz elegida (o si ya no está), la del sistema para ese idioma; si no sirve, la primera local.
+        val voz = disponibles.find { it.name == guardada } ?: delSistema(motor, disponibles) ?: disponibles.firstOrNull()
         if (voz == null || motor.setVoice(voz) != TextToSpeech.SUCCESS || motor.voice?.name != voz.name) {
-            parar(Interfaz.t("Instala una voz local de " + idioma.visible + " en Android", "Install an on-device " + idioma.visible + " voice in Android"))
+            // 1.4.0: dicho claro y en el idioma del teléfono; el teclado ofrece «Instalar voz».
+            parar(VozInstalada.sinVoz(idioma))
             return
         }
         if (audio.mode != AudioManager.MODE_NORMAL || audio.requestAudioFocus(foco) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
@@ -132,6 +134,17 @@ class LectorLocal(
         motor.setSpeechRate(velocidad)
         leyendo = true
         leerFrase()
+    }
+
+    /** 1.4.0 · La voz que Android usa de fábrica para el idioma, si es una de las locales instaladas. */
+    private fun delSistema(motor: TextToSpeech, disponibles: List<Voice>): Voice? = try {
+        val locale = java.util.Locale(idioma.name.lowercase())
+        if (motor.setLanguage(locale) >= TextToSpeech.LANG_AVAILABLE) {
+            val nombre = motor.voice?.name
+            disponibles.find { it.name == nombre }
+        } else null
+    } catch (_: RuntimeException) {
+        null
     }
 
     private fun leerFrase() {

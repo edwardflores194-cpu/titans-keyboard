@@ -49,30 +49,70 @@ class CadenaNube(
     private val transporte: Transporte,
     /** v0.2.6 · Parte C: el plan de ChatGPT (null: no se usa nunca). */
     private val plan: PlanParaCadena? = null,
+    /** 1.4.0 · La IA del teléfono (null: no se usa nunca). */
+    private val telefono: IaTelefono? = null,
+    /** 1.4.0 · El modelo propio del teléfono (null: no se usa nunca). */
+    private val modeloLocal: IaModeloLocal? = null,
+    private val ahora: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
+    /** [local]: el pedido ya armado para la IA del teléfono (null: no le toca; si está en la lista, se salta). */
     fun pedir(
         proveedores: List<ConfigProveedor>,
         mensajes: Mensajes,
         corte: Corte = Corte(),
+        local: PedidoTelefono? = null,
+        /** 1.4.0: el pedido ya armado para el modelo propio (null: no le toca; si está en la lista, se salta). */
+        propio: PedidoTelefono? = null,
         cancelado: () -> Boolean = { corte.activo },
     ): ResultadoCadena {
         val motivos = ArrayList<Pair<ProveedorNube, Motivo>>()
+        val inicio = ahora()
         for (config in proveedores) {
             if (cancelado() || corte.activo) {
                 motivos += config.proveedor to Motivo.CANCELADO
                 break
             }
-            when (val intento = intentar(config, mensajes, corte)) {
-                is Intento.Bien -> return ResultadoCadena.Respondio(config.proveedor, intento.texto)
-                is Intento.Mal -> motivos += config.proveedor to intento.motivo
+            val intento = when (config.proveedor) {
+                ProveedorNube.TELEFONO -> intentarTelefono(local, corte)
+                ProveedorNube.MODELO_LOCAL -> intentarPropio(propio?.let { PromptLocal.ajustarPlazo(it, ahora() - inicio) }, corte)
+                else -> intentar(config, mensajes, corte)
+            }
+            when (val revisado = sinLetrasRotas(config.proveedor, intento, mensajes, local, propio)) {
+                is Intento.Bien -> return ResultadoCadena.Respondio(config.proveedor, revisado.texto)
+                is Intento.Mal -> motivos += config.proveedor to revisado.motivo
             }
         }
         return ResultadoCadena.Fallaron(motivos)
     }
 
+    /**
+     * 1.4.0 · Defensa para todos los proveedores: repara letras rotas («usÃ³» → «usó») y, si algo sigue roto, ese
+     * proveedor cuenta como fallido y se pasa al siguiente (nunca se inserta texto roto). El modelo propio ya lo hace por
+     * dentro ([IaModeloLocal]); aquí es una segunda vuelta que no cambia un texto bueno. La referencia es el texto de la
+     * persona: si ella misma pegó letras rotas, no se cuenta contra la IA.
+     */
+    private fun sinLetrasRotas(
+        proveedor: ProveedorNube,
+        intento: Intento,
+        mensajes: Mensajes,
+        local: PedidoTelefono?,
+        propio: PedidoTelefono?,
+    ): Intento {
+        if (intento !is Intento.Bien) return intento
+        val referencia = when (proveedor) {
+            ProveedorNube.TELEFONO -> local?.original
+            ProveedorNube.MODELO_LOCAL -> propio?.original
+            else -> null
+        } ?: mensajes.usuario
+        val reparado = TextoRoto.revisar(intento.texto, referencia)
+            ?: return Intento.Mal(if (proveedor == ProveedorNube.MODELO_LOCAL) Motivo.LOCAL_TEXTO_ROTO else Motivo.TEXTO_ROTO)
+        return if (reparado == intento.texto) intento else Intento.Bien(reparado)
+    }
+
     /** Un solo proveedor (botón «Probar»). */
     fun probar(config: ConfigProveedor, mensajes: Mensajes): Motivo? =
-        when (val intento = intentar(config, mensajes, Corte())) {
+        // 1.4.0: «Probar» revisa las letras rotas igual que el teclado.
+        when (val intento = sinLetrasRotas(config.proveedor, intentar(config, mensajes, Corte()), mensajes, null, null)) {
             is Intento.Bien -> null
             is Intento.Mal -> intento.motivo
         }
@@ -82,7 +122,29 @@ class CadenaNube(
         data class Mal(val motivo: Motivo) : Intento
     }
 
+    /** 1.4.0 · La IA del teléfono: nunca toca la red. Cualquier fallo o respuesta vacía → el siguiente. */
+    private fun intentarTelefono(local: PedidoTelefono?, corte: Corte): Intento {
+        val ia = telefono ?: return Intento.Mal(Motivo.TELEFONO_NO_DISPONIBLE)
+        val pedido = local ?: return Intento.Mal(Motivo.TELEFONO_LARGO)
+        return when (val r = ia.responder(pedido, corte)) {
+            is ResultadoTelefono.Bien -> Intento.Bien(r.texto)
+            is ResultadoTelefono.Mal -> Intento.Mal(r.motivo)
+        }
+    }
+
+    /** 1.4.0 · El modelo propio: nunca toca la red. Cualquier fallo, plazo vencido o respuesta rara → el siguiente. */
+    private fun intentarPropio(pedido: PedidoTelefono?, corte: Corte): Intento {
+        val ia = modeloLocal ?: return Intento.Mal(Motivo.LOCAL_FALTA)
+        val armado = pedido ?: return Intento.Mal(Motivo.LOCAL_LARGO)
+        return when (val r = ia.responder(armado, corte)) {
+            is ResultadoTelefono.Bien -> Intento.Bien(r.texto)
+            is ResultadoTelefono.Mal -> Intento.Mal(r.motivo)
+        }
+    }
+
     private fun intentar(config: ConfigProveedor, mensajes: Mensajes, corte: Corte): Intento {
+        if (config.proveedor == ProveedorNube.TELEFONO) return Intento.Mal(Motivo.TELEFONO_FALLO)
+        if (config.proveedor == ProveedorNube.MODELO_LOCAL) return Intento.Mal(Motivo.LOCAL_FALLO)
         if (config.proveedor == ProveedorNube.CHATGPT) return intentarPlan(config, mensajes, corte)
         if (config.clave.isBlank()) return Intento.Mal(Motivo.SIN_CLAVE)
         val peticion = FormatoChat.peticion(config, mensajes) ?: return Intento.Mal(Motivo.SIN_CUENTA)

@@ -229,4 +229,23 @@ class ReconocedorSegmentadoTest {
         }
         assertTrue(salida.isEmpty())
     }
+
+    @Test
+    fun elAudioAtrasadoAlAbrirElMotorNoLlenaLaCola() {
+        // 1.4.0: tras cargar el motor llegan de corrido muchas frases cortas; sin esperar turno, la séptima fallaría.
+        val motor = object : MotorSegmentos {
+            override fun transcribir(muestras: FloatArray): String { Thread.sleep(3); return muestras[0].toInt().toString() }
+            override fun close() {}
+        }
+        val textos = mutableListOf<String>()
+        ReconocedorSegmentado(Detector(), motor).use { reconocedor ->
+            for (n in 1..20) {
+                val limite = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+                while (!reconocedor.listoParaMas()) { check(System.nanoTime() < limite); Thread.sleep(1) }
+                reconocedor.aceptar(shortArrayOf(n.toShort()), 1).filter { it.confirmado }.forEach { textos += it.texto }
+            }
+            reconocedor.finalizar({ true }) { textos += it.texto }
+        }
+        assertEquals((1..20).map(Int::toString), textos)
+    }
 }

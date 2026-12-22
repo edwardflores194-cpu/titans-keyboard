@@ -99,8 +99,8 @@ android {
         applicationId = "com.titanskeyboard.app"
         minSdk = 31
         targetSdk = 35
-        versionCode = 7
-        versionName = "1.3.0-beta"
+        versionCode = 8
+        versionName = "1.4.0-beta"
         ndk { abiFilters += "arm64-v8a" }
     }
     // Firma de lanzamiento: SOLO desde variables de entorno (la llave nunca va al repositorio).
@@ -169,10 +169,22 @@ providers.gradleProperty("titansPruebaNemotron").orNull?.let { paquete ->
         systemProperty("titansPruebaNemotron", paquete)
     }
 }
+// 1.4.0: lo mismo con el paquete de Parakeet ya descargado (comprueba las huellas fijadas de punta a punta).
+providers.gradleProperty("titansPruebaParakeet").orNull?.let { paquete ->
+    tasks.withType<Test>().configureEach {
+        inputs.file(paquete)
+        systemProperty("titansPruebaParakeet", paquete)
+    }
+}
 
 dependencies {
     implementation(project(":keyboard"))
     implementation("org.apache.commons:commons-compress:1.28.0")
+    // 1.4.0 · «IA del teléfono»: Gemini Nano por ML Kit GenAI Prompt API (AICore). Versión estable del Maven de Google.
+    implementation("com.google.mlkit:genai-prompt:1.0.0")
+    // 1.4.0 · «Modelo propio del teléfono»: MediaPipe LLM Inference (Apache-2.0, Maven de Google). Corre un modelo `.task`
+    // descargado aparte (Qwen2.5-1.5B-Instruct); el modelo nunca va dentro de la APK.
+    implementation("com.google.mediapipe:tasks-genai:0.10.35")
     implementation(files(sherpaAar).builtBy(verificarMotoresLocales))
     testImplementation("junit:junit:4.13.2")
 }

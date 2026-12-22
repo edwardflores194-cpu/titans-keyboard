@@ -147,7 +147,7 @@ class NubeTecladoTest {
         assertFalse(ReglasNube.demasiadoLargo(largo, true, AyudaFalsa(encendida = false)))
         assertFalse(ReglasNube.demasiadoLargo(largo, false, ayuda))
         assertFalse(ReglasNube.demasiadoLargo(largo, true, null))
-        assertTrue(ReglasNube.AVISO_LARGO.startsWith("Texto muy largo para Internet"))
+        assertTrue(ReglasNube.AVISO_LARGO.startsWith("Texto muy largo para la IA"))
         // El panel usa el aviso cuando IA cae a las reglas locales por el largo.
         val panel = File("src/main/java/com/titanskeyboard/keyboard/PanelRevision.kt").readText()
         assertTrue("ReglasNube.demasiadoLargo(texto" in panel && "ReglasNube.AVISO_LARGO" in panel)

@@ -249,6 +249,18 @@ abstract class PantallaTeclado : Activity() {
         resumen.visibility = if (valor.isNullOrEmpty()) View.GONE else View.VISIBLE
     }
 
+    /**
+     * 1.4.0 · Una fila que se ve siempre, con la sección abierta o cerrada (debajo del título y de la línea de
+     * estado, antes del cuerpo plegable). No cuenta como contenido: no hace plegable a una sección vacía.
+     */
+    protected fun LinearLayout.agregarFijo(vista: View) {
+        val seccion = secciones[this] ?: run { addView(vista); return }
+        seccion.grupo.addView(vista, seccion.grupo.indexOfChild(seccion.cuerpo), LinearLayout.LayoutParams(-1, -2))
+    }
+
+    /** 1.4.0 · La tarjeta completa (borde incluido) de una sección, p. ej. para volver a ella tras recrear la pantalla. */
+    protected fun LinearLayout.tarjetaDeSeccion(): View = secciones[this]?.grupo ?: this
+
     /** Abre la sección de ese cuerpo (p. ej. en el Laboratorio, para que se vea el progreso de lo que corre). */
     protected fun abrirSeccion(cuerpo: LinearLayout) {
         val seccion = secciones[cuerpo] ?: return

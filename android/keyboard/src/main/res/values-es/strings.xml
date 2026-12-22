@@ -7,6 +7,7 @@
     <string name="tk_permiso_info">El micrófono solo se usa al pulsar Dictar. Esta prueba reconoce español en el teléfono.</string>
     <string name="tk_permiso_ok">Micrófono permitido</string>
     <string name="tk_dictar">Dictar</string>
+    <string name="tk_dictar_traducir">Dictar el texto para traducir</string>
     <string name="tk_detener">Detener</string>
     <string name="tk_cancelar">Cancelar</string>
     <string name="tk_insertar">Insertar</string>
@@ -15,6 +16,7 @@
     <string name="tk_grabando">Grabando · Español</string>
     <string name="tk_grabando_directo">Grabando · Directo</string>
     <string name="tk_grabando_revision">Grabando · Con revisión</string>
+    <string name="tk_motor_cargando">Te escucho; el motor está cargando…</string>
     <string name="tk_dictado_volver_final">Volver al final</string>
     <string name="tk_dictado_cursor_fuera">Grabando · Cursor fuera de vista en la aplicación.</string>
     <string name="tk_dictado_liberando">Liberando micrófono…</string>
@@ -47,6 +49,7 @@
     <string name="tk_fallo_canary_y_whisper">Canary no pudo abrir y el respaldo, Whisper, tampoco. Cierra otras apps o elige otro motor en Ajustes → Motor local.</string>
     <string name="tk_fallo_vosk_pagina">Vosk no funciona en este teléfono porque usa memoria de 16 KiB. Elige Whisper en Ajustes → Motor local.</string>
     <string name="tk_fallo_motor_ocupado">El motor anterior todavía se está cerrando. Espera unos segundos y vuelve a dictar.</string>
+    <string name="tk_fallo_motor_tarda">El motor de dictado tardó demasiado en cargar. Vuelve a dictar o escoge otro motor en Ajustes.</string>
     <string name="tk_idioma">Cambiar idioma</string>
     <string name="tk_cursor_atras">Mover cursor a la izquierda</string>
     <string name="tk_cursor_adelante">Mover cursor a la derecha</string>
@@ -122,4 +125,28 @@
     <string name="tk_edicion_no_disponible">El campo no admite esta acción</string>
     <string name="tk_corrector">Corregir palabras mal escritas</string>
     <string name="tk_corrector_info">Sin Internet y sin IA: la palabra más parecida sale primera en la barra y, si el teclado está muy seguro, se cambia sola al dar espacio. Un retroceso justo después la deja como la escribiste. Nunca en contraseñas, correos, enlaces ni nombres propios.</string>
+    <!-- 1.4.0 · Pantalla Traducir -->
+    <string name="tk_trad_corregir">Corregir</string>
+    <string name="tk_trad_ingles">Inglés</string>
+    <string name="tk_trad_espanol">Español</string>
+    <string name="tk_trad_ingles_desc">Traducir al inglés</string>
+    <string name="tk_trad_espanol_desc">Traducir al español</string>
+    <string name="tk_trad_elige">Toca Corregir y luego el idioma al que quieres traducir</string>
+    <string name="tk_trad_vacio">Toca el micrófono o escribe el texto que quieres traducir</string>
+    <string name="tk_trad_dictado_listo">Listo en %1$s · Revísalo, toca Corregir y luego el idioma</string>
+    <string name="tk_trad_sin_voz">No se oyó nada · Toca el micrófono otra vez o escribe</string>
+    <string name="tk_trad_corrigiendo">Corrigiendo en %1$s con la IA…</string>
+    <string name="tk_trad_corregido_telefono">Corregido en el teléfono, sin IA: solo puntuación y mayúsculas · Ahora toca el idioma</string>
+    <string name="tk_trad_traduciendo_ia">Traduciendo al %1$s con la IA…</string>
+    <string name="tk_trad_traduciendo_telefono">Traduciendo al %1$s en el teléfono, sin Internet…</string>
+    <string name="tk_trad_hecho_telefono">Traducido en el teléfono, sin Internet</string>
+    <string name="tk_trad_nombre_es">español</string>
+    <string name="tk_trad_nombre_en">inglés</string>
+    <!-- 1.4.0 · Voz -->
+    <string name="tk_voz_falta_es">No hay voz en español instalada</string>
+    <string name="tk_voz_falta_en">No hay voz en inglés instalada</string>
+    <string name="tk_voz_instalar">Instalar voz</string>
+    <!-- 1.4.0 · Traducir e IA del teléfono -->
+    <string name="tk_trad_privado">Parece un dato privado: se tradujo en el teléfono, sin IA</string>
+    <string name="tk_ia_revision_telefono">Revisión · IA del teléfono</string>
 </resources>

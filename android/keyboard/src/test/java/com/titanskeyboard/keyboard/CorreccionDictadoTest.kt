@@ -99,7 +99,7 @@ class CorreccionDictadoTest {
         assertTrue(CorreccionDictado.aceptable(veinte, siete)) // 7 de 20 = 35 %
         assertFalse(CorreccionDictado.aceptable(veinte, ocho)) // 8 de 20 = 40 %
         assertEquals(0.35, CorreccionDictado.UMBRAL_CAMBIOS, 0.0)
-        assertEquals(15_000L, CorreccionDictado.ESPERA_MS)
+        assertEquals(18_000L, CorreccionDictado.ESPERA_MS)
     }
 
     @Test fun limpiaComillasAlrededor() {

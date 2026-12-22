@@ -21,6 +21,7 @@ import com.titanskeyboard.keyboard.DesplazamientoTeclado
 import com.titanskeyboard.keyboard.EstiloTeclado
 import com.titanskeyboard.keyboard.TamanoAtajo
 import com.titanskeyboard.keyboard.TamanoTeclas
+import com.titanskeyboard.keyboard.DeteccionIdiomaVoz
 import com.titanskeyboard.keyboard.MotorEspanol
 import com.titanskeyboard.keyboard.MotorLocal
 import com.titanskeyboard.keyboard.guia.AjustesGuia
@@ -169,6 +170,8 @@ class PreferenciasActivity : PantallaTeclado() {
             descripcion(R.string.tka_motor_info)
         }
         seccionMotorEspanol(ajustes)
+        seccionDetectarIdioma(ajustes) // 1.4.0
+        seccionParakeet(ajustes) // 1.4.0
         ajustes.seccion(R.string.tka_mano).apply {
             descripcion(R.string.tka_mano_info)
             val grupo = RadioGroup(this@PreferenciasActivity)
@@ -208,6 +211,11 @@ class PreferenciasActivity : PantallaTeclado() {
             accion(R.string.tka_autollenado_gestor) { elegirGestor() }
         }
         // v0.2.5: Internet para IA y Traducir, con sus claves. v0.2.6: «Voz mejorada» para Escuchar lo copiado.
+        // 1.4.0 · «Voz para Escuchar»: escoger la voz local, escuchar una muestra e instalar voces de Android.
+        ajustes.seccion(R.string.tk_voz_seccion).apply {
+            descripcion(R.string.tk_voz_seccion_info)
+            accion(R.string.tk_voz_abrir) { startActivity(Intent(this@PreferenciasActivity, VozActivity::class.java)) }
+        }
         ajustes.seccion(R.string.tkn_seccion).apply {
             descripcion(R.string.tkn_seccion_info)
             accion(R.string.tkn_abrir) { startActivity(Intent(this@PreferenciasActivity, InternetActivity::class.java)) }
@@ -228,7 +236,25 @@ class PreferenciasActivity : PantallaTeclado() {
 
     override fun onDestroy() {
         discoGifs.shutdown()
+        oyenteParakeet?.let { app?.parakeet?.dejarDeObservar(it) }
+        oyenteParakeet = null
         super.onDestroy()
+    }
+
+    // 1.4.0: la descarga de Parakeet solo corre con esta pantalla a la vista; al volver, sigue donde quedó.
+    override fun onStart() {
+        super.onStart()
+        val gestor = app?.parakeet ?: return
+        gestor.refrescar()
+        if (descargaPedida() && !gestor.estado.trabajando && gestor.estado !is EstadoParakeet.Listo &&
+            (gestor.estado as? EstadoParakeet.Error)?.motivo.let { it == null || it == MotivoDescarga.RED }
+        ) gestor.descargar()
+    }
+
+    override fun onStop() {
+        // Girar o plegar el teléfono rehace la pantalla: ahí no se pausa.
+        if (!isChangingConfigurations) app?.parakeet?.pausar()
+        super.onStop()
     }
 
     // ---------- 1.3.0 · Estilo y tamaño del teclado ----------
@@ -419,6 +445,192 @@ class PreferenciasActivity : PantallaTeclado() {
             if (!memoria) descripcion(R.string.tka_motor_es_sin_memoria)
             resumir(actual)
         }
+    }
+
+    // ---------- 1.4.0 · Detectar idioma al dictar ----------
+
+    /**
+     * Plegada, con la explicación detrás del «?». Sin «¿Seguro?»: no tiene riesgo (todo queda en el teléfono y
+     * apagarlo es un toque). La línea pequeña dice si hoy puede funcionar en este teléfono.
+     */
+    private fun seccionDetectarIdioma(ajustes: android.widget.LinearLayout) {
+        val preferencias = getSharedPreferences("titans_keyboard", MODE_PRIVATE)
+        ajustes.seccion(R.string.tk_detecta_titulo).apply {
+            descripcion(R.string.tk_detecta_info)
+            val cuerpo = this
+            val memoria = MotorLocal.memoriaSuficiente(this@PreferenciasActivity)
+            val hayDetector = (application as? MotoresAplicacion)?.detectaIdioma() == true
+            fun resumir(encendido: Boolean) {
+                cuerpo.fijarResumen(getString(when {
+                    !encendido -> R.string.tk_detecta_apagado
+                    !hayDetector -> R.string.tk_detecta_sin_biblioteca
+                    !memoria -> R.string.tk_detecta_sin_memoria
+                    else -> R.string.tk_detecta_encendido
+                }))
+            }
+            val actual = DeteccionIdiomaVoz.activa(preferencias)
+            addView(CheckBox(this@PreferenciasActivity).apply {
+                setText(R.string.tk_detecta_interruptor)
+                minHeight = dp(48)
+                isChecked = actual
+                setOnCheckedChangeListener { _, valor ->
+                    preferencias.edit().putBoolean(DeteccionIdiomaVoz.CLAVE, valor).apply()
+                    resumir(valor)
+                }
+            })
+            resumir(actual)
+        }
+    }
+
+    // ---------- 1.4.0 · Parakeet (motor de dictado opcional, descargable) ----------
+
+    private val app get() = application as? MotoresAplicacion
+    private var oyenteParakeet: ((EstadoParakeet) -> Unit)? = null
+    private val pedidas by lazy { getSharedPreferences("titans_parakeet", MODE_PRIVATE) }
+
+    /** La persona aceptó «¿Seguro?» y no tocó «Cancelar» ni «Borrar»: al volver a Ajustes, la descarga sigue sola. */
+    private fun descargaPedida() = pedidas.getBoolean("pedida", false)
+    private fun pedir(valor: Boolean) = pedidas.edit().putBoolean("pedida", valor).apply()
+
+    /**
+     * Plegada, con la explicación y la atribución detrás del «?». Descargar pide «¿Seguro?» (Internet, tamaño, Wi-Fi);
+     * no usa el interruptor «Usar Internet» de la IA: es un permiso aparte. Borrar también pregunta.
+     */
+    private fun seccionParakeet(ajustes: android.widget.LinearLayout) {
+        val gestor = app?.parakeet ?: return
+        val preferencias = getSharedPreferences("titans_keyboard", MODE_PRIVATE)
+        val cabe = app?.parakeetCabe() == true
+        ajustes.seccion(R.string.tkp_titulo).apply {
+            descripcion(R.string.tkp_info)
+            descripcion(R.string.tkp_atribucion)
+            val cuerpo = this
+            if (!cabe) textoFijo(R.string.tkp_sin_memoria, 14f)
+            val barra = android.widget.ProgressBar(this@PreferenciasActivity, null, android.R.attr.progressBarStyleHorizontal).apply {
+                max = 100
+                isIndeterminate = false
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO // el estado ya lo dice la línea de arriba
+            }
+            addView(barra, android.widget.LinearLayout.LayoutParams(-1, dp(12)).apply { topMargin = dp(8) })
+            val usar = CheckBox(this@PreferenciasActivity).apply {
+                setText(R.string.tkp_usar)
+                minHeight = dp(48)
+                isChecked = preferencias.getBoolean(com.titanskeyboard.keyboard.MotorLocal.CLAVE_PARAKEET, false)
+                setOnCheckedChangeListener { _, valor ->
+                    preferencias.edit().putBoolean(com.titanskeyboard.keyboard.MotorLocal.CLAVE_PARAKEET, valor).apply()
+                    pintarParakeet(cuerpo, gestor.estado)
+                }
+            }
+            addView(usar)
+            val descargar = accion(R.string.tkp_descargar, principal = true) { confirmarDescarga(gestor) }
+            val cancelar = accion(R.string.tkp_cancelar) {
+                pedir(false)
+                gestor.pausar()
+            }
+            val borrar = accion(R.string.tkp_borrar) { confirmarBorrar(gestor) }
+            vistasParakeet = VistasParakeet(barra, usar, descargar, cancelar, borrar, cabe)
+            val oyente: (EstadoParakeet) -> Unit = { estado -> pintarParakeet(cuerpo, estado) }
+            oyenteParakeet = oyente
+            gestor.observar(oyente)
+        }
+    }
+
+    private class VistasParakeet(
+        val barra: android.widget.ProgressBar, val usar: CheckBox, val descargar: android.widget.Button,
+        val cancelar: android.widget.Button, val borrar: android.widget.Button, val cabe: Boolean,
+    )
+    private var vistasParakeet: VistasParakeet? = null
+
+    private fun pintarParakeet(cuerpo: android.widget.LinearLayout, estado: EstadoParakeet) {
+        val vistas = vistasParakeet ?: return
+        val enUso = getSharedPreferences("titans_keyboard", MODE_PRIVATE)
+            .getBoolean(com.titanskeyboard.keyboard.MotorLocal.CLAVE_PARAKEET, false) && vistas.cabe
+        val resumen = when (estado) {
+            EstadoParakeet.NoDescargado -> getString(R.string.tkp_estado_no)
+            is EstadoParakeet.EnPausa -> getString(R.string.tkp_estado_pausa, estado.porcentaje)
+            is EstadoParakeet.Descargando -> getString(R.string.tkp_estado_bajando, estado.porcentaje)
+            is EstadoParakeet.Preparando -> getString(R.string.tkp_estado_preparando, estado.porcentaje)
+            EstadoParakeet.Listo -> getString(if (enUso) R.string.tkp_estado_listo_uso else R.string.tkp_estado_listo_apagado)
+            is EstadoParakeet.Error -> getString(R.string.tkp_estado_error, motivoParakeet(estado.motivo))
+        }
+        cuerpo.fijarResumen(resumen)
+        val porcentaje = when (estado) {
+            is EstadoParakeet.EnPausa -> estado.porcentaje
+            is EstadoParakeet.Descargando -> estado.porcentaje
+            is EstadoParakeet.Preparando -> estado.porcentaje
+            is EstadoParakeet.Error -> estado.porcentaje
+            else -> 0
+        }
+        vistas.barra.progress = porcentaje
+        vistas.barra.visibility = if (estado is EstadoParakeet.NoDescargado || estado is EstadoParakeet.Listo) View.GONE else View.VISIBLE
+        val hayAlgo = estado is EstadoParakeet.Listo || porcentaje > 0
+        val guardado = getSharedPreferences("titans_keyboard", MODE_PRIVATE)
+            .getBoolean(com.titanskeyboard.keyboard.MotorLocal.CLAVE_PARAKEET, false)
+        if (vistas.usar.isChecked != guardado) vistas.usar.isChecked = guardado // recién instalado se enciende solo
+        vistas.usar.visibility = if (estado is EstadoParakeet.Listo) View.VISIBLE else View.GONE
+        vistas.usar.isEnabled = vistas.cabe
+        vistas.descargar.visibility = if (estado.trabajando || estado is EstadoParakeet.Listo || !vistas.cabe) View.GONE else View.VISIBLE
+        vistas.descargar.setText(if (porcentaje > 0) R.string.tkp_seguir else R.string.tkp_descargar)
+        vistas.cancelar.visibility = if (estado.trabajando) View.VISIBLE else View.GONE
+        vistas.borrar.visibility = if (!estado.trabajando && hayAlgo) View.VISIBLE else View.GONE
+        // Mientras baja o se comprueba, la pantalla no se apaga (si se apaga, se pausa y sigue al volver).
+        if (estado.trabajando) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (estado is EstadoParakeet.Listo || (estado is EstadoParakeet.Error && estado.motivo != MotivoDescarga.RED)) pedir(false)
+    }
+
+    private fun motivoParakeet(motivo: MotivoDescarga): String = when (motivo) {
+        MotivoDescarga.RED -> getString(R.string.tkp_error_red)
+        MotivoDescarga.SERVIDOR -> getString(R.string.tkp_error_servidor)
+        MotivoDescarga.ESPACIO -> getString(R.string.tkp_error_espacio, app?.parakeet?.mbNecesarios() ?: 0L)
+        MotivoDescarga.HUELLA -> getString(R.string.tkp_error_huella)
+    }
+
+    private fun confirmarDescarga(gestor: GestorParakeet) {
+        if (!gestor.hayEspacio()) {
+            gestor.descargar() // deja el error de espacio con los MB que faltan
+            return
+        }
+        val riesgos = mutableListOf<CharSequence>(
+            getString(R.string.tkp_seguro_tamano), getString(R.string.tkp_seguro_wifi),
+            getString(R.string.tkp_seguro_privado), getString(R.string.tkp_seguro_pantalla),
+        )
+        if (bateriaBaja()) riesgos += getString(R.string.tkp_seguro_bateria)
+        confirmarActivacion(
+            getString(R.string.tkp_titulo), riesgos, alCancelar = {},
+            encabezado = getString(R.string.tkp_seguro_encabezado), boton = R.string.tkp_descargar,
+        ) {
+            pedir(true)
+            gestor.descargar()
+        }
+    }
+
+    private fun confirmarBorrar(gestor: GestorParakeet) {
+        confirmarActivacion(
+            getString(R.string.tkp_titulo), listOf(getString(R.string.tkp_borrar_riesgo)), alCancelar = {},
+            encabezado = getString(R.string.tkp_borrar_encabezado), boton = R.string.tkp_borrar,
+        ) {
+            pedir(false)
+            val retirar = app ?: return@confirmarActivacion
+            gestor.borrar(retirar::retirarParakeet) { hecho ->
+                if (isDestroyed) return@borrar
+                if (hecho) vistasParakeet?.usar?.isChecked = false
+                android.widget.Toast.makeText(
+                    this, if (hecho) R.string.tkp_borrado else R.string.tkp_borrar_ocupado, android.widget.Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
+    }
+
+    /** Batería bajo 20 % sin cargar, o el ahorro de batería encendido (sin permisos: el aviso fijo de Android). */
+    private fun bateriaBaja(): Boolean = try {
+        val ahorro = getSystemService(android.os.PowerManager::class.java)?.isPowerSaveMode == true
+        val datos = registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val nivel = datos?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val escala = datos?.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100) ?: 100
+        val cargando = (datos?.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
+        ahorro || (!cargando && nivel >= 0 && escala > 0 && nivel * 100 / escala < 20)
+    } catch (_: Throwable) {
+        false
     }
 
     // ---------- 1.3.0 · Diagnóstico de sugerencias ----------

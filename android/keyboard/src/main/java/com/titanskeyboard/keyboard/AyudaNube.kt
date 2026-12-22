@@ -9,8 +9,18 @@ package com.titanskeyboard.keyboard
  * toca IA o Traducir; nunca el portapapeles, nunca un campo de contraseña ni el modo privado.
  */
 interface AyudaNube {
-    /** Verdadero solo si «Usar Internet» está encendido y hay al menos un proveedor listo. */
+    /**
+     * Verdadero si hay alguna IA lista: un proveedor de Internet (con «Usar Internet» encendido) o, desde la 1.4.0,
+     * la IA del teléfono.
+     */
     fun encendida(): Boolean
+
+    /**
+     * 1.4.0: verdadero solo si hay IA **por Internet** lista («Usar Internet» encendido y al menos un
+     * proveedor de Internet listo). Lo que necesita Internet (la guía de pantalla, los avisos de Internet) mira esto.
+     * Otra app que aloje el teclado: lo mismo que [encendida].
+     */
+    fun internetListo(): Boolean = encendida()
 
     /**
      * Pide el texto a la cadena de proveedores. [alTerminar] se llama una sola vez en el hilo
@@ -30,6 +40,12 @@ interface AyudaNube {
      * efecto si además [encendida] es verdadero. Otra app que aloje el teclado: apagado.
      */
     fun corregirDictado(): Boolean = false
+
+    /**
+     * 1.4.0 · Empezó un dictado que se va a corregir con IA: la app puede ir abriendo su modelo local en segundo
+     * plano. No recibe nada de lo dictado. Otra app que aloje el teclado: nada.
+     */
+    fun prepararCorreccionDictado() {}
 
     /**
      * v1.0.3: el interruptor «Mejorar el corrector con IA» (encendido de fábrica en la app). Solo tiene efecto si
@@ -83,8 +99,9 @@ object ReglasNube {
         permitida && ayuda != null && texto.length > MAXIMO && ayuda.encendida()
 
     val AVISO_LARGO get() = Interfaz.t(
-        "Texto muy largo para Internet (más de 4.000 caracteres) · Se usaron las reglas locales",
-        "Text too long for the internet (over 4,000 characters) · Local rules were used",
+        // 1.4.0: vale para Internet y para la IA del teléfono.
+        "Texto muy largo para la IA (más de 4.000 caracteres) · Se usaron las reglas locales",
+        "Text too long for the AI (over 4,000 characters) · Local rules were used",
     )
 
     /** La ayuda de la app que aloja el teclado, si la hay. */

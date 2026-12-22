@@ -54,15 +54,34 @@ enum class ProveedorNube(
         "Gemini", "https://generativelanguage.googleapis.com/v1beta/openai",
         "gemini-3.5-flash-lite", "aistudio.google.com/apikey", null,
     ),
+    /**
+     * 1.4.0 · «IA del teléfono»: Gemini Nano por ML Kit GenAI (AICore). Sin red, sin clave y con su propio
+     * interruptor, independiente de «Usar Internet» (ver [IaTelefono]). No tiene dirección ni modelo que escoger.
+     */
+    TELEFONO("IA del teléfono", "", "gemini-nano", "", null),
+    /**
+     * 1.4.0 · «Modelo propio del teléfono»: Qwen2.5-1.5B-Instruct que baja el propio teclado y corre MediaPipe (ver
+     * [IaModeloLocal]). Sin red ni clave; apagado de fábrica, con su propio interruptor ([AjustesNube.activo]).
+     */
+    MODELO_LOCAL("Modelo propio del teléfono", "", "qwen2.5-1.5b-instruct", "", null),
     ;
 
     /** Nombre visible (v0.2.10: el de ChatGPT, en el idioma de las pantallas). */
     val visible: String
-        get() = if (this == CHATGPT) Interfaz.t(nombre, "ChatGPT (your Plus or Pro plan)") else nombre
+        get() = when (this) {
+            CHATGPT -> Interfaz.t(nombre, "ChatGPT (your Plus or Pro plan)")
+            TELEFONO -> Interfaz.t(nombre, "Phone AI")
+            MODELO_LOCAL -> Interfaz.t(nombre, "On-device model")
+            else -> nombre
+        }
+
+    /** 1.4.0: ¿sale por Internet? (todos menos la IA del teléfono). */
+    val porInternet: Boolean get() = this != TELEFONO && this != MODELO_LOCAL
 
     /** La dirección completa del chat, o null si falta la cuenta de Cloudflare o no es válida. */
     fun direccion(cuenta: String?): String? {
         if (this == CHATGPT) return "$base/responses"
+        if (this == TELEFONO || this == MODELO_LOCAL) return null
         val raiz = if (this == CLOUDFLARE) {
             val limpia = cuenta?.trim()?.lowercase().orEmpty()
             if (!CUENTA_CF.matches(limpia)) return null
@@ -75,8 +94,11 @@ enum class ProveedorNube(
         /**
          * Orden de fábrica: Gemini al final (en la cuota gratis Google puede usar los textos). ChatGPT (v0.2.6)
          * va antes de Gemini; si ya guardaste un orden, aparece al final y lo subes con «↑ Subir».
+         * 1.4.0: la IA del teléfono va PRIMERA en una instalación nueva (privada y gratis), pero viene APAGADA; a quien ya tenía un
+         * orden guardado no se le cambia nada: aparece al final (ver [AjustesNube.orden]).
+         * 1.4.0: el modelo propio va justo después de la IA del teléfono (también en un orden ya guardado).
          */
-        val ORDEN_FABRICA = listOf(GROQ, CLOUDFLARE, OPENROUTER, OLLAMA, CHATGPT, GEMINI)
+        val ORDEN_FABRICA = listOf(TELEFONO, MODELO_LOCAL, GROQ, CLOUDFLARE, OPENROUTER, OLLAMA, CHATGPT, GEMINI)
         val CUENTA_CF = Regex("^[0-9a-f]{32}$")
         /** El nombre de un modelo: letras, cifras y . _ : / @ - (nada de espacios ni comillas). */
         val MODELO = Regex("^[A-Za-z0-9._:/@-]{1,120}$")
@@ -124,6 +146,38 @@ enum class Motivo(private val es: String, private val en: String) {
     /** v0.2.6 · ChatGPT pide volver a conectar (401/403, permiso del plan o tokens que ya no sirven). */
     RECONECTAR("ChatGPT pide que vuelvas a conectar tu cuenta", "ChatGPT asks you to reconnect your account"),
     SIN_CONECTAR("ChatGPT no está conectado", "ChatGPT isn’t connected"),
+    // 1.4.0 · IA del teléfono (nunca llevan texto de la persona).
+    TELEFONO_NO_DISPONIBLE("Este teléfono no tiene la IA del teléfono", "This phone doesn’t have Phone AI"),
+    TELEFONO_DESCARGAR("Falta descargar la IA del teléfono", "Phone AI still needs to be downloaded"),
+    TELEFONO_SEGUNDO_PLANO("Android no la dejó usar desde el teclado", "Android blocked it from the keyboard"),
+    TELEFONO_OCUPADO("La IA del teléfono estaba ocupada", "Phone AI was busy"),
+    TELEFONO_CUOTA("Android pausó la IA del teléfono un rato para cuidar la batería", "Android paused Phone AI for a while to save battery"),
+    TELEFONO_LARGO("Texto muy largo para la IA del teléfono", "Text too long for Phone AI"),
+    TELEFONO_TIEMPO("La IA del teléfono no respondió a tiempo (25 s)", "Phone AI didn’t respond in time (25 s)"),
+    TELEFONO_RARA("La respuesta no se parecía al texto", "The reply didn’t match the text"),
+    TELEFONO_ACTUALIZAR("Hay que actualizar el sistema del teléfono", "The phone’s system needs an update"),
+    TELEFONO_ESPACIO("No hay espacio libre para la IA del teléfono", "Not enough free space for Phone AI"),
+    TELEFONO_APAGADA("La IA del teléfono está apagada", "Phone AI is turned off"),
+    TELEFONO_FALLO("La IA del teléfono falló", "Phone AI failed"),
+    // 1.4.0 · Modelo propio del teléfono (nunca llevan texto de la persona).
+    LOCAL_FALTA("Falta descargar el modelo propio", "The on-device model still needs to be downloaded"),
+    LOCAL_MEMORIA("No había memoria libre para el modelo propio", "Not enough free memory for the on-device model"),
+    LOCAL_ABRIR("El modelo propio no abrió (prueba «Borrar» y descargarlo de nuevo)", "The on-device model didn’t open (try “Delete” and download it again)"),
+    LOCAL_TIEMPO("El modelo propio no respondió a tiempo", "The on-device model didn’t respond in time"),
+    // 1.4.0: también cuando se está abriendo en segundo plano (ese pedido lo atiende el siguiente).
+    LOCAL_OCUPADO("El modelo propio estaba ocupado o abriéndose", "The on-device model was busy or still opening"),
+    LOCAL_LARGO("Texto muy largo para el modelo propio", "Text too long for the on-device model"),
+    LOCAL_APAGADO("El modelo propio está apagado", "The on-device model is turned off"),
+    LOCAL_FALLO("El modelo propio falló", "The on-device model failed"),
+    /** 1.4.0: la marca «abriendo» sobrevivió a un reinicio. */
+    LOCAL_CERRO("El modelo cerró el teclado al abrir; se pausó 10 minutos", "The model closed the keyboard while opening; paused for 10 minutes"),
+    /**
+     * 1.4.0 · La respuesta traía letras rotas («usÃ³» en vez de «usó») que no se pudieron reparar con seguridad: no se
+     * inserta y se pasa al siguiente de la lista. No pausa el modelo (el siguiente pedido lo vuelve a intentar).
+     */
+    LOCAL_TEXTO_ROTO("El modelo propio devolvió letras rotas; se pasó al siguiente", "The on-device model returned garbled letters; skipped"),
+    /** 1.4.0 · Lo mismo para cualquier otro proveedor (defensa; no se ha visto fuera del modelo propio). */
+    TEXTO_ROTO("Devolvió letras rotas; se pasó al siguiente", "Returned garbled letters; skipped"),
     ;
 
     /** v0.2.10: el aviso en el idioma de las pantallas. */
@@ -135,6 +189,24 @@ enum class Motivo(private val es: String, private val en: String) {
             429 -> LIMITE
             in 500..599 -> SERVIDOR
             else -> RECHAZO
+        }
+
+        /**
+         * 1.4.0 · El código de `GenAiException.ErrorCode` de ML Kit (genai-common 1.0.0, comprobado con javap):
+         * BUSY 9, NOT_AVAILABLE 8, CANCELLED 7, REQUEST_TOO_LARGE 12, NOT_SUPPORTED 16, PER_APP_BATTERY_USE_QUOTA_EXCEEDED 27,
+         * BACKGROUND_USE_BLOCKED 30, NOT_ENOUGH_DISK_SPACE 501, NEEDS_SYSTEM_UPDATE 604, FEATURE_NOT_FOUND 606,
+         * AICORE_INCOMPATIBLE -101.
+         */
+        fun deTelefono(codigo: Int): Motivo = when (codigo) {
+            30 -> TELEFONO_SEGUNDO_PLANO
+            9 -> TELEFONO_OCUPADO
+            27 -> TELEFONO_CUOTA
+            12 -> TELEFONO_LARGO
+            7 -> CANCELADO
+            8, 16, 606, -101 -> TELEFONO_NO_DISPONIBLE
+            604 -> TELEFONO_ACTUALIZAR
+            501 -> TELEFONO_ESPACIO
+            else -> TELEFONO_FALLO
         }
     }
 }

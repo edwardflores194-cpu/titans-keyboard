@@ -105,6 +105,39 @@ Java_com_titanskeyboard_app_WhisperNativo_transcribir(
     return nullptr;
 }
 
+// 1.4.0 · «Detectar idioma al dictar». La versión deja que Kotlin sepa, sin cargar el modelo, si esta
+// biblioteca ya trae `idioma` (una biblioteca vieja no la tiene y Kotlin se queda con el idioma del teclado).
+extern "C" JNIEXPORT jint JNICALL
+Java_com_titanskeyboard_app_WhisperNativo_versionIdioma(JNIEnv *, jobject) {
+    return 1;
+}
+
+// Devuelve [probabilidad del español, probabilidad del inglés] entre todos los idiomas de Whisper, o null.
+// El audio se copia, se usa y se borra con ceros; no se transcribe nada ni se escribe en logs.
+extern "C" JNIEXPORT jfloatArray JNICALL
+Java_com_titanskeyboard_app_WhisperNativo_idioma(
+    JNIEnv *env, jobject, jlong handle, jfloatArray pcm) try {
+    auto *modelo = reinterpret_cast<Modelo *>(handle);
+    const auto cantidad = env->GetArrayLength(pcm);
+    if (cantidad < 8000 || cantidad > 16 * 16000 || modelo->cancelado.load()) return nullptr;
+    AudioTemporal audio(cantidad);
+    env->GetFloatArrayRegion(pcm, 0, cantidad, audio.datos.data());
+    if (env->ExceptionCheck()) return nullptr;
+    if (whisper_pcm_to_mel(modelo->contexto, audio.datos.data(), cantidad, 4) != 0) return nullptr;
+    std::vector<float> probabilidades(whisper_lang_max_id() + 1, 0.0f);
+    if (whisper_lang_auto_detect(modelo->contexto, 0, 4, probabilidades.data()) < 0) return nullptr;
+    const int es = whisper_lang_id("es");
+    const int en = whisper_lang_id("en");
+    if (es < 0 || en < 0) return nullptr;
+    const jfloat salida[2] = {probabilidades[es], probabilidades[en]};
+    auto arreglo = env->NewFloatArray(2);
+    if (!arreglo) return nullptr;
+    env->SetFloatArrayRegion(arreglo, 0, 2, salida);
+    return arreglo;
+} catch (...) {
+    return nullptr;
+}
+
 extern "C" JNIEXPORT void JNICALL
 Java_com_titanskeyboard_app_WhisperNativo_cancelar(JNIEnv *, jobject, jlong handle) {
     reinterpret_cast<Modelo *>(handle)->cancelado.store(true);

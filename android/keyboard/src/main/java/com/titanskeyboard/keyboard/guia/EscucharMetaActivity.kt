@@ -153,7 +153,8 @@ class EscucharMetaActivity : Activity() {
         EnlaceGuia.escuchando = true
         val app = applicationContext
         // 1.3.0 · Siempre un pip antes de escuchar (se puede apagar en «Avisos sonoros»).
-        if (AjustesGuia(app).avisosSonoros) PipGuia.agudo()
+        val pip = AjustesGuia(app).avisosSonoros
+        if (pip) PipGuia.agudo()
         val eventos = object : EventosDictado {
             override fun inicio(desde: Long) = Unit
             override fun nivel(amplitud: Float) = Unit
@@ -173,6 +174,8 @@ class EscucharMetaActivity : Activity() {
         hilo.execute {
             var completo = false
             try {
+                // 1.4.0: el micrófono abre al instante (ya no tras cargar el motor): que no grabe el pip.
+                if (pip) Thread.sleep(OidoVivo.TRAS_PIP_MS)
                 val hasta = SystemClock.elapsedRealtime() + 2_000
                 while (nuevo.actual == OrdenDictado.CAPTURAR) {
                     if (turno.tomar()) {

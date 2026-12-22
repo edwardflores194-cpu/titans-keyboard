@@ -67,6 +67,9 @@ internal class NemotronPcm(
         return salidas
     }
 
+    /** 1.4.0: con el audio atrasado, hasta la mitad de la cola (el tope de [encolar] es 20). */
+    override fun listoParaMas(): Boolean = pendientes.count { !it.isDone } < 10
+
     private fun encolar() {
         // Dos segundos como máximo de retraso sin bloquear el hilo de AudioRecord.
         check(pendientes.size < 20)

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.4.0 · Parakeet (optional, downloadable dictation engine). -->
+<resources>
+    <string name="tk_fallo_memoria_parakeet">There isn’t enough memory for Parakeet. Close other apps or turn it off in Settings → Parakeet.</string>
+    <string name="tk_fallo_motor_parakeet">Parakeet doesn’t work on this phone. Turn it off or delete it in Settings → Parakeet.</string>
+    <string name="tk_parakeet_memoria_canary">Not enough free memory for Parakeet: Canary was used.</string>
+    <string name="tk_parakeet_memoria_otro">Not enough free memory for Parakeet: your usual engine was used.</string>
+    <string name="tk_parakeet_fallo_canary">Parakeet didn’t open: Canary was used. Check it in Settings → Parakeet.</string>
+    <string name="tk_parakeet_fallo_otro">Parakeet didn’t open: your usual engine was used. Check it in Settings → Parakeet.</string>
+</resources>

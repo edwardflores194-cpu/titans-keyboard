@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.4.0 · Términos de fábrica y «Aprender de mis correcciones del dictado» en Memoria. -->
+<resources>
+    <string name="tk_memfab_titulo">Términos de fábrica</string>
+    <string name="tk_memfab_interruptor">Usar los términos de fábrica</string>
+    <string name="tk_memfab_ayuda">Vienen con el teclado para que el dictado y las sugerencias los escriban bien. No ocupan tu espacio de la Memoria y lo tuyo siempre gana: si tienes una entrada igual, se usa la tuya. Las correcciones (lo mal oído → lo correcto) solo se aplican con «Aplicar mis correcciones automáticamente al dictar» encendido. Si quitas uno, no vuelve.</string>
+    <string name="tk_memfab_quitar">Quitar</string>
+    <string name="tk_memfab_quitar_aviso">¿Quitar «%1$s»? No vuelve a aparecer (para volver a tenerlo, agrégalo tú).</string>
+    <string name="tk_memapr_interruptor">Aprender de mis correcciones del dictado</string>
+    <string name="tk_memapr_seguro_titulo">¿Aprender de tus correcciones?</string>
+    <string name="tk_memapr_seguro">Cuando corriges una palabra mal oída en la Revisión de un dictado y tocas «Insertar», el teclado anota el cambio. Si haces la misma corrección dos veces, la guarda como regla para la próxima vez.\n\nSolo en este teléfono, cifrado; nunca sale. Nunca en contraseñas, campos sensibles, el modo privado ni con el teléfono bloqueado, y no anota cifras, correos ni lo que parezca una clave o un dato privado.\n\nPuedes ver y borrar todo lo aprendido aquí, en «Aprendido de tus correcciones». Para que se aplique al dictar, deja encendido «Aplicar mis correcciones automáticamente al dictar».</string>
+    <string name="tk_memapr_encender">Encender</string>
+    <string name="tk_memapr_titulo">Aprendido de tus correcciones</string>
+    <string name="tk_memapr_ayuda">Reglas que el teclado aprendió porque corregiste lo mismo dos veces. «Olvidar» la borra (si vuelves a corregirla dos veces, se aprende otra vez). Las correcciones vistas una sola vez esperan aquí sin aplicarse.</string>
+    <string name="tk_memapr_vacio">Todavía no hay nada aprendido.</string>
+    <plurals name="tk_memapr_usos">
+        <item quantity="one">%1$s · usada %2$d vez</item>
+        <item quantity="other">%1$s · usada %2$d veces</item>
+    </plurals>
+    <plurals name="tk_memapr_esperando">
+        <item quantity="one">%1$d corrección vista una vez</item>
+        <item quantity="other">%1$d correcciones vistas una vez</item>
+    </plurals>
+    <string name="tk_memapr_olvidar">Olvidar</string>
+    <string name="tk_memapr_olvidar_todo">Olvidar todo</string>
+    <string name="tk_memapr_olvidar_todo_aviso">¿Olvidar todo lo aprendido de tus correcciones? Lo que agregaste a mano se queda. No se puede deshacer.</string>
+    <string name="tk_mem_ayuda_boton">?</string>
+    <string name="tk_mem_ayuda_desc">Qué es esto</string>
+    <string name="tk_mem_abrir_desc">Abrir o cerrar %1$s</string>
+    <string name="tk_mem_seccion_abierta">▾ %1$s</string>
+    <string name="tk_mem_seccion_cerrada">▸ %1$s</string>
+</resources>

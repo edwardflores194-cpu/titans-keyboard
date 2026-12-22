@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.4.0 · Parakeet: motor de dictado opcional, descargable (no va dentro de la APK). -->
+<resources>
+    <string name="tkp_titulo">Parakeet (más preciso, descarga opcional)</string>
+    <string name="tkp_info" formatted="false">Motor de dictado que se equivocó menos que Canary en nuestras pruebas (7 % de las palabras contra 12 %, con voces sintéticas). Se descarga aparte: unos 490 MB, y ocupa unos 670 MB en el teléfono. Al dictar usa unos 900 MB de memoria. Escribe cada frase al terminar de decirla, no palabra por palabra. Entiende español e inglés sin cambiar el idioma con el globo. Todo se procesa en el teléfono: lo que dictas nunca sale. Si no hay memoria libre o no abre, se dicta con Canary y te lo dice.</string>
+    <string name="tkp_atribucion">Modelo Parakeet TDT 0.6B v3 de NVIDIA, licencia CC-BY-4.0 (huggingface.co/nvidia/parakeet-tdt-0.6b-v3). Conversión a ONNX de sherpa-onnx (k2-fsa), descargada de github.com/k2-fsa/sherpa-onnx.</string>
+    <string name="tkp_sin_memoria">Este teléfono no tiene memoria suficiente para Parakeet (hacen falta 8 GB o más).</string>
+    <string name="tkp_usar">Usar Parakeet al dictar</string>
+    <string name="tkp_descargar">Descargar</string>
+    <string name="tkp_seguir">Seguir descargando</string>
+    <string name="tkp_cancelar">Cancelar</string>
+    <string name="tkp_borrar">Borrar</string>
+    <string name="tkp_estado_no">No descargado</string>
+    <string name="tkp_estado_pausa">En pausa · %1$d %%</string>
+    <string name="tkp_estado_bajando">Descargando %1$d %%</string>
+    <string name="tkp_estado_preparando">Comprobando el archivo %1$d %%</string>
+    <string name="tkp_estado_listo_uso">Listo · en uso (español e inglés)</string>
+    <string name="tkp_estado_listo_apagado">Listo · apagado (se usa Canary)</string>
+    <string name="tkp_estado_error">Error: %1$s</string>
+    <string name="tkp_error_red">se cortó la conexión. Toca «Seguir descargando».</string>
+    <string name="tkp_error_servidor">el servidor no respondió bien. Prueba más tarde.</string>
+    <string name="tkp_error_espacio">falta espacio. Hacen falta %1$d MB libres.</string>
+    <string name="tkp_error_huella">el archivo no es el esperado y se borró. Prueba más tarde o espera una versión nueva del teclado.</string>
+    <string name="tkp_seguro_encabezado">Vas a descargar Parakeet.</string>
+    <string name="tkp_seguro_tamano">Son unos 490 MB desde GitHub (ocupa unos 670 MB al terminar). Usa Internet solo para esta descarga.</string>
+    <string name="tkp_seguro_wifi">Se recomienda Wi-Fi: con datos del celular gasta tu plan.</string>
+    <string name="tkp_seguro_privado">No se envía nada tuyo: ni lo que escribes, ni lo que dictas, ni tus claves. Es aparte de «Usar Internet» de la IA.</string>
+    <string name="tkp_seguro_pantalla">Deja esta pantalla abierta. Si sales, se pausa y sigue al volver.</string>
+    <string name="tkp_seguro_bateria">La batería está baja o en ahorro: si puedes, conecta el cargador.</string>
+    <string name="tkp_borrar_encabezado">Vas a borrar Parakeet.</string>
+    <string name="tkp_borrar_riesgo">Se borra del teléfono (y lo que se haya bajado). Para usarlo otra vez hay que descargarlo de nuevo. El dictado vuelve a Canary.</string>
+    <string name="tkp_borrado">Parakeet se borró. El dictado vuelve a Canary.</string>
+    <string name="tkp_borrar_ocupado">Parakeet está dictando. Termina el dictado y vuelve a intentarlo.</string>
+</resources>

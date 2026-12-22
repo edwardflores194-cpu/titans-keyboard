@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.4.0 · Parakeet: optional, downloadable dictation engine (not inside the APK). -->
+<resources>
+    <string name="tkp_titulo">Parakeet (more accurate, optional download)</string>
+    <string name="tkp_info" formatted="false">Dictation engine that made fewer mistakes than Canary in our tests (7 % of words versus 12 %, with synthetic voices). It is downloaded separately: about 490 MB, and it takes about 670 MB on the phone. While dictating it uses about 900 MB of memory. It writes each sentence when you finish saying it, not word by word. It understands Spanish and English without switching the language with the globe key. Everything is processed on the phone: what you dictate never leaves it. If there isn’t enough free memory or it doesn’t open, Canary is used and you’re told.</string>
+    <string name="tkp_atribucion">Parakeet TDT 0.6B v3 model by NVIDIA, CC-BY-4.0 license (huggingface.co/nvidia/parakeet-tdt-0.6b-v3). ONNX conversion by sherpa-onnx (k2-fsa), downloaded from github.com/k2-fsa/sherpa-onnx.</string>
+    <string name="tkp_sin_memoria">This phone doesn’t have enough memory for Parakeet (8 GB or more is needed).</string>
+    <string name="tkp_usar">Use Parakeet for dictation</string>
+    <string name="tkp_descargar">Download</string>
+    <string name="tkp_seguir">Continue download</string>
+    <string name="tkp_cancelar">Cancel</string>
+    <string name="tkp_borrar">Delete</string>
+    <string name="tkp_estado_no">Not downloaded</string>
+    <string name="tkp_estado_pausa">Paused · %1$d %%</string>
+    <string name="tkp_estado_bajando">Downloading %1$d %%</string>
+    <string name="tkp_estado_preparando">Checking the file %1$d %%</string>
+    <string name="tkp_estado_listo_uso">Ready · in use (Spanish and English)</string>
+    <string name="tkp_estado_listo_apagado">Ready · off (Canary is used)</string>
+    <string name="tkp_estado_error">Error: %1$s</string>
+    <string name="tkp_error_red">the connection dropped. Tap “Continue download”.</string>
+    <string name="tkp_error_servidor">the server didn’t respond properly. Try again later.</string>
+    <string name="tkp_error_espacio">not enough space. %1$d MB free are needed.</string>
+    <string name="tkp_error_huella">the file isn’t the expected one and was deleted. Try again later or wait for a new keyboard version.</string>
+    <string name="tkp_seguro_encabezado">You’re about to download Parakeet.</string>
+    <string name="tkp_seguro_tamano">It’s about 490 MB from GitHub (about 670 MB once done). Internet is used only for this download.</string>
+    <string name="tkp_seguro_wifi">Wi-Fi is recommended: on mobile data it uses your plan.</string>
+    <string name="tkp_seguro_privado">Nothing of yours is sent: not what you type, not what you dictate, not your keys. This is separate from the AI’s “Use Internet”.</string>
+    <string name="tkp_seguro_pantalla">Keep this screen open. If you leave, it pauses and continues when you come back.</string>
+    <string name="tkp_seguro_bateria">The battery is low or in saver mode: plug in the charger if you can.</string>
+    <string name="tkp_borrar_encabezado">You’re about to delete Parakeet.</string>
+    <string name="tkp_borrar_riesgo">It’s removed from the phone (with anything already downloaded). To use it again you’ll have to download it again. Dictation goes back to Canary.</string>
+    <string name="tkp_borrado">Parakeet was deleted. Dictation goes back to Canary.</string>
+    <string name="tkp_borrar_ocupado">Parakeet is dictating. Finish dictating and try again.</string>
+</resources>

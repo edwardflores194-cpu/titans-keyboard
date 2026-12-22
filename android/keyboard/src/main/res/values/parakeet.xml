@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.4.0 · Parakeet (motor de dictado opcional, descargable). -->
+<resources>
+    <string name="tk_fallo_memoria_parakeet">No hay memoria suficiente para Parakeet. Cierra otras apps o apágalo en Ajustes → Parakeet.</string>
+    <string name="tk_fallo_motor_parakeet">Parakeet no funciona en este teléfono. Apágalo o bórralo en Ajustes → Parakeet.</string>
+    <string name="tk_parakeet_memoria_canary">Poca memoria libre para Parakeet: se dictó con Canary.</string>
+    <string name="tk_parakeet_memoria_otro">Poca memoria libre para Parakeet: se dictó con tu motor de siempre.</string>
+    <string name="tk_parakeet_fallo_canary">Parakeet no abrió: se dictó con Canary. Revísalo en Ajustes → Parakeet.</string>
+    <string name="tk_parakeet_fallo_otro">Parakeet no abrió: se dictó con tu motor de siempre. Revísalo en Ajustes → Parakeet.</string>
+</resources>

@@ -397,7 +397,8 @@ class BucleGuia(
         }
         val lista = (lectura as Lectura.Elementos).lista
         val nube = ayuda()
-        if (nube == null || !nube.encendida()) {
+        // 1.4.0: la guía necesita Internet; la IA del teléfono sola no guía (se dice y se detiene).
+        if (nube == null || !nube.internetListo()) {
             val extra = nube?.avisoClaves()?.let { " $it" }.orEmpty()
             terminar(FaseGuia.DETENIDA, como = FinGuia.SIN_SERVICIO, mensaje = Interfaz.t(
                 "Para guiarte necesito la IA conectada y con Internet. Ve a los Ajustes del teclado, Internet.",

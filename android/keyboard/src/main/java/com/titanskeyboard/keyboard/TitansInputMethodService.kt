@@ -37,6 +37,8 @@ class TitansInputMethodService : InputMethodService() {
     private val cambiosAjustes = android.content.SharedPreferences.OnSharedPreferenceChangeListener { prefs, clave ->
         // v0.2.10/1.3.0 (revisión): escoger motor en Ajustes vuelve a darle una oportunidad a Canary.
         if (MotorLocal.reintentaCanary(clave)) canaryFalloSesion = false
+        // 1.4.0: encender Parakeet o volver a descargarlo le da otra oportunidad si falló al cargar.
+        if (MotorLocal.reintentaParakeet(clave)) parakeetFalloSesion = false
         when (clave) {
             AjustesBarra.PRIVADO -> {
                 val nuevo = AjustesBarra.privado(prefs)
@@ -97,6 +99,9 @@ class TitansInputMethodService : InputMethodService() {
     private var idiomaCaptura = Idioma.ES
     private var modoEscritura = ModoEscritura.NATURAL
     internal var bluetooth = false
+        private set
+    /** 1.4.0: se está grabando, pero el motor tarda en cargar (se dice en vez de «Grabando»). */
+    internal var motorCargando = false
         private set
     /** v0.2.2: mano con la que el usuario sostiene el teléfono (Insertar a ese lado). */
     internal var mano = ManoTeclado.DERECHA
@@ -175,7 +180,8 @@ class TitansInputMethodService : InputMethodService() {
             FinLectura.TERMINADA -> null
             FinLectura.PAUSA -> R.string.tk_lectura_pausa
             FinLectura.OCUPADO -> R.string.tk_lectura_ocupado
-            FinLectura.FALLO -> R.string.tk_lectura_fallo
+            // 1.4.0: si falta la voz, lo dice claro («No hay voz en español instalada») con «Instalar voz».
+            FinLectura.FALLO -> VozInstalada.aviso(ultimo)
         }
         presentar()
     }
@@ -391,7 +397,7 @@ class TitansInputMethodService : InputMethodService() {
         cancelar()
     }
 
-    /** M-6: mayúscula al empezar oración, solo donde se permite escribir con ayudas (nunca en secretos). */
+    /** mayúscula al empezar oración, solo donde se permite escribir con ayudas (nunca en secretos). */
     private fun revisarMayuscula(respaldo: Boolean = false, leer: () -> CharSequence? = ::leerAntesDelCursor) {
         if (!vigente() || enRevision) return
         val activa = politica.permiteDictado && !privado && MayusculaAutomatica.aplica(tipoCampo, respaldo, leer)
@@ -524,6 +530,9 @@ class TitansInputMethodService : InputMethodService() {
     internal fun bloquearMayusculas() { teclas.bloquearMayusculas(); vista?.actualizarMayusculas() }
     internal fun mayusculas() { teclas.cambiarMayusculas(); vista?.actualizarMayusculas() }
     internal fun simbolos() { teclas.cambiarSimbolos(); vista?.dibujarTeclas() }
+    /** 1.4.0: el panel entró o salió de Traducir; se vuelve a pintar la barra (el micrófono se enciende o se apaga). */
+    internal fun traducirCambio() = presentar()
+
     internal fun expandirLectura() {
         if (resources.configuration.screenHeightDp < 500 && !ampliado) alternarPanel()
     }
@@ -676,7 +685,7 @@ class TitansInputMethodService : InputMethodService() {
         aviso = mensaje
         ampliado = false
         destinoRevision = valor
-        // M-5: lo copiado se lee con la voz de su idioma (se adivina); lo seleccionado, con la del teclado.
+        // lo copiado se lee con la voz de su idioma (se adivina); lo seleccionado, con la del teclado.
         val idioma = if (mensaje == R.string.tk_escuchar_copiado) DetectorIdioma.de(texto, teclas.idioma) else teclas.idioma
         panel.abrir(texto, accion, ModoEscritura.NATURAL, false, idioma)
         presentar()
@@ -692,6 +701,16 @@ class TitansInputMethodService : InputMethodService() {
         val texto = if (clip.itemCount > 0) clip.getItemAt(0)?.text else null
         return texto to sensible
     }
+
+    /**
+     * 1.4.0 · ¿Se puede aprender de lo que se corrigió en la Revisión? Igual que las reglas de la Memoria en el
+     * dictado: teclado avanzado, campo con sugerencias (no contraseña, PIN, tarjeta ni sensible), Revisión permitida
+     * (campo vigente, sin modo privado ni teléfono bloqueado). Los interruptores los mira la Memoria.
+     */
+    internal fun puedeAprenderDictado(): Boolean = avanzado && permiteSugerencias && !privado && revisionPermitida()
+
+    internal fun aprenderDeRevision(original: String, crudo: String, final: String, idioma: String) =
+        memoria.aprenderDeRevision(original, crudo, final, idioma)
 
     internal fun insertarRevision(texto: String): Boolean {
         val id = generacionEditor
@@ -1117,6 +1136,48 @@ class TitansInputMethodService : InputMethodService() {
     }
 
     /** v0.2.7 · Responder: cierra la revisión (sin escribir nada) y abre el dictado para la idea de la respuesta. */
+    /** 1.4.0 · Dictar en Traducir con el micrófono del teclado: va solo al panel y vuelve a Traducir. */
+    private class DictadoTraducir(
+        val captura: SesionDictado.Captura, val previo: String, val idioma: Idioma,
+        /** 1.4.0: el campo donde empezó; el texto previo nunca vuelve en otro campo u otra app. */
+        val editor: Long,
+    )
+    private var dictadoTraducir: DictadoTraducir? = null
+    private var pidiendoParaTraducir = false
+
+    /**
+     * 1.4.0 · Dictar dentro de Traducir (lo llama [microfono] cuando el panel está en Traducir; ya no hay botón
+     * «Hablar»). Se cierra el panel (como en «Dictar respuesta»), se dicta SIEMPRE a la
+     * Revisión (nunca directo al campo) y, al terminar, el panel vuelve en Traducir con lo que había más lo dictado.
+     * Si el dictado no arranca, el panel vuelve tal como estaba.
+     */
+    private fun dictarParaTraducir() {
+        val panel = vista?.revision ?: return
+        if (!revisionPermitida()) return
+        val previo = panel.textoActual
+        val idiomaPrevio = panel.idiomaActual
+        cancelar()
+        val antes = turnoDictado
+        pidiendoParaTraducir = true
+        try { microfono() } finally { pidiendoParaTraducir = false }
+        val nuevo = turnoDictado
+        if (nuevo != null && nuevo !== antes) {
+            dictadoTraducir = DictadoTraducir(nuevo, previo, idiomaPrevio, generacionEditor)
+        } else {
+            dictadoTraducir = null
+            volverATraducir(previo, idiomaPrevio, dictado = false)
+        }
+    }
+
+    private fun volverATraducir(texto: String, idioma: Idioma, dictado: Boolean) {
+        if (!revisionPermitida()) return
+        val panel = vista?.revision ?: return
+        if (!panel.activo) panel.abrir(texto, null, ModoEscritura.NATURAL, false, idioma)
+        panel.abrirTraducir(dictado)
+        ampliado = true
+        presentar()
+    }
+
     internal fun dictarRespuesta() {
         if (!revisionPermitida() || !respuesta.esperandoIdea()) return
         val guardado = respuesta.copiar()
@@ -1238,7 +1299,7 @@ class TitansInputMethodService : InputMethodService() {
     }
 
     /**
-     * M-4: Buscar, Ir y Siguiente se ejecutan al tocar ↵. Enviar nunca. Mientras se dicta se conserva
+     * Buscar, Ir y Siguiente se ejecutan al tocar ↵. Enviar nunca. Mientras se dicta se conserva
      * lo de antes (salto de línea o esconder el teclado), para no actuar sobre el campo a medias.
      */
     internal fun decisionIntro(enRevision: Boolean): DecisionIntro {
@@ -1270,7 +1331,12 @@ class TitansInputMethodService : InputMethodService() {
             pararLectura()
             return
         }
-        if (!dictadoPermitido() || enRevision) return
+        if (!dictadoPermitido()) return
+        if (enRevision) {
+            // 1.4.0 · En la pantalla Traducir, el micrófono de siempre dicta hacia el panel. En la Revisión normal sigue sin hacer nada, como antes.
+            if (FlujoTraducir.microfonoEnRevision(vista?.revision?.modoTraducir == true, revisionPermitida())) dictarParaTraducir()
+            return
+        }
         if (sesion.estado == SesionDictado.Estado.PREPARANDO || sesion.estado == SesionDictado.Estado.GRABANDO) {
             sesion.finalizar()
             presentar()
@@ -1296,7 +1362,7 @@ class TitansInputMethodService : InputMethodService() {
         // v0.2.7 · Responder: la idea dictada siempre va a la revisión (nunca directo al campo).
         // 0.2.12 · Guía de pantalla: la meta o una orden («continúa», «para») nunca se escriben directo en el campo.
         val pedido = if (avanzado && !respuesta.esperandoIdea() && modoEscritura == ModoEscritura.NATURAL && !preferencias.getBoolean("puntuar", false) &&
-            guia?.quiereVoz() != true) {
+            guia?.quiereVoz() != true && !pidiendoParaTraducir) {
             ModoDictado.leer(this)
         } else ModoDictado.REVISION
         val original = generacionEditor
@@ -1328,12 +1394,20 @@ class TitansInputMethodService : InputMethodService() {
             val proveedor = applicationContext as? MotoresLocales
             val idioma = if (teclas.idioma == Idioma.ES) "es" else "en"
             // v0.2.10: Vosk solo entiende español; con el teclado en inglés se abre un motor que sí entiende inglés.
-            val seleccionado = MotorLocal.efectivo(
+            val base = MotorLocal.efectivo(
                 if (proveedor == null) MotorLocal.VOSK else MotorLocal.leer(this), idioma,
                 proveedor != null && MotorLocal.memoriaSuficiente(this), proveedor != null,
                 MotorEspanol.leer(this),
             )
-            worker.execute { capturar(captura, turno, proveedor, seleccionado, idioma) }
+            // 1.4.0 · Parakeet (descarga opcional): si está listo y encendido, va primero en español y en inglés;
+            // si no abre, se sigue con [base] (el de siempre). Con Parakeet no se usa el detector de idioma.
+            val seleccionado = MotorLocal.conParakeet(base, !parakeetFalloSesion && proveedor?.parakeetActivo() == true)
+            // 1.4.0 · «Detectar idioma al dictar»: con Canary, el primer tramo de voz decide español o inglés.
+            val detectar = DeteccionIdiomaVoz.aplica(
+                DeteccionIdiomaVoz.activa(preferencias), proveedor?.detectaIdioma() == true, seleccionado,
+                proveedor != null && MotorLocal.memoriaSuficiente(this),
+            )
+            worker.execute { capturar(captura, turno, proveedor, seleccionado, idioma, detectar, base) }
             if (ancla != null) observarCursor(conexion)
         }
         presentar()
@@ -1368,6 +1442,8 @@ class TitansInputMethodService : InputMethodService() {
         proveedor: MotoresLocales?,
         seleccionado: MotorLocal,
         idioma: String,
+        detectar: Boolean = false,
+        base: MotorLocal = seleccionado,
     ) {
         // R-4: preparado antes de empezar, para no necesitar memoria nueva si falta memoria al final.
         val liberarBoton = Runnable {
@@ -1379,14 +1455,15 @@ class TitansInputMethodService : InputMethodService() {
         var ocupado = false
         var completo = false
         var fallo: Throwable? = null
-        val intento = IntentoMotor(seleccionado)
+        val intento = IntentoMotor(seleccionado, base)
         val control = captura.control
         try {
             val hasta = SystemClock.elapsedRealtime() + 2_000
             while (control.actual == OrdenDictado.CAPTURAR) {
                 if (turno.tomar()) {
                     completo = motor.capturar(control, turno::puedeContinuar, eventosDe(captura)) {
-                        abrirMotor(intento, proveedor, idioma)
+                        abrirMotor(intento, proveedor, idioma, if (detectar) captura else null)
+                            .also { prepararCorreccion(captura) }
                     }
                     break
                 }
@@ -1397,7 +1474,7 @@ class TitansInputMethodService : InputMethodService() {
                 Thread.sleep(25)
             }
         } catch (error: Throwable) {
-            // M-5: también OutOfMemoryError, LinkageError y UnsatisfiedLinkError. Un error sin atrapar en
+            // también OutOfMemoryError, LinkageError y UnsatisfiedLinkError. Un error sin atrapar en
             // este hilo cerraría el teclado. El contenido y los errores nunca se escriben en logs.
             fallo = error
         } finally {
@@ -1413,18 +1490,37 @@ class TitansInputMethodService : InputMethodService() {
      * en inglés y en teléfonos de 16 KiB) para que el dictado no se quede sin funcionar. «Motor ocupado» no
      * cambia de motor: es otro aviso.
      */
-    private fun abrirMotor(intento: IntentoMotor, proveedor: MotoresLocales?, idioma: String): ReconocedorPcm {
+    private fun abrirMotor(
+        intento: IntentoMotor, proveedor: MotoresLocales?, idioma: String, detectarPara: SesionDictado.Captura? = null,
+    ): ReconocedorPcm {
+        // 1.4.0 · Parakeet primero (si está listo). La app revisa la memoria libre y el modelo antes de cargarlo;
+        // si no abre, se sigue con el motor de siempre ([IntentoMotor.base]) y el aviso lo dice en una línea.
+        if (intento.elegido == MotorLocal.PARAKEET && proveedor != null) {
+            intento.probado = MotorLocal.PARAKEET
+            try {
+                return proveedor.abrir(MotorLocal.PARAKEET, idioma)
+            } catch (error: Throwable) {
+                val fallo = FalloParakeet.de(error) ?: throw error
+                intento.parakeetFallo = fallo
+                // Un modelo que no carga no se reintenta en cada dictado (sí al tocar Parakeet en Ajustes).
+                if (fallo == FalloParakeet.MODELO) parakeetFalloSesion = true
+            }
+        }
+        val elegido = if (intento.elegido == MotorLocal.PARAKEET) intento.base else intento.elegido
         val pagina = MotorLocal.pagina()
         // v0.2.10 (revisión): si Canary ya falló en esta sesión del teclado, se va directo a su respaldo.
         // 1.3.0: el motor guardado en «Motor local» es el respaldo de Canary en español (p. ej. Whisper).
         val guardado = if (proveedor == null) null else MotorLocal.leer(applicationContext)
-        val motor = MotorLocal.aAbrir(intento.elegido, canaryFalloSesion, idioma, pagina, guardado)
-        if (motor != intento.elegido) intento.canaryFallo = true
+        val motor = MotorLocal.aAbrir(elegido, canaryFalloSesion, idioma, pagina, guardado)
+        if (motor != elegido) intento.canaryFallo = true
         intento.probado = motor
         if (motor == MotorLocal.VOSK) return VoskDictado.abrir(applicationContext)
         val app = checkNotNull(proveedor)
         return try {
-            app.abrir(motor, idioma)
+            // 1.4.0: el respaldo de Canary (si falla) abre como siempre, sin detectar.
+            if (detectarPara != null && motor == MotorLocal.CANARY) {
+                app.abrirDetectando(motor, idioma) { detectado -> alDetectarIdioma(detectarPara, detectado) }
+            } else app.abrir(motor, idioma)
         } catch (error: Throwable) {
             val respaldo = MotorLocal.trasFallo(error, motor, idioma, pagina, guardado) ?: throw error
             canaryFalloSesion = true
@@ -1434,8 +1530,31 @@ class TitansInputMethodService : InputMethodService() {
         }
     }
 
+    /**
+     * 1.4.0 · El motor de dictado ya abrió: la app puede ir abriendo la IA que corregirá este dictado. Va DESPUÉS del
+     * motor (no a la vez) para no juntar dos cargas pesadas, y así la memoria libre se mira con el motor ya cargado.
+     * Solo si el dictado va a la Revisión normal, que es la única que corrige sola (no Directo, Responder, Traducir ni
+     * la guía), y con las mismas reglas de privacidad de siempre: [dictadoPermitido]. No lleva texto ni audio.
+     */
+    private fun prepararCorreccion(captura: SesionDictado.Captura) = mainExecutor.execute {
+        if (sesion.esActual(captura) && avanzado && captura.modo == ModoDictado.REVISION && dictadoPermitido() &&
+            !respuesta.esDictadoDe(captura) && dictadoTraducir?.captura !== captura && guia?.quiereVoz() != true
+        ) ReglasNube.de(this)?.prepararCorreccionDictado()
+    }
+
+    /**
+     * 1.4.0 · El detector decidió el idioma del dictado. Sirve para corregir en el idioma hablado (Memoria y la
+     * Revisión). Solo si ese dictado sigue siendo el actual; nunca se guarda.
+     */
+    private fun alDetectarIdioma(captura: SesionDictado.Captura, detectado: Idioma) {
+        mainExecutor.execute { if (sesion.esActual(captura)) idiomaCaptura = detectado }
+    }
+
     /** v0.2.10 (revisión): Canary no abrió en esta sesión del teclado (se olvida al reiniciar o al escoger motor). */
     @Volatile private var canaryFalloSesion = false
+
+    /** 1.4.0: Parakeet no cargó en esta sesión del teclado (se olvida al reiniciar o al tocar Parakeet en Ajustes). */
+    @Volatile private var parakeetFalloSesion = false
 
     /** Siempre devuelve el botón de dictar a su estado normal, aunque el motor haya fallado. */
     private fun avisarFin(
@@ -1444,12 +1563,18 @@ class TitansInputMethodService : InputMethodService() {
         val control = captura.control
         val causa = FalloDictado.de(fallo, intento.culpable, MotorLocal.pagina())
         val avisoMotor = AvisoMotor.de(causa, intento.culpable, intento.canaryYRespaldo)
+        // 1.4.0: Parakeet no abrió y se dictó con otro motor (una línea corta; lo dictado sigue en la Revisión).
+        val avisoParakeet = FalloParakeet.aviso(intento.parakeetFallo, intento.culpable)
         mainExecutor.execute {
             if (turnoDictado === captura) turnoDictado = null
             // v0.2.7 (corrección): era el dictado de «Dictar respuesta»; si no llega a la revisión con
             // texto (vacío, error, interrumpido), se olvida todo para que un dictado normal nunca se envíe.
             val deRespuesta = respuesta.esDictadoDe(captura)
             var llevoRespuesta = false
+            // 1.4.0 · Era el dictado de Traducir (con el micrófono del teclado): vuelve a Traducir pase lo que pase.
+            val paraTraducir = dictadoTraducir?.takeIf { it.captura === captura }
+            if (paraTraducir != null) dictadoTraducir = null
+            var volvioTraducir = false
             if (sesion.esActual(captura)) {
                 dejarDeObservarCursor()
                 if (dictadoPermitido() && permisoMicrofono()) {
@@ -1464,7 +1589,15 @@ class TitansInputMethodService : InputMethodService() {
                         ampliado = false
                         llevoRespuesta = deRespuesta && texto.isNotBlank()
                         // 0.2.12 · Guía de pantalla: la meta de «Guíame» o una orden de la guía no abren la Revisión.
-                        if (!deRespuesta && guia?.tomarDictado(captura, texto) == true) {
+                        // 1.4.0: la misma regla (mismo campo y Revisión permitida) en los dos caminos.
+                        if (paraTraducir != null && FlujoTraducir.puedeVolver(paraTraducir.editor, generacionEditor, revisionPermitida())) {
+                            // Lo dictado se junta con lo que había; sin corrección automática (el paso es «Corregir»).
+                            val junto = listOf(paraTraducir.previo.trim(), texto.trim()).filter(String::isNotEmpty).joinToString(" ")
+                            vista?.revision?.abrir(junto, null, ModoEscritura.NATURAL, false, idiomaCaptura)
+                            vista?.revision?.abrirTraducir(dictado = true)
+                            ampliado = true
+                            volvioTraducir = true
+                        } else if (!deRespuesta && guia?.tomarDictado(captura, texto) == true) {
                             destinoRevision = null
                         } else vista?.revision?.abrir(
                             texto, null, modoEscritura, preferencias.getBoolean("puntuar", false), idiomaCaptura, crudo,
@@ -1481,11 +1614,14 @@ class TitansInputMethodService : InputMethodService() {
                         fin == SesionDictado.Fin.SIN_TEXTO ||
                             detuvoAntesDeGrabar && fin == SesionDictado.Fin.INTERRUMPIDO -> R.string.tk_sin_texto
                         fin == SesionDictado.Fin.INTERRUMPIDO -> R.string.tk_interrumpido
-                        else -> null
+                        else -> avisoParakeet
                     }
                 } else invalidarConAviso()
             }
             if (deRespuesta && !llevoRespuesta) respuesta.olvidar()
+            if (paraTraducir != null && !volvioTraducir &&
+                FlujoTraducir.puedeVolver(paraTraducir.editor, generacionEditor, revisionPermitida())
+            ) volverATraducir(paraTraducir.previo, paraTraducir.idioma, dictado = true)
             guia?.finDictado(captura) // 0.2.12: un «Guíame» sin texto no deja nada esperando
             presentar()
         }
@@ -1498,7 +1634,12 @@ class TitansInputMethodService : InputMethodService() {
 
         override fun inicio(desde: Long) = actualizar(captura) {
             aviso = null
+            motorCargando = false
             sesion.graba(captura, desde)
+        }
+
+        override fun motorCargando(cargando: Boolean) = actualizar(captura) {
+            this@TitansInputMethodService.motorCargando = cargando
         }
 
         override fun parcial(texto: String) = actualizar(captura) { sesion.parcial(captura, texto) }
@@ -1588,6 +1729,7 @@ class TitansInputMethodService : InputMethodService() {
 
     private fun cerrarEditor() {
         generacionEditor++
+        dictadoTraducir = null // 1.4.0: lo de Traducir no pasa a otro campo
         visible = false
         campo = null
         tipoCampo = 0

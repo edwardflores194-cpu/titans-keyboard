@@ -10,6 +10,11 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.titanskeyboard.app.nube.AlmacenClaves
+import com.titanskeyboard.app.nube.EstadoTelefono
+import com.titanskeyboard.app.nube.IaTelefono
+import com.titanskeyboard.app.nube.IaModeloLocal
+import com.titanskeyboard.app.nube.LecturaTelefono
+import com.titanskeyboard.app.nube.OyenteDescarga
 import com.titanskeyboard.app.nube.FormatoVoz
 import com.titanskeyboard.app.nube.Motivo
 import com.titanskeyboard.app.nube.ProveedorNube
@@ -33,6 +38,7 @@ class InternetActivity : PantallaTeclado() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         dibujar()
+        anclarTarjeta(savedInstanceState)
         if (savedInstanceState == null) {
             when {
                 app.ajustesNube.avisoEncenderPendiente -> avisoParaEncender()
@@ -88,8 +94,12 @@ class InternetActivity : PantallaTeclado() {
         raiz.descripcion(R.string.tkn_orden)
         val orden = ajustes.orden
         orden.forEachIndexed { indice, proveedor ->
-            if (proveedor == ProveedorNube.CHATGPT) tarjetaChatGpt(raiz, indice, orden.size)
-            else tarjeta(raiz, proveedor, indice, orden.size)
+            when (proveedor) {
+                ProveedorNube.CHATGPT -> tarjetaChatGpt(raiz, indice, orden.size)
+                ProveedorNube.TELEFONO -> tarjetaTelefono(raiz, indice, orden.size)
+                ProveedorNube.MODELO_LOCAL -> tarjetaModeloPropio(raiz, indice, orden.size)
+                else -> tarjeta(raiz, proveedor, indice, orden.size)
+            }
         }
     }
 
@@ -97,15 +107,186 @@ class InternetActivity : PantallaTeclado() {
         super.onResume()
         refrescarPlan?.invoke()
         refrescarVoz?.invoke()
+        refrescarTelefono?.invoke()
     }
 
     override fun onDestroy() {
+        // 1.4.0: se deja de escuchar la descarga (AICore la sigue sola).
+        dejarDescarga?.invoke()
+        dejarDescarga = null
+        cortarPrueba?.invoke() // 1.4.0: la prueba de la IA del teléfono se corta al salir
+        cortarPrueba = null
+        cortarPruebaPropio?.invoke() // 1.4.0: lo mismo con la prueba del modelo propio
+        cortarPruebaPropio = null
+        oyentePropio?.let { app.modeloPropio.dejarDeObservar(it) }
+        oyentePropio = null
         // Si se cierra la pantalla esperando al navegador, el servidor de un solo uso se cierra.
         if (isFinishing) app.planChatGpt.cancelar()
         super.onDestroy()
     }
 
+    // 1.4.0: la descarga del modelo propio solo corre con esta pantalla a la vista; al volver, sigue donde quedó.
+    override fun onStart() {
+        super.onStart()
+        val gestor = app.modeloPropio
+        gestor.refrescar()
+        if (descargaPropioPedida() && !gestor.estado.trabajando && gestor.estado !is EstadoModeloPropio.Listo &&
+            (gestor.estado as? EstadoModeloPropio.Error)?.motivo.let { it == null || it == MotivoDescarga.RED }
+        ) gestor.descargar()
+    }
+
+    override fun onStop() {
+        // Girar o plegar el teléfono rehace la pantalla: ahí no se pausa.
+        if (!isChangingConfigurations) app.modeloPropio.pausar()
+        super.onStop()
+    }
+
     private var refrescarPlan: (() -> Unit)? = null
+    private var cortarPrueba: (() -> Unit)? = null
+    private var refrescarTelefono: (() -> Unit)? = null
+    private var dejarDescarga: (() -> Unit)? = null
+
+    /**
+     * 1.4.0 · «IA del teléfono» (Gemini Nano por AICore): en la misma lista ordenable, pero sin clave ni Internet y
+     * con su propio interruptor (no depende de «Usar Internet»). Plegada: el estado va en la línea pequeña, la
+     * explicación detrás del «?». Apagada de fábrica; encenderla no pide «¿Seguro?»: el texto no sale del teléfono.
+     */
+    private fun tarjetaTelefono(raiz: LinearLayout, indice: Int, total: Int) {
+        val ajustes = app.ajustesNube
+        val ia = app.iaTelefono
+        val proveedor = ProveedorNube.TELEFONO
+        val grupo = raiz.seccion("${indice + 1}. ${proveedor.visible}", "prov:" + proveedor.name)
+        filaOrden(grupo, proveedor, indice, total)
+        grupo.descripcion(R.string.tk_nano_info)
+        val resultado = texto("", 14f, getColor(R.color.tka_dorado))
+        // 1.4.0: lo crudo de AICore (estado y último código de error), plegado en su propia sección.
+        val detalle = texto("", 13f)
+        lateinit var descargar: android.widget.Button
+        fun nombreEstado(estado: EstadoTelefono): String = getString(
+            when (estado) {
+                EstadoTelefono.DISPONIBLE -> R.string.tk_nano_estado_lista
+                EstadoTelefono.DESCARGABLE -> R.string.tk_nano_estado_descargable
+                EstadoTelefono.DESCARGANDO -> R.string.tk_nano_estado_descargando
+                EstadoTelefono.NO_DISPONIBLE -> R.string.tk_nano_estado_no
+                EstadoTelefono.DESCONOCIDO -> R.string.tk_nano_estado_buscando
+            },
+        )
+        fun mostrar(estado: EstadoTelefono) {
+            grupo.fijarResumen(
+                if (!ajustes.activo(proveedor)) getString(R.string.tk_nano_estado_apagada) + " · " + nombreEstado(estado)
+                else nombreEstado(estado),
+            )
+            descargar.visibility = if (estado == EstadoTelefono.DESCARGABLE || estado == EstadoTelefono.DESCARGANDO) View.VISIBLE else View.GONE
+            detalle.text = lineasDetalle(ia.ultimaLectura, ia.ultimoCodigoError).joinToString("\n")
+        }
+        grupo.addView(CheckBox(this).apply {
+            setText(R.string.tk_nano_usar)
+            minHeight = dp(48)
+            isChecked = ajustes.activo(proveedor)
+            setOnCheckedChangeListener { _, valor ->
+                ajustes.activar(proveedor, valor)
+                mostrar(ia.estadoConocido())
+            }
+        })
+        descargar = grupo.accion(R.string.tk_nano_descargar, principal = true) {
+            resultado.text = getString(R.string.tk_nano_descarga_pidiendo)
+            dejarDescarga?.invoke()
+            totalDescarga = 0L
+            dejarDescarga = ia.descargar(object : OyenteDescarga {
+                override fun empezo(total: Long) {
+                    if (isFinishing || isDestroyed) return
+                    if (total > 0) {
+                        resultado.text = getString(R.string.tk_nano_descarga_empezo, tamano(total))
+                    }
+                    totalDescarga = total
+                }
+                override fun avanzo(bajado: Long) {
+                    if (isFinishing || isDestroyed) return
+                    val total = totalDescarga
+                    resultado.text = if (total > 0) {
+                        getString(R.string.tk_nano_descarga_avance, (bajado * 100 / total).toInt().coerceIn(0, 100), tamano(bajado), tamano(total))
+                    } else getString(R.string.tk_nano_descarga_avance_sin_total, tamano(bajado))
+                }
+                override fun termino() {
+                    if (isFinishing || isDestroyed) return
+                    // 1.4.0: AICore dijo «terminó», pero todavía no se da por lista: se comprueba el estado real.
+                    resultado.text = getString(R.string.tk_nano_descarga_comprobando)
+                }
+                override fun comprobado(lectura: LecturaTelefono) {
+                    if (isFinishing || isDestroyed) return
+                    resultado.text = if (lectura.estado == EstadoTelefono.DISPONIBLE) getString(R.string.tk_nano_descarga_lista)
+                    else getString(R.string.tk_nano_descarga_no_lista, lectura.nombreCrudo() ?: nombreEstado(lectura.estado).lowercase())
+                    mostrar(lectura.estado)
+                }
+                override fun fallo(motivo: Motivo, codigo: Int?) {
+                    if (isFinishing || isDestroyed) return
+                    resultado.text = getString(R.string.tk_nano_descarga_fallo, motivo.aviso.lowercase())
+                    ia.refrescar { if (!isFinishing && !isDestroyed) mostrar(it) }
+                }
+            })
+        }
+        grupo.descripcion(R.string.tk_nano_descargar_info)
+        grupo.accion(R.string.tkn_probar) {
+            resultado.text = getString(R.string.tk_nano_probando)
+            cortarPrueba?.invoke()
+            cortarPrueba = ia.probar { informe ->
+                if (isFinishing || isDestroyed) return@probar
+                resultado.text = informeTelefono(informe, nombreEstado(informe.estado))
+                mostrar(informe.estado)
+            }
+        }
+        grupo.descripcion(R.string.tk_nano_probar_info)
+        grupo.addView(resultado)
+        val cajaDetalle = grupo.seccion(getString(R.string.tk_nano_detalle_titulo), "nano:detalle")
+        cajaDetalle.descripcion(R.string.tk_nano_detalle_info)
+        cajaDetalle.addView(detalle)
+        mostrar(ia.estadoConocido())
+        refrescarTelefono = { ia.refrescar { if (!isFinishing && !isDestroyed) mostrar(it) } }
+    }
+
+    private var totalDescarga = 0L
+
+    /** 1.4.0 · Lo crudo de AICore en palabras: estado (FeatureStatus), modelo y último código de error de Android. */
+    private fun lineasDetalle(lectura: LecturaTelefono?, codigo: Int?): List<String> = buildList {
+        val crudo = lectura?.nombreCrudo()
+        add(if (crudo != null) getString(R.string.tk_nano_detalle_estado, crudo) else getString(R.string.tk_nano_detalle_sin_estado))
+        lectura?.modelo?.takeIf { it.isNotBlank() }?.let { add(getString(R.string.tk_nano_detalle_modelo, it.take(80))) }
+        add(
+            if (codigo != null) getString(R.string.tk_nano_detalle_codigo, codigo, LecturaTelefono.nombreCodigo(codigo))
+            else getString(R.string.tk_nano_detalle_sin_codigo),
+        )
+    }
+
+    private fun tamano(bytes: Long): String = android.text.format.Formatter.formatShortFileSize(this, bytes)
+
+    /** El informe de «Probar» en palabras (sin texto de la persona: solo las frases fijas de prueba). */
+    private fun informeTelefono(informe: IaTelefono.Informe, estado: String): String {
+        fun cual(valor: Boolean?) = getString(
+            when (valor) {
+                true -> R.string.tk_nano_bien
+                false -> R.string.tk_nano_mal
+                null -> R.string.tk_nano_sin_probar
+            },
+        )
+        val lineas = mutableListOf(getString(R.string.tk_nano_informe_estado, estado))
+        if (informe.estado == EstadoTelefono.DISPONIBLE) {
+            lineas += getString(R.string.tk_nano_informe_es, cual(informe.corrigioEspanol))
+            lineas += getString(R.string.tk_nano_informe_en, cual(informe.corrigioIngles))
+            lineas += getString(R.string.tk_nano_informe_traducir, cual(informe.tradujo))
+        }
+        lineas += getString(R.string.tk_nano_informe_tiempo, String.format(java.util.Locale.ROOT, "%.1f", informe.milisegundos / 1000.0))
+        informe.motivo?.let { lineas += getString(R.string.tk_nano_informe_motivo, it.aviso.lowercase()) }
+        lineas += lineasDetalle(informe.lectura, informe.codigoError) // 1.4.0: lo crudo de AICore, igual que en el detalle
+        lineas += getString(
+            R.string.tk_nano_informe_teclado,
+            when {
+                !informe.huboPedidoTeclado -> getString(R.string.tk_nano_teclado_nunca)
+                informe.motivoTeclado == null -> getString(R.string.tk_nano_teclado_bien)
+                else -> informe.motivoTeclado.aviso.lowercase()
+            },
+        )
+        return lineas.joinToString("\n")
+    }
 
     /**
      * v0.2.6 · Parte C: la tarjeta de ChatGPT, en la misma lista ordenable que los demás. Sin clave: se
@@ -116,6 +297,7 @@ class InternetActivity : PantallaTeclado() {
         val plan = app.planChatGpt
         val proveedor = ProveedorNube.CHATGPT
         val grupo = raiz.seccion("${indice + 1}. ${proveedor.visible}", "prov:" + proveedor.name)
+        filaOrden(grupo, proveedor, indice, total)
         grupo.addView(CheckBox(this).apply {
             text = getString(R.string.tkn_usar_proveedor, "ChatGPT")
             minHeight = dp(48)
@@ -214,7 +396,6 @@ class InternetActivity : PantallaTeclado() {
                 mostrar()
             }
         }
-        filaOrden(grupo, proveedor, indice, total)
         grupo.addView(resultado)
     }
 
@@ -265,13 +446,64 @@ class InternetActivity : PantallaTeclado() {
         }
     }
 
+    /**
+     * 1.4.0 · «Subir» y «Bajar» van en una fila que se ve siempre, con la tarjeta abierta o cerrada (dentro de
+     * la tarjeta plegada no se veían). El número del título dice el lugar. Al mover, la pantalla
+     * se rehace y la tarjeta movida queda en el mismo sitio de la pantalla ([anclarTarjeta]).
+     */
     private fun filaOrden(grupo: LinearLayout, proveedor: ProveedorNube, indice: Int, total: Int) {
+        if (total < 2) return
         val ajustes = app.ajustesNube
-        val fila = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        fila.addView(texto(getString(R.string.tkn_posicion, indice + 1, total), 14f))
-        if (indice > 0) fila.addView(botonOrden(R.string.tkn_subir) { ajustes.mover(proveedor, -1); recreate() })
-        if (indice < total - 1) fila.addView(botonOrden(R.string.tkn_bajar) { ajustes.mover(proveedor, 1); recreate() })
-        grupo.addView(fila)
+        val tarjeta = grupo.tarjetaDeSeccion()
+        tarjetas[proveedor] = tarjeta
+        val fila = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, 0, 0, dp(6))
+        }
+        fun mover(paso: Int) {
+            val scroll = raizScroll
+            movida = proveedor.name
+            desfaseMovida = if (scroll != null) tarjeta.top - scroll.scrollY else 0
+            ajustes.mover(proveedor, paso)
+            recreate()
+        }
+        if (indice > 0) {
+            fila.addView(botonOrden(R.string.tkn_subir) { mover(-1) }.apply {
+                contentDescription = getString(R.string.tkn_subir_desc, proveedor.visible, indice + 1, total)
+            })
+        }
+        if (indice < total - 1) {
+            fila.addView(botonOrden(R.string.tkn_bajar) { mover(1) }.apply {
+                contentDescription = getString(R.string.tkn_bajar_desc, proveedor.visible, indice + 1, total)
+            })
+        }
+        grupo.agregarFijo(fila)
+    }
+
+    private val tarjetas = HashMap<ProveedorNube, View>()
+    private var movida: String? = null
+    private var desfaseMovida = 0
+    private val raizScroll: android.widget.ScrollView?
+        get() = tarjetas.values.firstOrNull()?.parent?.parent as? android.widget.ScrollView
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        movida?.let {
+            outState.putString(ESTADO_MOVIDA, it)
+            outState.putInt(ESTADO_DESFASE, desfaseMovida)
+        }
+    }
+
+    /** 1.4.0: tras «Subir» o «Bajar», la tarjeta movida vuelve a quedar donde estaba en la pantalla. */
+    private fun anclarTarjeta(guardado: Bundle?) {
+        val nombre = guardado?.getString(ESTADO_MOVIDA) ?: return
+        val proveedor = ProveedorNube.entries.find { it.name == nombre } ?: return
+        val tarjeta = tarjetas[proveedor] ?: return
+        val desfase = guardado.getInt(ESTADO_DESFASE)
+        tarjeta.post {
+            raizScroll?.scrollTo(0, (tarjeta.top - desfase).coerceAtLeast(0))
+            tarjeta.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_FOCUSED)
+        }
     }
 
     /** El aviso de privacidad: informa, no bloquea nada. Se muestra una sola vez. */
@@ -411,6 +643,7 @@ class InternetActivity : PantallaTeclado() {
         val ajustes = app.ajustesNube
         val claves = app.clavesNube
         val grupo = raiz.seccion("${indice + 1}. ${proveedor.visible}", "prov:" + proveedor.name)
+        filaOrden(grupo, proveedor, indice, total)
         grupo.addView(CheckBox(this).apply {
             text = getString(R.string.tkn_usar_proveedor, proveedor.visible)
             minHeight = dp(48)
@@ -509,7 +742,6 @@ class InternetActivity : PantallaTeclado() {
                     else getString(R.string.tkn_probar_mal, motivo.aviso.lowercase())
             }
         }
-        filaOrden(grupo, proveedor, indice, total)
         grupo.addView(resultado)
     }
 
@@ -527,8 +759,11 @@ class InternetActivity : PantallaTeclado() {
             setText(etiqueta)
             isAllCaps = false
             textSize = 15f
-            setTextColor(getColor(R.color.tka_texto))
+            setTextColor(getColor(R.color.tka_dorado))
             minHeight = dp(48)
+            minimumHeight = dp(48)
+            minWidth = dp(96)
+            minimumWidth = dp(96)
             setBackgroundResource(android.R.drawable.list_selector_background)
             setOnClickListener { alPulsar() }
         }
@@ -545,5 +780,212 @@ class InternetActivity : PantallaTeclado() {
             ajustes.activar(proveedor, valor)
             refrescarVoz?.invoke()
         }
+    }
+
+    // ---------- 1.4.0 · Modelo propio del teléfono (Qwen2.5 con MediaPipe, descarga opcional) ----------
+
+    private var cortarPruebaPropio: (() -> Unit)? = null
+    private var oyentePropio: ((EstadoModeloPropio) -> Unit)? = null
+    private val pedidasPropio by lazy { getSharedPreferences("titans_modelo_propio", MODE_PRIVATE) }
+
+    /** La persona aceptó «¿Seguro?» y no tocó «Cancelar» ni «Borrar»: al volver aquí, la descarga sigue sola. */
+    private fun descargaPropioPedida() = pedidasPropio.getBoolean("pedida", false)
+    private fun pedirPropio(valor: Boolean) = pedidasPropio.edit().putBoolean("pedida", valor).apply()
+
+    /**
+     * En la misma lista ordenable (lugar 2 de fábrica, justo después de la IA del teléfono). Plegada: el estado va en la
+     * línea pequeña y las explicaciones detrás del «?». Descargar y encender piden «¿Seguro?». Nada sale del teléfono.
+     */
+    private fun tarjetaModeloPropio(raiz: LinearLayout, indice: Int, total: Int) {
+        val ajustes = app.ajustesNube
+        val ia = app.iaModeloLocal
+        val gestor = app.modeloPropio
+        val proveedor = ProveedorNube.MODELO_LOCAL
+        val cabe = app.modeloPropioCabe()
+        val grupo = raiz.seccion("${indice + 1}. ${proveedor.visible}", "prov:" + proveedor.name)
+        filaOrden(grupo, proveedor, indice, total)
+        grupo.descripcion(R.string.tkm_info)
+        grupo.descripcion(R.string.tkm_atribucion)
+        if (!cabe) grupo.textoFijo(R.string.tkm_sin_memoria, 14f)
+        val resultado = texto("", 14f, getColor(R.color.tka_dorado))
+        val barra = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            isIndeterminate = false
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO // el estado ya lo dice la línea de arriba
+        }
+        grupo.addView(barra, LinearLayout.LayoutParams(-1, dp(12)).apply { topMargin = dp(8) })
+        val usar = CheckBox(this).apply {
+            setText(R.string.tkm_usar)
+            minHeight = dp(48)
+            isChecked = ajustes.activo(proveedor)
+        }
+        grupo.addView(usar)
+        lateinit var descargar: android.widget.Button
+        lateinit var cancelar: android.widget.Button
+        lateinit var borrar: android.widget.Button
+        lateinit var probar: android.widget.Button
+        fun pintar(estado: EstadoModeloPropio) {
+            val resumen = when (estado) {
+                EstadoModeloPropio.NoDescargado -> getString(R.string.tkm_estado_no)
+                is EstadoModeloPropio.EnPausa -> getString(R.string.tkm_estado_pausa, estado.porcentaje)
+                is EstadoModeloPropio.Descargando -> getString(R.string.tkm_estado_bajando, estado.porcentaje)
+                is EstadoModeloPropio.Comprobando -> getString(R.string.tkm_estado_comprobando, estado.porcentaje)
+                EstadoModeloPropio.Listo -> getString(if (ajustes.activo(proveedor)) R.string.tkm_estado_listo_uso else R.string.tkm_estado_listo_apagado)
+                is EstadoModeloPropio.Error -> getString(R.string.tkm_estado_error, motivoPropio(estado.motivo))
+            }
+            val falloCarga = ia.ultimoFalloCarga?.takeIf { estado is EstadoModeloPropio.Listo }
+            grupo.fijarResumen(if (falloCarga != null) resumen + " · " + falloCarga.aviso else resumen)
+            val porcentaje = when (estado) {
+                is EstadoModeloPropio.EnPausa -> estado.porcentaje
+                is EstadoModeloPropio.Descargando -> estado.porcentaje
+                is EstadoModeloPropio.Comprobando -> estado.porcentaje
+                is EstadoModeloPropio.Error -> estado.porcentaje
+                else -> 0
+            }
+            barra.progress = porcentaje
+            barra.visibility = if (estado is EstadoModeloPropio.NoDescargado || estado is EstadoModeloPropio.Listo) View.GONE else View.VISIBLE
+            usar.visibility = if (estado is EstadoModeloPropio.Listo) View.VISIBLE else View.GONE
+            usar.isEnabled = cabe
+            descargar.visibility = if (estado.trabajando || estado is EstadoModeloPropio.Listo || !cabe) View.GONE else View.VISIBLE
+            descargar.setText(if (porcentaje > 0) R.string.tkm_seguir else R.string.tkm_descargar)
+            cancelar.visibility = if (estado.trabajando) View.VISIBLE else View.GONE
+            borrar.visibility = if (!estado.trabajando && (estado is EstadoModeloPropio.Listo || porcentaje > 0)) View.VISIBLE else View.GONE
+            // 1.4.0: «Probar» solo con el interruptor encendido (encenderlo ya pidió su «¿Seguro?»).
+            probar.visibility = if (estado is EstadoModeloPropio.Listo && cabe && ajustes.activo(proveedor)) View.VISIBLE else View.GONE
+            // Mientras baja o se comprueba, la pantalla no se apaga (si se apaga, se pausa y sigue al volver).
+            if (estado.trabajando) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            if (estado is EstadoModeloPropio.Listo || (estado is EstadoModeloPropio.Error && estado.motivo != MotivoDescarga.RED)) pedirPropio(false)
+        }
+        // Encenderlo pide «¿Seguro?» (memoria, calor, tiempos); apagarlo es un toque.
+        usar.setOnCheckedChangeListener { casilla, valor ->
+            if (!valor) {
+                ajustes.activar(proveedor, false)
+                ia.liberar()
+                pintar(gestor.estado)
+                return@setOnCheckedChangeListener
+            }
+            if (ajustes.activo(proveedor)) return@setOnCheckedChangeListener
+            confirmarActivacion(
+                proveedor.visible,
+                listOf(getString(R.string.tkm_seguro_usar_privado), getString(R.string.tkm_seguro_usar_memoria), getString(R.string.tkm_seguro_usar_tiempo)),
+                alCancelar = { (casilla as CheckBox).isChecked = false },
+            ) {
+                ajustes.activar(proveedor, true)
+                pintar(gestor.estado)
+            }
+        }
+        descargar = grupo.accion(R.string.tkm_descargar, principal = true) { confirmarDescargaPropio(gestor) }
+        cancelar = grupo.accion(R.string.tkm_cancelar) {
+            pedirPropio(false)
+            gestor.pausar()
+        }
+        probar = grupo.accion(R.string.tkn_probar) {
+            resultado.text = getString(R.string.tkm_probando)
+            cortarPruebaPropio?.invoke()
+            cortarPruebaPropio = ia.probar { informe ->
+                if (isFinishing || isDestroyed) return@probar
+                resultado.text = informePropio(informe)
+                pintar(gestor.estado)
+            }
+        }
+        grupo.descripcion(R.string.tkm_probar_info)
+        borrar = grupo.accion(R.string.tkm_borrar) { confirmarBorrarPropio(gestor, usar, resultado) }
+        grupo.addView(resultado)
+        val oyente: (EstadoModeloPropio) -> Unit = { estado -> if (!isDestroyed) pintar(estado) }
+        oyentePropio?.let { gestor.dejarDeObservar(it) }
+        oyentePropio = oyente
+        gestor.observar(oyente)
+    }
+
+    private fun motivoPropio(motivo: MotivoDescarga): String = when (motivo) {
+        MotivoDescarga.RED -> getString(R.string.tkm_error_red)
+        MotivoDescarga.SERVIDOR -> getString(R.string.tkm_error_servidor)
+        MotivoDescarga.ESPACIO -> getString(R.string.tkm_error_espacio, app.modeloPropio.mbNecesarios())
+        MotivoDescarga.HUELLA -> getString(R.string.tkm_error_huella)
+    }
+
+    private fun confirmarDescargaPropio(gestor: GestorModeloPropio) {
+        if (!gestor.hayEspacio()) {
+            gestor.descargar() // deja el error de espacio con los MB que faltan
+            return
+        }
+        val riesgos = mutableListOf<CharSequence>(
+            getString(R.string.tkm_seguro_tamano), getString(R.string.tkm_seguro_wifi),
+            getString(R.string.tkm_seguro_privado), getString(R.string.tkm_seguro_pantalla),
+        )
+        if (bateriaBajaPropio()) riesgos += getString(R.string.tkm_seguro_bateria)
+        confirmarActivacion(
+            ProveedorNube.MODELO_LOCAL.visible, riesgos, alCancelar = {},
+            encabezado = getString(R.string.tkm_seguro_encabezado), boton = R.string.tkm_descargar,
+        ) {
+            pedirPropio(true)
+            gestor.descargar()
+        }
+    }
+
+    private fun confirmarBorrarPropio(gestor: GestorModeloPropio, usar: CheckBox, resultado: TextView) {
+        confirmarActivacion(
+            ProveedorNube.MODELO_LOCAL.visible, listOf(getString(R.string.tkm_borrar_riesgo)), alCancelar = {},
+            encabezado = getString(R.string.tkm_borrar_encabezado), boton = R.string.tkm_borrar,
+        ) {
+            pedirPropio(false)
+            gestor.borrar(app::retirarModeloPropio) { hecho ->
+                if (isDestroyed) return@borrar
+                if (hecho) {
+                    app.ajustesNube.activar(ProveedorNube.MODELO_LOCAL, false)
+                    usar.isChecked = false
+                }
+                // En esta pantalla no se usan avisos flotantes: el resultado queda escrito en la tarjeta.
+                resultado.setText(if (hecho) R.string.tkm_borrado else R.string.tkm_borrar_ocupado)
+            }
+        }
+    }
+
+    /** El informe de «Probar» en palabras (sin texto de la persona: solo las frases fijas de prueba). */
+    private fun informePropio(informe: IaModeloLocal.Informe): String {
+        fun cual(valor: Boolean?) = getString(
+            when (valor) {
+                true -> R.string.tk_nano_bien
+                false -> R.string.tk_nano_mal
+                null -> R.string.tk_nano_sin_probar
+            },
+        )
+        fun segundos(ms: Long) = String.format(java.util.Locale.ROOT, "%.1f", ms / 1000.0)
+        val lineas = mutableListOf<String>()
+        if (informe.instalado) {
+            lineas += getString(R.string.tk_nano_informe_es, cual(informe.corrigioEspanol))
+            lineas += getString(R.string.tk_nano_informe_en, cual(informe.corrigioIngles))
+            lineas += getString(R.string.tk_nano_informe_traducir, cual(informe.tradujo))
+        }
+        informe.cargaMs?.let { lineas += getString(R.string.tkm_informe_carga, segundos(it)) }
+        lineas += getString(R.string.tk_nano_informe_tiempo, segundos(informe.milisegundos))
+        informe.motivo?.let { lineas += getString(R.string.tk_nano_informe_motivo, it.aviso.lowercase()) }
+        lineas += getString(
+            R.string.tk_nano_informe_teclado,
+            when {
+                !informe.huboPedidoTeclado -> getString(R.string.tkm_teclado_nunca)
+                informe.motivoTeclado == null -> getString(R.string.tk_nano_teclado_bien)
+                else -> informe.motivoTeclado.aviso.lowercase()
+            },
+        )
+        return lineas.joinToString("\n")
+    }
+
+    /** Batería bajo 20 % sin cargar, o el ahorro de batería encendido (sin permisos: el aviso fijo de Android). */
+    private fun bateriaBajaPropio(): Boolean = try {
+        val ahorro = getSystemService(android.os.PowerManager::class.java)?.isPowerSaveMode == true
+        val datos = registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
+        val nivel = datos?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val escala = datos?.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100) ?: 100
+        val cargando = (datos?.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
+        ahorro || (!cargando && nivel >= 0 && escala > 0 && nivel * 100 / escala < 20)
+    } catch (_: Throwable) {
+        false
+    }
+
+    private companion object {
+        const val ESTADO_MOVIDA = "tkn_movida"
+        const val ESTADO_DESFASE = "tkn_movida_desfase"
     }
 }

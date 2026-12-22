@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.4.0 · Built-in terms and “Learn from my dictation corrections” in Memory. -->
+<resources>
+    <string name="tk_memfab_titulo">Built-in terms</string>
+    <string name="tk_memfab_interruptor">Use the built-in terms</string>
+    <string name="tk_memfab_ayuda">They come with the keyboard so dictation and suggestions spell them right. They don’t use your Memory space and yours always wins: if you have the same entry, yours is used. Corrections (misheard → correct) only apply with “Apply my corrections automatically when dictating” on. If you remove one, it doesn’t come back.</string>
+    <string name="tk_memfab_quitar">Remove</string>
+    <string name="tk_memfab_quitar_aviso">Remove “%1$s”? It won’t come back (to have it again, add it yourself).</string>
+    <string name="tk_memapr_interruptor">Learn from my dictation corrections</string>
+    <string name="tk_memapr_seguro_titulo">Learn from your corrections?</string>
+    <string name="tk_memapr_seguro">When you fix a misheard word in the Review of a dictation and tap “Insert”, the keyboard notes the change. If you make the same fix twice, it saves it as a rule for next time.\n\nOnly on this phone, encrypted; it never leaves. Never in passwords, sensitive fields, private mode or with the phone locked, and it doesn’t note numbers, emails or anything that looks like a key or private data.\n\nYou can see and delete everything learned here, in “Learned from your corrections”. For it to apply when dictating, keep “Apply my corrections automatically when dictating” on.</string>
+    <string name="tk_memapr_encender">Turn on</string>
+    <string name="tk_memapr_titulo">Learned from your corrections</string>
+    <string name="tk_memapr_ayuda">Rules the keyboard learned because you made the same fix twice. “Forget” deletes it (if you fix it twice again, it’s learned again). Fixes seen only once wait here without being applied.</string>
+    <string name="tk_memapr_vacio">Nothing learned yet.</string>
+    <plurals name="tk_memapr_usos">
+        <item quantity="one">%1$s · used %2$d time</item>
+        <item quantity="other">%1$s · used %2$d times</item>
+    </plurals>
+    <plurals name="tk_memapr_esperando">
+        <item quantity="one">%1$d fix seen once</item>
+        <item quantity="other">%1$d fixes seen once</item>
+    </plurals>
+    <string name="tk_memapr_olvidar">Forget</string>
+    <string name="tk_memapr_olvidar_todo">Forget all</string>
+    <string name="tk_memapr_olvidar_todo_aviso">Forget everything learned from your corrections? What you added by hand stays. This can’t be undone.</string>
+    <string name="tk_mem_ayuda_boton">?</string>
+    <string name="tk_mem_ayuda_desc">What is this</string>
+    <string name="tk_mem_abrir_desc">Open or close %1$s</string>
+    <string name="tk_mem_seccion_abierta">▾ %1$s</string>
+    <string name="tk_mem_seccion_cerrada">▸ %1$s</string>
+</resources>

@@ -29,8 +29,10 @@
     <string name="tkn_probar_apagado">Enciende «Usar Internet» primero.</string>
     <string name="tkn_probar_bien">Respondió bien.</string>
     <string name="tkn_probar_mal">No funcionó: %1$s.</string>
-    <string name="tkn_subir">↑ Subir</string>
-    <string name="tkn_bajar">↓ Bajar</string>
+    <string name="tkn_subir">Subir</string>
+    <string name="tkn_subir_desc">Subir %1$s, ahora en el lugar %2$d de %3$d</string>
+    <string name="tkn_bajar">Bajar</string>
+    <string name="tkn_bajar_desc">Bajar %1$s, ahora en el lugar %2$d de %3$d</string>
     <string name="tkn_gratis_aviso">Ojo con los modelos gratis: Gemini en la cuota gratis, los modelos «free» (como los «:free» de OpenRouter) y los planes gratis de otros proveedores pueden usar o guardar el texto según su política. Para textos delicados, escribe a mano sin IA.</string>
     <string name="tkn_gasto_aviso">Con claves de pago el teclado no limita el gasto; usa un tope en tu cuenta (p. ej. OpenRouter).</string>
     <string name="tkn_portapapeles">Después de pegar tu clave, borra el portapapeles (o copia otra cosa) para que no quede ahí.</string>
@@ -41,7 +43,7 @@
     <string name="tkn_entendido">Entendido</string>
     <string name="tkn_corregir_dictado">Corregir el dictado con IA</string>
     <string name="tkn_corregir_aviso">Ya usabas Internet o tenías claves guardadas, así que «Corregir el dictado con IA» quedó apagado para que nada nuevo salga sin que lo sepas. Puedes encenderlo aquí o con su interruptor.</string>
-    <string name="tkn_corregir_dictado_info">Viene encendido, pero solo funciona con «Usar Internet» encendido y una clave guardada o ChatGPT conectado. Al terminar de dictar «Con revisión», el texto dictado (nunca el audio) va a tu primer proveedor que responda para arreglar solo palabras mal oídas, puntuación y mayúsculas, sin cambiar tus ideas. Si cambia demasiadas palabras, tarda más de 15 segundos o falla, se queda el texto del motor. Puedes insertar sin esperar y volver al texto anterior con «Deshacer IA». No sale nada en contraseñas, en el modo privado ni si parece un dato privado.</string>
+    <string name="tkn_corregir_dictado_info">Viene encendido. Funciona con la IA del teléfono o el modelo propio encendidos y listos (sin Internet: el texto no sale del teléfono) o con «Usar Internet» encendido y una clave guardada o ChatGPT conectado. Al terminar de dictar «Con revisión», el texto dictado (nunca el audio) va al primero de tu lista que responda para arreglar solo palabras mal oídas, puntuación y mayúsculas, sin cambiar tus ideas. Si cambia demasiadas palabras, tarda más de 18 segundos o falla, se queda el texto del motor. Puedes insertar sin esperar y volver al texto anterior con «Deshacer IA». No sale nada en contraseñas, en el modo privado ni si parece un dato privado.</string>
     <string name="tkn_corregir_palabras">Mejorar el corrector con IA</string>
     <string name="tkn_corregir_palabras_info">El corrector de palabras funciona sin Internet y sin IA. Este interruptor viene encendido, pero solo actúa con «Usar Internet» encendido y una clave guardada o ChatGPT conectado. Cuando escribes mal una palabra, la oración que estás escribiendo (máximo 200 caracteres), esa palabra y las opciones del corrector van a tu primer proveedor que responda, para escoger la opción que encaja mejor. La autocorrección al dar espacio nunca espera a la IA: la IA solo reordena las sugerencias de la barra. Si tarda más de 2 segundos o falla, se quedan las del teléfono. No sale nada en contraseñas, campos sensibles, campos de usuario, preguntas de seguridad, el modo privado ni si parece un dato privado.</string>
     <string name="tkn_corregir_palabras_aviso">Ahora la IA puede ayudar al corrector a escoger la palabra correcta según lo que escribes. Como ya usabas Internet, lo dejamos apagado: enciéndelo solo si estás de acuerdo con lo que sale.</string>
@@ -60,7 +62,6 @@
     <string name="tkn_voz_guardado">Guardado.</string>
     <string name="tkn_voz_aviso_titulo">Antes de encender la voz mejorada</string>
     <string name="tkn_voz_aviso">Con la voz mejorada encendida, lo que COPIAS sale de tu teléfono: al tocar Escuchar sin seleccionar nada, ese texto se envía a OpenRouter y a Google (voz de Gemini) para convertirlo en voz.\n\nOjo: lo que copias puede ser privado, por ejemplo un mensaje de WhatsApp de otra persona. Si no quieres que salga, déjala apagada.\n\nSolo sale ese texto, solo cuando tocas Escuchar y hasta 1.500 caracteres. Nunca sale nada de fondo, ni lo que seleccionas, ni el audio de tu micrófono, ni lo que escribes. Lo copiado marcado como privado (contraseñas) no se envía, ni lo que parece una clave (por ejemplo «sk-…», «gsk_…», «AIza…» o un código largo sin espacios).\n\nEl audio que vuelve solo se reproduce desde la memoria; no se guarda. Cada lectura gasta saldo de tu cuenta de OpenRouter.</string>
-    <string name="tkn_posicion">Lugar %1$d de %2$d</string>
     <string name="tkn_chatgpt_info">Experimental: puede que OpenAI no acepte la conexión desde el teléfono; si falla, los demás proveedores siguen igual. Sin clave: te conectas con tu cuenta de ChatGPT en el navegador («Sign in with ChatGPT»). Hace falta el plan Plus o Pro. Cada respuesta cuenta contra el límite de tu plan; si llega al límite, contesta el siguiente de tu lista. Con ChatGPT conectado, el texto del panel de Revisión va a OpenAI bajo tu plan cuando tocas IA o Traducir, o al terminar de dictar con «Corregir el dictado con IA» encendido (se pide sin guardarlo: store=false). Las fichas de acceso quedan cifradas en este teléfono; no se comparten con otras apps.</string>
     <string name="tkn_chatgpt_sin_conectar">Sin conectar: se salta en la lista.</string>
     <string name="tkn_chatgpt_esperando">Esperando a ChatGPT en el navegador (máximo 5 minutos)…</string>

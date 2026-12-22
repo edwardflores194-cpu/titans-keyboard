@@ -22,8 +22,12 @@ internal class PanelRevision(
 ) : LinearLayout(contexto) {
     private var documento = TextoEnRevision("")
     private var original = ""
+    /** 1.4.0 · El texto tal como lo vio la persona al abrir (ya con la redacción local): de ahí se aprende, no de lo que cambió el teclado. */
+    private var baseAprender = ""
     /** v0.2.2 · Punto 3: lo que devolvió el motor de voz antes de cualquier arreglo (solo en memoria). */
     private var crudoMotor = ""
+    /** 1.4.0: el texto de la Revisión llegó de un dictado normal (no escrito, no «Dictar respuesta» ni Traducir). */
+    private var vieneDeDictado = false
     private var idioma = Idioma.ES
     private var idiomaOriginal = Idioma.ES
     private var idiomaAnterior = Idioma.ES
@@ -32,6 +36,8 @@ internal class PanelRevision(
     // v0.2.5: con «Usar Internet» encendido traduce un modelo; si no, o si falla, lo local de siempre.
     private val traductor: ProveedorTraduccion =
         TraductorConNube(TraductorLocal(contexto), { ReglasNube.de(context) }, { activo && ime.revisionPermitida() })
+    /** 1.4.0: la traducción del teléfono sin IA, para lo que parece un dato privado. */
+    private val traductorSinIA: ProveedorTraduccion = TraductorLocal(contexto)
     /** v0.2.5: el pedido a Internet de «IA» en curso (se cancela con detener()). */
     private var pedidoNube: CancelarNube? = null
     /** v0.2.10 · «Corregir el dictado con IA»: el pedido en curso, el texto de antes y el que dejó la IA. */
@@ -47,7 +53,10 @@ internal class PanelRevision(
         setPadding(dp(8), 0, dp(4), 0)
         accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
     }
-    private val lector = LectorLocal(contexto, { activo && ime.revisionPermitida() }) { mensaje.text = it }
+    private val lector = LectorLocal(contexto, { activo && ime.revisionPermitida() }) {
+        mensaje.text = it
+        VozInstalada.ofrecer(mensaje, it) // 1.4.0: «No hay voz en … instalada · Toca aquí para instalarla»
+    }
     private val contenido = object : TextView(contexto) {
         private var destino = 0
         override fun onTouchEvent(evento: MotionEvent): Boolean {
@@ -150,7 +159,14 @@ internal class PanelRevision(
             val recienCambiado = !CorreccionDictado.insertarPermitido(android.os.SystemClock.uptimeMillis(), cambioDeIA)
             if (!recienCambiado && ime.revisionPermitida() && documento.texto.isNotBlank()) {
                 cortarCorreccion()
+                // 1.4.0 · «Aprender de mis correcciones del dictado»: se mira ANTES de insertar (al insertar se cierra
+                // la Revisión) si el campo lo permite; solo un texto dictado y en el mismo idioma (no traducido).
+                val aprender = if (vieneDeDictado && idioma == idiomaOriginal && ime.puedeAprenderDictado()) {
+                    Triple(baseAprender.ifBlank { original }, crudoMotor, documento.texto)
+                } else null
+                val idiomaAprender = idiomaOriginal.name.lowercase()
                 if (!ime.insertarRevision(documento.texto)) mensaje.text = s(R.string.tkr_no_insertado)
+                else aprender?.let { (antes, crudo, final) -> ime.aprenderDeRevision(antes, crudo, final, idiomaAprender) }
             }
         }
     }
@@ -174,6 +190,23 @@ internal class PanelRevision(
     }
     val activo get() = visibility == VISIBLE
 
+    /**
+     * 1.4.0 · Pantalla «Traducir»: botones grandes al frente (Corregir, Inglés, Español). Solo se ve mientras se
+     * traduce. 1.4.0: ya no hay botón «Hablar»: el micrófono de siempre del teclado dicta hacia aquí (ver
+     * [TitansInputMethodService.microfono]) y únicamente «Insertar» escribe en la app.
+     */
+    private val flujo = FlujoTraducir()
+    var modoTraducir = false
+        private set
+    private val barraTraducir = LinearLayout(contexto).apply {
+        orientation = HORIZONTAL
+        gravity = android.view.Gravity.CENTER_VERTICAL
+        visibility = GONE
+    }
+    private lateinit var tradCorregir: Button
+    private lateinit var tradIngles: Button
+    private lateinit var tradEspanol: Button
+
     init {
         visibility = GONE
         orientation = VERTICAL
@@ -181,6 +214,14 @@ internal class PanelRevision(
         addView(mensaje)
         addView(resumenRespuesta) // v0.2.7 · Responder
         addView(area, LayoutParams(LayoutParams.MATCH_PARENT, dp(if (corto) 48 else 84)))
+        addView(barraTraducir, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        tradCorregir = barraTraducir.botonGrande(s(R.string.tk_trad_corregir)) { corregirParaTraducir() }
+        tradIngles = barraTraducir.botonGrande(s(R.string.tk_trad_ingles)) { traducirA(Idioma.EN) }.apply {
+            contentDescription = s(R.string.tk_trad_ingles_desc)
+        }
+        tradEspanol = barraTraducir.botonGrande(s(R.string.tk_trad_espanol)) { traducirA(Idioma.ES) }.apply {
+            contentDescription = s(R.string.tk_trad_espanol_desc)
+        }
         addView(filaAcciones, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         colocarAcciones()
         addView(filaAudio)
@@ -200,10 +241,11 @@ internal class PanelRevision(
         idiomaBoton = herramientas.accion("ES") {
             detener()
             idioma = otroIdioma()
+            flujo.fijarIdioma(idioma)
             mostrarTexto()
             mensaje.text = s(R.string.tkr_idioma_origen, idioma.visible)
         }
-        herramientas.accion(s(R.string.tkr_traducir)) { traducir(false) }
+        herramientas.accion(s(R.string.tkr_traducir)) { alternarTraducir() }
         herramientas.accion(s(R.string.tkr_android_local)) { boton ->
             elegir(boton, listOf(s(R.string.tkr_android_una_vez))) { traducir(true) }
         }
@@ -290,6 +332,7 @@ internal class PanelRevision(
                 else RedaccionLocal.aplicar(texto, modo, idioma)
             documento.sustituir(resultado)
         }
+        baseAprender = documento.texto
         mostrarTexto()
         if (texto.isNotBlank() && accion != null) actuar(accion)
         // v0.2.7 · Responder: llega la idea dictada y se prepara la respuesta aquí (solo «Insertar» escribe).
@@ -303,9 +346,11 @@ internal class PanelRevision(
      * v0.2.10 · «Corregir el dictado con IA». Sale solo el texto del panel (nunca el audio) y solo si
      * [CorreccionDictado.decidir] lo permite. Mientras espera, «Insertar» sigue funcionando con el texto que se
      * ve (y corta el pedido); escribir, Cerrar, Atrás o «Teclado» también lo cortan. Si la IA cambia demasiado,
-     * tarda más de 15 s o falla, se queda el texto del motor.
+     * tarda más de 18 s o falla, se queda el texto del motor.
      */
     private fun corregirConIA() {
+        // 1.4.0: solo se llama con un dictado normal (no escrito, ni «Dictar respuesta», ni Traducir).
+        vieneDeDictado = true
         val texto = documento.texto
         val nube = ReglasNube.de(context)
         when (CorreccionDictado.decidir(texto, activo && ime.revisionPermitida(), nube)) {
@@ -375,6 +420,7 @@ internal class PanelRevision(
      * revisar; solo «Insertar» la escribe en el campo.
      */
     private fun responder() {
+        vieneDeDictado = false // 1.4.0
         detener()
         val asistente = ime.respuesta
         if (asistente.esperandoIdea() && documento.texto.isNotBlank()) {
@@ -435,7 +481,7 @@ internal class PanelRevision(
         if (!activo || !ime.revisionPermitida()) return
         when (accion) {
             AccionTeclado.IA -> opciones(redactar)
-            AccionTeclado.TRADUCIR -> traducir(false)
+            AccionTeclado.TRADUCIR -> abrirTraducir()
             AccionTeclado.ESCUCHAR -> escuchar()
             else -> Unit
         }
@@ -449,6 +495,7 @@ internal class PanelRevision(
         ).map(::s)
         elegir(boton, etiquetas) { indice ->
             detener()
+            vieneDeDictado = false // 1.4.0: tras reescribir con IA no se aprende (no son correcciones de la persona)
             val modo = ModoEscritura.entries.getOrNull(indice)
             val accion = if (modo == null) AccionTexto.entries[indice - ModoEscritura.entries.size] else null
             val texto = documento.texto
@@ -543,14 +590,170 @@ internal class PanelRevision(
     fun escribir(texto: String) {
         detener()
         documento.escribir(texto)
+        if (modoTraducir) flujo.editado(documento.texto.isNotBlank())
         mostrarTexto()
     }
 
     fun borrar() {
         detener()
         documento.borrar()
+        if (modoTraducir) flujo.editado(documento.texto.isNotBlank())
         mostrarTexto()
     }
+
+    /** 1.4.0: el texto que se ve ahora (para que dictar en Traducir lo conserve). */
+    val textoActual: String get() = documento.texto
+    val idiomaActual: Idioma get() = idioma
+
+    // ---------- 1.4.0 · Pantalla «Traducir» ----------
+
+    private fun alternarTraducir() {
+        if (modoTraducir) salirTraducir() else abrirTraducir()
+    }
+
+    /**
+     * Muestra los botones grandes de Traducir. [dictado]: llegó lo dictado con el micrófono (en el idioma detectado o
+     * el del teclado); lo siguiente que se sugiere es «Corregir».
+     */
+    fun abrirTraducir(dictado: Boolean = false) {
+        if (!activo || !ime.revisionPermitida()) return
+        detener()
+        modoTraducir = true
+        val hay = documento.texto.isNotBlank()
+        if (dictado) flujo.dictado(idioma, hay) else flujo.abrir(idioma, hay)
+        barraTraducir.visibility = VISIBLE
+        mensaje.text = when {
+            dictado && hay -> s(R.string.tk_trad_dictado_listo, nombreIdioma(idioma))
+            dictado -> s(R.string.tk_trad_sin_voz)
+            hay -> s(R.string.tk_trad_elige)
+            else -> s(R.string.tk_trad_vacio)
+        }
+        pintarTraducir()
+        requestLayout()
+        ime.traducirCambio() // 1.4.0: el micrófono del teclado se enciende para dictar aquí
+    }
+
+    private fun salirTraducir() {
+        detener()
+        modoTraducir = false
+        barraTraducir.visibility = GONE
+        requestLayout()
+        ime.traducirCambio() // 1.4.0: fuera de Traducir el micrófono vuelve a apagarse con la Revisión abierta
+    }
+
+    /** El botón sugerido va dorado; los demás, oscuros con letra dorada. Todos se pueden tocar siempre. */
+    private fun pintarTraducir() {
+        if (!modoTraducir) return
+        val sugerido = when (flujo.paso) {
+            // 1.4.0: sin texto no se sugiere ningún botón: lo que toca es el micrófono (dorado siempre) o escribir.
+            FlujoTraducir.Paso.ESCRIBIR -> null
+            FlujoTraducir.Paso.CORREGIR -> tradCorregir
+            FlujoTraducir.Paso.TRADUCIR, FlujoTraducir.Paso.LISTO ->
+                if (flujo.idiomaTexto == Idioma.ES) tradIngles else tradEspanol
+        }
+        for (boton in listOf(tradCorregir, tradIngles, tradEspanol)) {
+            val marcado = boton === sugerido
+            boton.background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(if (marcado) DORADO else 0xFF27231D.toInt())
+                setStroke(dp(1), DORADO)
+                cornerRadius = dp(8).toFloat()
+            }
+            boton.setTextColor(if (marcado) NEGRO else DORADO)
+        }
+    }
+
+    /** «Corregir»: la IA corrige en el idioma hablado; sin Internet, solo puntuación y mayúsculas en el teléfono. */
+    private fun corregirParaTraducir() {
+        vieneDeDictado = false // 1.4.0
+        detener()
+        val texto = documento.texto
+        val origen = idioma
+        val nube = ReglasNube.de(context)
+        when (FlujoTraducir.decidirCorregir(texto, activo && ime.revisionPermitida(), nube)) {
+            FlujoTraducir.Corregir.NADA -> mensaje.text = s(R.string.tk_trad_vacio)
+            FlujoTraducir.Corregir.LARGO -> mensaje.text = s(R.string.tkr_ia_largo)
+            FlujoTraducir.Corregir.PRIVADO -> mensaje.text = s(R.string.tkr_ia_privado)
+            FlujoTraducir.Corregir.TELEFONO -> {
+                sustituir(RedaccionLocal.puntuar(texto, origen), origen)
+                flujo.corregido()
+                mensaje.text = s(R.string.tk_trad_corregido_telefono)
+            }
+            FlujoTraducir.Corregir.IA -> {
+                val turno = generacion
+                mensaje.text = s(R.string.tk_trad_corrigiendo, nombreIdioma(origen))
+                // 1.4.0: «Corregir» normal (no el automático del dictado), para que la IA del teléfono
+                // también responda y no dependa del interruptor «Corregir el dictado con IA». Corrige en [origen].
+                pedidoNube = checkNotNull(nube).pedir(FlujoTraducir.pedidoCorregir(texto, origen)) { respuesta ->
+                    if (turno != generacion || !activo || !ime.revisionPermitida() || documento.texto != texto) return@pedir
+                    pedidoNube = null
+                    val quien = respuesta.proveedor.orEmpty()
+                    mensaje.text = when (val r = CorreccionDictado.resultado(texto, respuesta.texto)) {
+                        CorreccionDictado.Resultado.Fallo -> s(R.string.tkr_ia_fallo)
+                        CorreccionDictado.Resultado.Demasiado -> s(R.string.tkr_ia_demasiado)
+                        CorreccionDictado.Resultado.SinCambios -> s(R.string.tkr_ia_sin_cambios, quien)
+                        is CorreccionDictado.Resultado.Corregido -> {
+                            sustituir(r.texto, origen)
+                            s(R.string.tkr_ia_corregido, quien)
+                        }
+                    }
+                    if (respuesta.texto != null) flujo.corregido()
+                    mostrarTexto()
+                }
+            }
+        }
+        mostrarTexto()
+    }
+
+    /** «Inglés» o «Español»: traduce al idioma del botón, desde el otro, con la IA o en el teléfono. */
+    private fun traducirA(destino: Idioma) {
+        detener()
+        val texto = documento.texto
+        if (texto.isBlank()) {
+            mensaje.text = s(R.string.tk_trad_vacio)
+            return
+        }
+        val origen = FlujoTraducir.origenPara(destino)
+        val turno = generacion
+        val fuente = FlujoTraducir.fuenteTraduccion(texto, activo && ime.revisionPermitida(), ReglasNube.de(context))
+        mensaje.text = if (fuente == FlujoTraducir.Fuente.IA) s(R.string.tk_trad_traduciendo_ia, nombreIdioma(destino))
+            else s(R.string.tk_trad_traduciendo_telefono, nombreIdioma(destino))
+        val quien = if (fuente == FlujoTraducir.Fuente.PRIVADO) traductorSinIA else traductor
+        quien.traducir(texto, origen, false) { resultado ->
+            if (turno != generacion || !activo || !ime.revisionPermitida()) return@traducir
+            resultado.texto?.let {
+                sustituir(it, destino)
+                flujo.traducido(destino)
+            }
+            val avisoClaves = ReglasNube.de(context)?.avisoClaves()
+            val base = when (fuente) {
+                FlujoTraducir.Fuente.TELEFONO -> s(R.string.tk_trad_hecho_telefono) + " · " + resultado.aviso
+                FlujoTraducir.Fuente.PRIVADO -> s(R.string.tk_trad_privado) + " · " + resultado.aviso
+                FlujoTraducir.Fuente.IA -> resultado.aviso
+            }
+            mensaje.text = if (avisoClaves != null) base + " · " + avisoClaves else base
+            mostrarTexto()
+        }
+    }
+
+    /** El nombre del idioma dentro de una frase: en español va en minúscula («al inglés»). */
+    private fun nombreIdioma(cual: Idioma) = s(if (cual == Idioma.EN) R.string.tk_trad_nombre_en else R.string.tk_trad_nombre_es)
+
+    private fun LinearLayout.botonGrande(titulo: String, accion: () -> Unit): Button =
+        Button(context).apply {
+            text = titulo
+            isAllCaps = false
+            textSize = 16f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            maxLines = 1
+            setPadding(dp(4), 0, dp(4), 0)
+            setOnClickListener { if (ime.revisionPermitida()) accion() }
+            this@botonGrande.addView(this, LayoutParams(0, dp(52), 1f).apply {
+                marginStart = dp(3)
+                marginEnd = dp(3)
+                topMargin = dp(2)
+                bottomMargin = dp(2)
+            })
+        }
 
     fun mover(derecha: Boolean) {
         documento.mover(derecha)
@@ -569,6 +772,7 @@ internal class PanelRevision(
         // v0.2.10: «Deshacer IA» solo mientras se ve justo lo que dejó la IA (si editaste, ya no).
         val verDeshacerIA = if (antesDeIA != null && documento.texto == textoDeIA) VISIBLE else GONE
         if (deshacerIA.visibility != verDeshacerIA) deshacerIA.visibility = verDeshacerIA
+        pintarTraducir() // 1.4.0
         area.post {
             val lineas = contenido.layout ?: return@post
             if (!activo || cursor != documento.cursor) return@post
@@ -583,13 +787,16 @@ internal class PanelRevision(
         generacion++
         correccion.cortar() // v0.2.10: cualquier otra acción corta la corrección con IA pendiente
         traductor.cancelar()
+        traductorSinIA.cancelar()
         pedidoNube?.cancelar()
         pedidoNube = null
         lector.cerrar()
         filaAudio.visibility = GONE
         val nube = ReglasNube.de(context)
         mensaje.text = when {
-            nube?.encendida() == true -> s(R.string.tkr_revision_internet)
+            nube?.internetListo() == true -> s(R.string.tkr_revision_internet)
+            // 1.4.0: sin Internet, pero con la IA del teléfono lista.
+            nube?.encendida() == true -> s(R.string.tk_ia_revision_telefono)
             // v0.2.5: «Usar Internet» encendido, pero Android perdió la llave de las claves guardadas.
             nube?.avisoClaves() != null -> s(R.string.tkr_revision_local_claves, nube.avisoClaves().orEmpty())
             else -> s(R.string.tkr_revision_local)
@@ -603,11 +810,15 @@ internal class PanelRevision(
         menu = null
         detener()
         original = ""
+        baseAprender = ""
         crudoMotor = ""
+        vieneDeDictado = false
         antesDeIA = null
         textoDeIA = null
         cambioDeIA = null
         deshacerIA.visibility = GONE
+        modoTraducir = false // 1.4.0
+        barraTraducir.visibility = GONE
         motorBoton.visibility = GONE
         resumenRespuesta.visibility = GONE // v0.2.7 · Responder
         resumenRespuesta.text = ""

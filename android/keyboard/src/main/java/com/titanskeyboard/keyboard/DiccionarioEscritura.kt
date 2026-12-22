@@ -11,6 +11,8 @@ internal data class EntradaEscritura(
     val texto: String,
     val origen: String = "",
     val usos: Int = 0,
+    /** 1.4.0: la aprendió el teclado de las correcciones de la persona en la Revisión (se ve en su propia lista). */
+    val aprendida: Boolean = false,
 ) {
     fun valida(): Boolean {
         if (idioma !in listOf("es", "en", "ambos") || usos !in 0..9999) return false
@@ -44,12 +46,33 @@ internal data class DiccionarioEscritura(
     val aprender: Boolean = false,
     val corregir: Boolean = false,
     val personalizar: Boolean = true,
+    /**
+     * 1.4.0 · Términos «de fábrica» que trae la app ([TerminosDeFabrica]). No se guardan en el archivo ni ocupan el
+     * tope de [LIMITE]; lo de la persona siempre gana (una entrada suya igual tapa la de fábrica).
+     */
+    val fabrica: List<EntradaEscritura> = emptyList(),
+    /** 1.4.0 · Interruptor de todos los términos de fábrica (encendido de fábrica). */
+    val fabricaActiva: Boolean = true,
+    /** 1.4.0 · Términos de fábrica que la persona quitó uno por uno: no vuelven ([claveFabrica]). */
+    val fabricaQuitadas: Set<String> = emptySet(),
+    /** 1.4.0 · «Aprender de mis correcciones del dictado» (APAGADO de fábrica). */
+    val aprenderCorrecciones: Boolean = false,
+    /** 1.4.0 · Correcciones vistas una vez, esperando la segunda para volverse regla (tope [AprendizajeDictado.TOPE_CANDIDATAS]). */
+    val candidatas: List<CandidataCorreccion> = emptyList(),
 ) {
+    /** 1.4.0 · Lo de fábrica que sigue vigente: interruptor encendido, no quitado y sin una entrada de la persona igual. */
+    val fabricaVigente: List<EntradaEscritura> =
+        if (!fabricaActiva) emptyList()
+        else fabrica.filter { f -> claveFabrica(f) !in fabricaQuitadas && entradas.none { it.coincideCon(f) } }
+
+    /** Lo de la persona y, detrás, lo de fábrica vigente. */
+    private val efectivas = entradas + fabricaVigente
+
     // Los índices se calculan una vez por cambio de diccionario, nunca por pulsación.
-    private val terminos = entradas.sortedByDescending { it.usos }.map { it to clave(it.texto) }
-    private val reglas = entradas.filter { it.clase == ClaseEntrada.CORRECCION }.groupBy { it.origen.lowercase(Locale.ROOT) }
+    private val terminos = efectivas.sortedByDescending { it.usos }.map { it to clave(it.texto) }
+    private val reglas = efectivas.filter { it.clase == ClaseEntrada.CORRECCION }.groupBy { it.origen.lowercase(Locale.ROOT) }
     // Reglas de varias palabras: se buscan como frase completa, nunca dentro de otra palabra.
-    private val frases = entradas.filter { it.clase == ClaseEntrada.CORRECCION && ' ' in it.origen }
+    private val frases = efectivas.filter { it.clase == ClaseEntrada.CORRECCION && ' ' in it.origen }
         .sortedByDescending { it.origen.length }
         .map { it to Regex("(?<!\\p{L})" + it.origen.split(' ').joinToString("\\s+") { parte -> Regex.escape(parte) } +
             "(?!\\p{L})", RegexOption.IGNORE_CASE) }
@@ -64,6 +87,40 @@ internal data class DiccionarioEscritura(
     fun quitar(anterior: EntradaEscritura): DiccionarioEscritura {
         require(anterior in entradas)
         return copy(entradas = entradas - anterior)
+    }
+
+    /** 1.4.0 · Quita un término de fábrica para siempre (aunque se apague y se vuelva a encender el interruptor). */
+    fun quitarFabrica(entrada: EntradaEscritura): DiccionarioEscritura {
+        require(entrada in fabrica)
+        return copy(fabricaQuitadas = fabricaQuitadas + claveFabrica(entrada))
+    }
+
+    /** 1.4.0 · Lo aprendido de las correcciones del dictado (para su lista en Memoria). */
+    val aprendidas: List<EntradaEscritura> get() = entradas.filter { it.aprendida }
+
+    /** 1.4.0 · «Olvidar»: quita una regla aprendida y la candidata igual, si quedaba. */
+    fun olvidar(entrada: EntradaEscritura): DiccionarioEscritura {
+        require(entrada in entradas && entrada.aprendida)
+        return copy(
+            entradas = entradas - entrada,
+            candidatas = candidatas.filterNot { it.origen.equals(entrada.origen, true) && it.texto == entrada.texto },
+        )
+    }
+
+    /** 1.4.0 · «Olvidar todo»: todas las reglas aprendidas y todas las candidatas. Lo que la persona escribió a mano se queda. */
+    fun olvidarTodo(): DiccionarioEscritura = copy(entradas = entradas.filterNot { it.aprendida }, candidatas = emptyList())
+
+    /**
+     * 1.4.0 · Al pulsar «Insertar» en la Revisión de un texto DICTADO: compara el texto que llegó del motor
+     * ([original], ya con las reglas de la Memoria) con el que se inserta ([final]) y anota las correcciones.
+     * Una corrección se vuelve regla solo a la segunda vez (en otro mensaje). También cuenta el uso de las reglas
+     * aprendidas que el motor necesitó ([crudo]: lo que oyó el motor, sin reglas). Sin los interruptores, nada.
+     * Quién llama ya comprobó que no es contraseña, campo sensible, modo privado ni teléfono bloqueado.
+     */
+    fun aprenderDeRevision(original: String, crudo: String, final: String, idioma: String): DiccionarioEscritura {
+        if (!personalizar || !sugerir || !aprender || !aprenderCorrecciones || idioma !in listOf("es", "en", "ambos")) return this
+        val conUsos = AprendizajeDictado.contarUsos(this, crudo, final, idioma)
+        return AprendizajeDictado.registrar(conUsos, AprendizajeDictado.pares(original, final), idioma)
     }
 
     /** Solo se llama al elegir una sugerencia ofrecida por el teclado y confirmar su inserción. */
@@ -171,6 +228,10 @@ internal data class DiccionarioEscritura(
 
     companion object {
         const val LIMITE = 250
+
+        /** 1.4.0 · Cómo se recuerda un término de fábrica quitado (sin acentos ni mayúsculas). */
+        fun claveFabrica(entrada: EntradaEscritura): String =
+            listOf(entrada.clase.name, entrada.idioma, entrada.origen.lowercase(Locale.ROOT), entrada.texto.lowercase(Locale.ROOT)).joinToString("|")
 
         // Palabras de enlace que el léxico no trae y que aparecen en casi cualquier frase.
         private val enlace by lazy {

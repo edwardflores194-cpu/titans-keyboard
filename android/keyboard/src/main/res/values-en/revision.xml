@@ -65,7 +65,7 @@
     <string name="tkr_ia_sin_cambios">The AI found nothing to fix (%1$s)</string>
     <string name="tkr_ia_demasiado">The AI changed too much · Kept the engine text</string>
     <string name="tkr_ia_fallo">The AI didn’t respond · Kept the engine text</string>
-    <string name="tkr_ia_tiempo">The AI took more than 15 seconds · Kept the engine text</string>
+    <string name="tkr_ia_tiempo">The AI took more than 18 seconds · Kept the engine text</string>
     <string name="tkr_ia_largo">Text too long to fix with AI (over 4,000 characters) · Kept the engine text</string>
     <string name="tkr_ia_privado">Looks like private data · Not sent to the AI · Review before inserting</string>
     <string name="tkr_ia_deshacer">Undo AI</string>

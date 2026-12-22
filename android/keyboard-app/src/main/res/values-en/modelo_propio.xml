@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.4.0 · On-device model: Qwen2.5-1.5B-Instruct with MediaPipe, optional download (not inside the APK). -->
+<resources>
+    <string name="tkm_info" formatted="false">An AI model that the keyboard downloads itself and runs inside the phone, without Google AICore, without internet and without keys. It corrects dictation (if it takes more than 10 s, the next one on the list is used; while it opens the first time, the next one answers), and works for AI and Translate with short texts (up to about 1,000 characters). It is downloaded separately: about 1.6 GB. While in use it takes about 2 GB of memory and it is released after 10 minutes without use. What you type or dictate never leaves the phone. If it fails, there isn’t enough free memory or it’s slow, the keyboard uses the next one on the list. It comes turned off.</string>
+    <string name="tkm_atribucion">Qwen2.5-1.5B-Instruct model (Alibaba Qwen), Apache-2.0 license, in the MediaPipe format by litert-community (huggingface.co/litert-community/Qwen2.5-1.5B-Instruct). Engine: Google MediaPipe LLM Inference (Apache-2.0).</string>
+    <string name="tkm_sin_memoria">This phone doesn’t have enough memory for the on-device model (8 GB or more is needed).</string>
+    <string name="tkm_usar">Use the on-device model</string>
+    <string name="tkm_descargar">Download</string>
+    <string name="tkm_seguir">Continue download</string>
+    <string name="tkm_cancelar">Cancel</string>
+    <string name="tkm_borrar">Delete</string>
+    <string name="tkm_estado_no">Not downloaded</string>
+    <string name="tkm_estado_pausa">Paused · %1$d %%</string>
+    <string name="tkm_estado_bajando">Downloading %1$d %%</string>
+    <string name="tkm_estado_comprobando">Checking the file %1$d %%</string>
+    <string name="tkm_estado_listo_uso">Ready · in use</string>
+    <string name="tkm_estado_listo_apagado">Ready · turned off</string>
+    <string name="tkm_estado_error">Error: %1$s</string>
+    <string name="tkm_error_red">the connection dropped. Tap “Continue download”.</string>
+    <string name="tkm_error_servidor">the server didn’t respond properly. Try again later.</string>
+    <string name="tkm_error_espacio">not enough space. %1$d MB free are needed.</string>
+    <string name="tkm_error_huella">the file isn’t the expected one and was deleted. Wait for a new keyboard version.</string>
+    <string name="tkm_seguro_encabezado">You’re about to download the on-device model.</string>
+    <string name="tkm_seguro_tamano">It’s about 1.6 GB from Hugging Face. It uses the internet only for this download.</string>
+    <string name="tkm_seguro_wifi">Wi-Fi is recommended: mobile data uses your plan.</string>
+    <string name="tkm_seguro_privado">Nothing of yours is sent: not what you type, not what you dictate, not your keys. When it finishes, the file’s fingerprint is checked; if it doesn’t match, it’s deleted.</string>
+    <string name="tkm_seguro_pantalla">Keep this screen open. If you leave, it pauses and continues when you come back.</string>
+    <string name="tkm_seguro_bateria">The battery is low or in saver mode: plug in the charger if you can.</string>
+    <string name="tkm_seguro_usar_privado">It corrects dictation, AI and Translate inside the phone: the text doesn’t leave it.</string>
+    <string name="tkm_seguro_usar_memoria">While in use it takes about 2 GB of memory and the phone may get a little warm. It is released after 10 minutes without use.</string>
+    <string name="tkm_seguro_usar_tiempo">It takes a few seconds to open: while it opens, the next one on the list answers. Once open, if dictation takes more than 10 s, the next one is used too.</string>
+    <string name="tkm_borrar_encabezado">You’re about to delete the on-device model.</string>
+    <string name="tkm_borrar_riesgo">It’s deleted from the phone (and anything partly downloaded). To use it again you need to download it again.</string>
+    <string name="tkm_borrado">The on-device model was deleted.</string>
+    <string name="tkm_borrar_ocupado">The on-device model is working. Wait a few seconds and try again.</string>
+    <string name="tkm_probar_info">“Test” uses three fixed sentences, never your text: it corrects one in Spanish, one in English and translates one from Spanish to English. It says how long it took to open the model and to respond, and how it went the last time from the keyboard.</string>
+    <string name="tkm_probando">Testing the on-device model… (the first time it takes a while to open)</string>
+    <string name="tkm_informe_carga">Opening the model: %1$s s</string>
+    <string name="tkm_teclado_nunca">you haven’t used it from the keyboard yet</string>
+</resources>

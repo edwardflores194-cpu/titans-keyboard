@@ -41,6 +41,9 @@ internal class ReconocedorSegmentado(
         return resultados
     }
 
+    /** 1.4.0: con el audio atrasado, no más de 2 tramos sin transcribir (la cola aguanta [COLA_MAXIMA]). */
+    override fun listoParaMas(): Boolean = cola.count { !it.texto.isDone } < 2
+
     companion object {
         const val EN_CURSO = "…"
         /**

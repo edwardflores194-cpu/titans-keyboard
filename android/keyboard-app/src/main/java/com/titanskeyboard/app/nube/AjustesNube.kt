@@ -142,12 +142,40 @@ class AjustesNube(private val cajon: Cajon) {
             cajon.guardar("voz_nombre", limpio.takeIf { it.isNotEmpty() && it != FormatoVoz.VOZ_FABRICA })
         }
 
+    /**
+     * 1.4.0, una sola vez: quien ya tenía claves o ChatGPT conectado y nunca reordenó la lista no
+     * queda con la IA del teléfono de primera: va al final. Una instalación nueva sin claves la deja de primera.
+     */
+    fun migrarTelefono(hayClavesOTokens: Boolean) {
+        if (cajon.leer("migrado_1_4_0") == "1") return
+        if (cajon.leer("orden") == null && hayClavesOTokens) {
+            // 1.4.0: sin el modelo propio en lo guardado: [orden] lo pone justo después de la IA del teléfono.
+            orden = ProveedorNube.ORDEN_FABRICA.filterNot { it == ProveedorNube.TELEFONO || it == ProveedorNube.MODELO_LOCAL } +
+                ProveedorNube.TELEFONO
+        }
+        cajon.guardar("migrado_1_4_0", "1")
+    }
+
     var orden: List<ProveedorNube>
         get() {
             val guardado = cajon.leer("orden")?.split(',')
                 ?.mapNotNull { nombre -> ProveedorNube.entries.find { it.name == nombre } }?.distinct().orEmpty()
             // Lo que falte (p. ej. un proveedor nuevo) va al final, en el orden de fábrica.
-            return guardado + ProveedorNube.ORDEN_FABRICA.filterNot { it in guardado }
+            // 1.4.0: salvo el modelo propio, que va justo después de la IA del teléfono (lugar 2 de fábrica); el resto
+            // del orden guardado no se toca. Si la IA del teléfono quedó al final (quien ya usaba Internet, ver
+            // [migrarTelefono]), el modelo propio va justo antes de ella: los dos del teléfono, después de Internet.
+            val faltan = ProveedorNube.ORDEN_FABRICA.filterNot { it in guardado }
+            val lista = (guardado + faltan.filterNot { it == ProveedorNube.MODELO_LOCAL }).toMutableList()
+            if (ProveedorNube.MODELO_LOCAL in faltan) {
+                val telefono = lista.indexOf(ProveedorNube.TELEFONO)
+                val lugar = when {
+                    telefono < 0 -> lista.size
+                    telefono == lista.lastIndex && telefono > 0 -> telefono
+                    else -> telefono + 1
+                }
+                lista.add(lugar, ProveedorNube.MODELO_LOCAL)
+            }
+            return lista
         }
         set(valor) = cajon.guardar("orden", valor.distinct().joinToString(",") { it.name })
 
@@ -161,11 +189,20 @@ class AjustesNube(private val cajon: Cajon) {
         orden = lista
     }
 
-    /** Interruptor propio de cada proveedor (encendido de fábrica; sin clave no se usa igual). */
-    fun activo(proveedor: ProveedorNube): Boolean = cajon.leer("activo_" + proveedor.name.lowercase()) != "0"
+    /**
+     * Interruptor propio de cada proveedor (encendido de fábrica; sin clave no se usa igual).
+     * 1.4.0: las dos IAs que corren en el teléfono (la de Android y el modelo propio) son nuevas y vienen APAGADAS de
+     * fábrica: solo «1» las enciende.
+     */
+    fun activo(proveedor: ProveedorNube): Boolean {
+        val guardado = cajon.leer("activo_" + proveedor.name.lowercase())
+        return if (!proveedor.porInternet) guardado == "1" else guardado != "0"
+    }
 
-    fun activar(proveedor: ProveedorNube, valor: Boolean) =
-        cajon.guardar("activo_" + proveedor.name.lowercase(), if (valor) null else "0")
+    fun activar(proveedor: ProveedorNube, valor: Boolean) = cajon.guardar(
+        "activo_" + proveedor.name.lowercase(),
+        if (!proveedor.porInternet) (if (valor) "1" else null) else (if (valor) null else "0"),
+    )
 
     fun modelo(proveedor: ProveedorNube): String =
         cajon.leer("modelo_" + proveedor.name.lowercase())?.takeIf { ProveedorNube.MODELO.matches(it) }
@@ -194,8 +231,19 @@ class AjustesNube(private val cajon: Cajon) {
      * entra en la lista: se salta sin gastar turno. La clave se lee aquí y solo vive en memoria mientras
      * dura el pedido.
      */
-    fun listos(claves: AlmacenClaves, planConectado: Boolean = false): List<ConfigProveedor> =
+    fun listos(
+        claves: AlmacenClaves, planConectado: Boolean = false, telefono: Boolean = false,
+        /** 1.4.0: el modelo propio entra solo si [local] (su interruptor, descargado y el pedido lo permite). */
+        local: Boolean = false,
+    ): List<ConfigProveedor> =
         orden.filter(::activo).mapNotNull { proveedor ->
+            if (proveedor == ProveedorNube.MODELO_LOCAL) {
+                return@mapNotNull if (local) ConfigProveedor(proveedor, "", proveedor.modeloFabrica) else null
+            }
+            // 1.4.0: la IA del teléfono no lleva clave; entra solo si [telefono] (su interruptor y el pedido lo permiten).
+            if (proveedor == ProveedorNube.TELEFONO) {
+                return@mapNotNull if (telefono) ConfigProveedor(proveedor, "", proveedor.modeloFabrica) else null
+            }
             if (proveedor == ProveedorNube.CHATGPT) {
                 return@mapNotNull if (planConectado) ConfigProveedor(proveedor, "", modelo(proveedor)) else null
             }
@@ -207,7 +255,8 @@ class AjustesNube(private val cajon: Cajon) {
 
     /** Sin leer claves: ¿hay algún proveedor encendido con clave guardada (o ChatGPT conectado)? */
     fun hayListos(claves: AlmacenClaves, planConectado: Boolean = false): Boolean = orden.any { proveedor ->
-        activo(proveedor) && if (proveedor == ProveedorNube.CHATGPT) planConectado else claves.hay(proveedor) &&
+        // 1.4.0: solo los de Internet (la IA del teléfono tiene su propia cuenta en NubeTeclado).
+        proveedor.porInternet && activo(proveedor) && if (proveedor == ProveedorNube.CHATGPT) planConectado else claves.hay(proveedor) &&
             proveedor.direccion(if (proveedor == ProveedorNube.CLOUDFLARE) cuentaCloudflare else null) != null
     }
 

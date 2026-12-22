@@ -17,11 +17,22 @@
         android:label="@string/tk_nombre"
         android:supportsRtl="true"
         android:theme="@style/TemaTitansKeyboard">
+        <!-- 1.4.0 · ML Kit (IA del teléfono) trae el envío de estadísticas de uso de Google (datatransport «cct»).
+             Se quita el registro de ese envío: sin él, esos datos se descartan en el teléfono (no llevan texto). -->
+        <service
+            android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
+            android:exported="false">
+            <meta-data
+                android:name="backend:com.google.android.datatransport.cct.CctBackendFactory"
+                tools:node="remove" />
+        </service>
         <service
             android:name="com.titanskeyboard.keyboard.TitansInputMethodService"
             android:label="@string/tka_ime_nombre"
             tools:replace="android:label" />
         <activity android:name=".LaboratorioActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <!-- 1.4.0 · «Voz para Escuchar» (escoger la voz local; sin permisos nuevos). -->
+        <activity android:name=".VozActivity" android:exported="false" />
         <!-- v0.2.3 · C2: «Escuchar con Titans» en el menú de texto seleccionado. Sin permisos nuevos. -->
         <activity
             android:name=".EscucharActivity"

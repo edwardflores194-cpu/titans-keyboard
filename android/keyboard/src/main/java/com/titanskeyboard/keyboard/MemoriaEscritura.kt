@@ -38,7 +38,8 @@ class MemoriaEscritura private constructor(private val app: android.app.Applicat
         espejo.contains(ESPEJO_SUGERIR) // 1.3.0: carga las preferencias aquí, fuera del hilo principal
         if (actual != null) return
         actual = try {
-            leer().also { fallo = false }
+            // 1.4.0: los términos de fábrica se ponen en memoria al leer; nunca se escriben en el archivo.
+            leer().copy(fabrica = TerminosDeFabrica.entradas()).also { fallo = false }
         } catch (_: Exception) {
             fallo = true
             null
@@ -94,6 +95,17 @@ class MemoriaEscritura private constructor(private val app: android.app.Applicat
         }
     }
 
+    /**
+     * 1.4.0 · «Aprender de mis correcciones del dictado»: lo llama la Revisión al insertar un texto dictado, solo
+     * si el teclado ya comprobó que el campo lo permite (no contraseña ni sensible, sin modo privado ni teléfono
+     * bloqueado). Con los interruptores apagados no se toca nada. Todo se queda en este archivo cifrado.
+     */
+    fun aprenderDeRevision(original: String, crudo: String, final: String, idioma: String) {
+        val estado = actual ?: return
+        if (!estado.personalizar || !estado.sugerir || !estado.aprender || !estado.aprenderCorrecciones) return
+        actualizar({ it.aprenderDeRevision(original, crudo, final, idioma) }) {}
+    }
+
     internal fun consultar(recibir: (DiccionarioEscritura?) -> Unit) {
         disco.execute {
             cargar()
@@ -131,7 +143,7 @@ class MemoriaEscritura private constructor(private val app: android.app.Applicat
             val resultado = try {
                 archivo.delete()
                 check(!archivo.baseFile.exists())
-                actual = DiccionarioEscritura()
+                actual = DiccionarioEscritura(fabrica = TerminosDeFabrica.entradas())
                 fallo = false
                 reflejar(DiccionarioEscritura())
                 almacen().deleteEntry(ALIAS)
@@ -167,12 +179,30 @@ class MemoriaEscritura private constructor(private val app: android.app.Applicat
                     objeto.getString("texto"),
                     objeto.getString("origen"),
                     objeto.getInt("usos"),
+                    objeto.optBoolean("aprendida", false),
                 ).also { require(it.valida()) }
             },
             sugerir = datos.getBoolean("sugerir"),
             aprender = datos.getBoolean("aprender"),
             corregir = datos.getBoolean("corregir"),
             personalizar = datos.getBoolean("personalizar"),
+            // 1.4.0: campos nuevos; un archivo de antes no los trae (valores de fábrica).
+            fabricaActiva = datos.optBoolean("fabricaActiva", true),
+            fabricaQuitadas = datos.optJSONArray("fabricaQuitadas")?.let { quitadas ->
+                require(quitadas.length() <= 1_000)
+                List(quitadas.length()) { quitadas.getString(it) }.toSet()
+            }.orEmpty(),
+            aprenderCorrecciones = datos.optBoolean("aprenderCorrecciones", false),
+            candidatas = datos.optJSONArray("candidatas")?.let { lista2 ->
+                require(lista2.length() <= AprendizajeDictado.TOPE_CANDIDATAS)
+                List(lista2.length()) { indice ->
+                    val objeto = lista2.getJSONObject(indice)
+                    CandidataCorreccion(
+                        objeto.getString("origen"), objeto.getString("texto"), objeto.getString("idioma"),
+                        objeto.getInt("veces"), objeto.getLong("orden"),
+                    )
+                }.filter { it.valida() }
+            }.orEmpty(),
         )
     }
 
@@ -184,7 +214,17 @@ class MemoriaEscritura private constructor(private val app: android.app.Applicat
                 .put("idioma", entrada.idioma)
                 .put("texto", entrada.texto)
                 .put("origen", entrada.origen)
-                .put("usos", entrada.usos))
+                .put("usos", entrada.usos)
+                .apply { if (entrada.aprendida) put("aprendida", true) })
+        }
+        val candidatas = JSONArray()
+        for (c in diccionario.candidatas) {
+            candidatas.put(JSONObject()
+                .put("origen", c.origen)
+                .put("texto", c.texto)
+                .put("idioma", c.idioma)
+                .put("veces", c.veces)
+                .put("orden", c.orden))
         }
         val claro = JSONObject()
             .put("entradas", entradas)
@@ -192,6 +232,10 @@ class MemoriaEscritura private constructor(private val app: android.app.Applicat
             .put("aprender", diccionario.aprender)
             .put("corregir", diccionario.corregir)
             .put("personalizar", diccionario.personalizar)
+            .put("fabricaActiva", diccionario.fabricaActiva)
+            .put("fabricaQuitadas", JSONArray(diccionario.fabricaQuitadas.toList()))
+            .put("aprenderCorrecciones", diccionario.aprenderCorrecciones)
+            .put("candidatas", candidatas)
             .toString().encodeToByteArray()
         val cifrador = Cipher.getInstance(CIFRADO)
         val cifrado = try {

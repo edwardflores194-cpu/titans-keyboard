@@ -12,7 +12,8 @@ import java.util.Locale
  *
  * Nunca sale: el audio, un campo de contraseña o sensible, el modo privado, el teléfono bloqueado, un texto
  * de más de [ReglasNube.MAXIMO] caracteres ni algo que parezca una clave o un dato privado (tarjeta, cuenta,
- * Seguro Social, códigos). Sin «Usar Internet» o sin ninguna clave ni ChatGPT, tampoco.
+ * Seguro Social, códigos). Sin «Usar Internet» o sin ninguna clave ni ChatGPT, tampoco, salvo que (1.4.0) la IA
+ * del teléfono esté lista: entonces el texto va solo a AICore del propio teléfono, sin red.
  */
 object CorreccionDictado {
     /** Más de este tanto de palabras cambiadas y la respuesta se descarta (se queda el texto del motor). */
@@ -28,8 +29,11 @@ object CorreccionDictado {
     /** Diferencia de letras que siempre se tolera (textos cortos: «reponuevo» → «repositorio nuevo»). */
     const val LETRAS_TOLERADAS = 12
 
-    /** Tiempo máximo esperando a la IA; después se queda el texto del motor. */
-    const val ESPERA_MS = 15_000L
+    /**
+     * Tiempo máximo esperando a la IA; después se queda el texto del motor. 1.4.0: 18 s (antes 15), para
+     * que tras los 10 s del modelo propio le queden sus 8 s completos al primer proveedor de Internet. «Insertar» no espera.
+     */
+    const val ESPERA_MS = 18_000L
 
     /** Por qué no salió el texto (para decirlo corto en la Revisión, o callar). */
     enum class Decision {

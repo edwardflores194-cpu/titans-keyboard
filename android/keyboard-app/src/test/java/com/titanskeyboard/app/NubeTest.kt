@@ -83,7 +83,11 @@ class NubeTest {
     )
 
     // Los de clave (ChatGPT va por inicio de sesión: tiene sus propias pruebas en PlanChatGptTest).
-    private val todos = ProveedorNube.ORDEN_FABRICA.filter { it != ProveedorNube.CHATGPT }.map(::config)
+    // 1.4.0: la IA del teléfono tampoco lleva clave (sus pruebas están en IaTelefonoTest).
+    // 1.4.0: sin el modelo propio (tiene su propia prueba, IaModeloLocalTest).
+    private val todos = ProveedorNube.ORDEN_FABRICA.filter {
+        it != ProveedorNube.CHATGPT && it != ProveedorNube.TELEFONO && it != ProveedorNube.MODELO_LOCAL
+    }.map(::config)
     private val mensajes = Mensajes("sistema", "Hola")
 
     // ---------- Cadena con salto automático ----------
@@ -173,8 +177,10 @@ class NubeTest {
         assertFalse(ajustes.vozMejorada)
         assertEquals(
             listOf(
-                ProveedorNube.GROQ, ProveedorNube.CLOUDFLARE, ProveedorNube.OPENROUTER, ProveedorNube.OLLAMA,
-                ProveedorNube.CHATGPT, ProveedorNube.GEMINI,
+                // 1.4.0: la IA del teléfono va primera en una instalación nueva.
+                // 1.4.0: el modelo propio, justo después (apagado de fábrica).
+                ProveedorNube.TELEFONO, ProveedorNube.MODELO_LOCAL, ProveedorNube.GROQ, ProveedorNube.CLOUDFLARE,
+                ProveedorNube.OPENROUTER, ProveedorNube.OLLAMA, ProveedorNube.CHATGPT, ProveedorNube.GEMINI,
             ),
             ajustes.orden,
         )
@@ -396,7 +402,9 @@ class NubeTest {
         val resultado = CadenaNube(red).pedir(listOf(sin), mensajes) as ResultadoCadena.Fallaron
         assertEquals(Motivo.SIN_CUENTA, resultado.motivos.single().second)
         assertTrue(red.intentos.isEmpty())
-        assertTrue(ProveedorNube.entries.all { (it.direccion("0123456789abcdef0123456789abcdef") ?: "").startsWith("https://") })
+        assertTrue(ProveedorNube.entries.filter { it.porInternet }.all { (it.direccion("0123456789abcdef0123456789abcdef") ?: "").startsWith("https://") })
+        // 1.4.0: la IA del teléfono no tiene dirección (nunca toca la red).
+        assertNull(ProveedorNube.TELEFONO.direccion(null))
     }
 
     @Test fun leeLaRespuestaDelModelo() {
@@ -617,7 +625,7 @@ class NubeTest {
             ProveedorNube.OLLAMA to "max_tokens",
             ProveedorNube.GEMINI to null,
         )
-        assertEquals(ProveedorNube.entries.toSet() - ProveedorNube.CHATGPT, esperados.keys)
+        assertEquals(ProveedorNube.entries.toSet() - ProveedorNube.CHATGPT - ProveedorNube.TELEFONO - ProveedorNube.MODELO_LOCAL, esperados.keys)
         // ChatGPT no arma un pedido de chat con clave: va por el plan.
         assertNull(FormatoChat.peticion(config(ProveedorNube.CHATGPT), mensajes))
         for ((p, campo) in esperados) {
@@ -727,10 +735,47 @@ class NubeTest {
         assertTrue(red.intentos.single().url.contains("ollama.com"))
         // Gemini sigue último de fábrica; el número de lugar está en la pantalla.
         assertEquals(ProveedorNube.GEMINI, AjustesNube(CajonMemoria()).orden.last())
+        // 1.4.0: «Subir» y «Bajar» (solo palabras) van en la fila fija de la tarjeta, visible aunque esté cerrada.
         val pantalla = File("src/main/java/com/titanskeyboard/app/InternetActivity.kt").readText()
-        assertTrue("tkn_posicion" in pantalla)
+        assertTrue("grupo.agregarFijo(fila)" in pantalla)
         val textos = File("src/main/res/values/internet.xml").readText()
-        assertTrue("↑ Subir" in textos && "↓ Bajar" in textos)
+        assertTrue(">Subir<" in textos && ">Bajar<" in textos)
+    }
+
+    /** 1.4.0: «Subir» y «Bajar» cambian el orden guardado, se conserva al reabrir y la cadena lo sigue. */
+    @Test fun moverGuardaElOrdenYLaCadenaLoUsa() {
+        val cajon = CajonMemoria()
+        val claves = AlmacenClaves(CifradorFalso(), CajonMemoria())
+        val ajustes = AjustesNube(cajon)
+        val fabrica = ajustes.orden
+        // El primero no sube y el último no baja: no cambia nada ni se guarda nada.
+        ajustes.mover(fabrica.first(), -1)
+        ajustes.mover(fabrica.last(), 1)
+        assertEquals(null, cajon.datos["orden"])
+        assertEquals(fabrica, ajustes.orden)
+        // Bajar la IA del teléfono dos lugares (1.4.0: el modelo propio está en el lugar 2 de fábrica) y subir Gemini uno.
+        ajustes.mover(ProveedorNube.TELEFONO, 2)
+        ajustes.mover(ProveedorNube.GEMINI, -1)
+        val esperado = listOf(
+            ProveedorNube.MODELO_LOCAL, ProveedorNube.GROQ, ProveedorNube.TELEFONO, ProveedorNube.CLOUDFLARE, ProveedorNube.OPENROUTER, ProveedorNube.OLLAMA,
+            ProveedorNube.GEMINI, ProveedorNube.CHATGPT,
+        )
+        assertEquals(esperado, ajustes.orden)
+        // Otra instancia con el mismo archivo (la app reabierta o el teclado) lee el mismo orden.
+        assertEquals(esperado, AjustesNube(cajon).orden)
+        // La migración de la 1.4.0 ya no lo toca (hay orden guardado).
+        AjustesNube(cajon).migrarTelefono(true)
+        assertEquals(esperado, AjustesNube(cajon).orden)
+        // La lista que usa la cadena sigue el orden guardado.
+        claves.guardar(ProveedorNube.GEMINI, claveFalsa)
+        claves.guardar(ProveedorNube.GROQ, claveFalsa)
+        ajustes.activar(ProveedorNube.TELEFONO, true) // 1.4.0: apagada de fábrica
+        assertEquals(
+            listOf(ProveedorNube.GROQ, ProveedorNube.TELEFONO, ProveedorNube.GEMINI, ProveedorNube.CHATGPT),
+            AjustesNube(cajon).listos(claves, planConectado = true, telefono = true).map { it.proveedor },
+        )
+        ajustes.mover(ProveedorNube.GEMINI, -10)
+        assertEquals(ProveedorNube.GEMINI, AjustesNube(cajon).listos(claves, planConectado = true, telefono = true).first().proveedor)
     }
 
     /** Ningún texto puede volver a decir que Internet viene apagado de fábrica (ya no es verdad). */

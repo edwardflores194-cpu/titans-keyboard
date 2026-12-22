@@ -65,7 +65,7 @@
     <string name="tkr_ia_sin_cambios">La IA no encontró nada que corregir (%1$s)</string>
     <string name="tkr_ia_demasiado">La IA cambió demasiado · Se quedó el texto del motor</string>
     <string name="tkr_ia_fallo">La IA no respondió · Se quedó el texto del motor</string>
-    <string name="tkr_ia_tiempo">La IA tardó más de 15 segundos · Se quedó el texto del motor</string>
+    <string name="tkr_ia_tiempo">La IA tardó más de 18 segundos · Se quedó el texto del motor</string>
     <string name="tkr_ia_largo">Texto muy largo para corregir con IA (más de 4.000 caracteres) · Se quedó el texto del motor</string>
     <string name="tkr_ia_privado">Parece un dato privado · No se envió a la IA · Revisa antes de insertar</string>
     <string name="tkr_ia_deshacer">Deshacer IA</string>

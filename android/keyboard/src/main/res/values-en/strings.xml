@@ -7,6 +7,7 @@
     <string name="tk_permiso_info">The microphone is only used when you tap Dictate. This test recognizes Spanish on the phone.</string>
     <string name="tk_permiso_ok">Microphone allowed</string>
     <string name="tk_dictar">Dictate</string>
+    <string name="tk_dictar_traducir">Dictate the text to translate</string>
     <string name="tk_detener">Stop</string>
     <string name="tk_cancelar">Cancel</string>
     <string name="tk_insertar">Insert</string>
@@ -15,6 +16,7 @@
     <string name="tk_grabando">Recording · Spanish</string>
     <string name="tk_grabando_directo">Recording · Direct</string>
     <string name="tk_grabando_revision">Recording · With review</string>
+    <string name="tk_motor_cargando">I’m listening; the engine is loading…</string>
     <string name="tk_dictado_volver_final">Back to the end</string>
     <string name="tk_dictado_cursor_fuera">Recording · Cursor is out of view in the app.</string>
     <string name="tk_dictado_liberando">Releasing the microphone…</string>
@@ -48,6 +50,7 @@
     <string name="tk_fallo_canary_y_whisper">Canary couldn’t open and its backup, Whisper, couldn’t either. Close other apps or choose another engine in Settings → On-device engine.</string>
     <string name="tk_fallo_vosk_pagina">Vosk doesn’t work on this phone because it uses 16 KiB memory pages. Choose Whisper in Settings → On-device engine.</string>
     <string name="tk_fallo_motor_ocupado">The previous engine is still closing. Wait a few seconds and dictate again.</string>
+    <string name="tk_fallo_motor_tarda">The dictation engine took too long to load. Dictate again or choose another engine in Settings.</string>
     <string name="tk_idioma">Change language</string>
     <string name="tk_cursor_atras">Move cursor left</string>
     <string name="tk_cursor_adelante">Move cursor right</string>
@@ -124,4 +127,28 @@
     <!-- v1.0.3 · Corrector de palabras -->
     <string name="tk_corrector">Correct misspelled words</string>
     <string name="tk_corrector_info">No Internet and no AI: the closest word shows first in the bar and, when the keyboard is very sure, it is replaced when you press space. One backspace right after puts back what you typed. Never in passwords, email addresses, links or proper names.</string>
+    <!-- 1.4.0 · Pantalla Traducir -->
+    <string name="tk_trad_corregir">Correct</string>
+    <string name="tk_trad_ingles">English</string>
+    <string name="tk_trad_espanol">Spanish</string>
+    <string name="tk_trad_ingles_desc">Translate to English</string>
+    <string name="tk_trad_espanol_desc">Translate to Spanish</string>
+    <string name="tk_trad_elige">Tap Correct, then the language you want</string>
+    <string name="tk_trad_vacio">Tap the microphone or type the text you want to translate</string>
+    <string name="tk_trad_dictado_listo">Ready in %1$s · Check it, tap Correct, then the language</string>
+    <string name="tk_trad_sin_voz">Nothing was heard · Tap the microphone again or type</string>
+    <string name="tk_trad_corrigiendo">Correcting in %1$s with AI…</string>
+    <string name="tk_trad_corregido_telefono">Corrected on the phone, without AI: only punctuation and capitals · Now tap the language</string>
+    <string name="tk_trad_traduciendo_ia">Translating to %1$s with AI…</string>
+    <string name="tk_trad_traduciendo_telefono">Translating to %1$s on the phone, without internet…</string>
+    <string name="tk_trad_hecho_telefono">Translated on the phone, without internet</string>
+    <string name="tk_trad_nombre_es">Spanish</string>
+    <string name="tk_trad_nombre_en">English</string>
+    <!-- 1.4.0 · Voz -->
+    <string name="tk_voz_falta_es">No Spanish voice is installed</string>
+    <string name="tk_voz_falta_en">No English voice is installed</string>
+    <string name="tk_voz_instalar">Install voice</string>
+    <!-- 1.4.0 · Traducir e IA del teléfono -->
+    <string name="tk_trad_privado">Looks like private data: translated on the phone, without AI</string>
+    <string name="tk_ia_revision_telefono">Review · Phone AI</string>
 </resources>

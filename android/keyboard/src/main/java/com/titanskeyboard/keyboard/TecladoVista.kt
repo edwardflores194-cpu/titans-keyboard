@@ -249,6 +249,16 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
         accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         setPadding(dp(6), dp(3), dp(6), dp(3))
     }
+    /** 1.4.0 · «Instalar voz»: junto al aviso de que falta la voz para Escuchar (abre la pantalla de Android). */
+    private val instalarVoz = Button(contexto).apply {
+        setText(R.string.tk_voz_instalar)
+        isAllCaps = false
+        textSize = 14f
+        setTextColor(DORADO)
+        setPadding(dp(10), 0, dp(10), 0)
+        visibility = View.GONE
+        setOnClickListener { VozInstalada.abrirInstalar(context) }
+    }
     private val ondaDictado = OndaDictado(contexto)
     private val tiempoDictado = Chronometer(contexto).apply {
         setTextColor(BLANCO)
@@ -352,6 +362,7 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
         panel.addView(barrita, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(ALTO_BARRITA_DP)))
         panel.addView(barra)
         panel.addView(estado)
+        panel.addView(instalarVoz, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, dp(44)))
         panel.addView(medidor)
         panel.addView(vistaPrevia)
         panel.addView(visorDictado)
@@ -928,10 +939,16 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
                 alpha = if (isEnabled) 1f else .4f
             }
         }
+        // 1.4.0 · En la pantalla Traducir el micrófono sigue encendido: dicta hacia el panel (ya no hay botón «Hablar»).
+        val dictarTraduciendo = esRevision && FlujoTraducir.microfonoEnRevision(revision.modoTraducir, ime.revisionPermitida())
         cadaHerramienta(AccionTeclado.DICTAR) {
             configurarIcono(if (capturando) R.drawable.tk_ic_detener else R.drawable.tk_ic_dictar,
-                if (capturando) R.string.tk_detener else R.string.tk_dictar)
-            isEnabled = !protegido && !privadoManual && !borrador && !esRevision && !liberando &&
+                when {
+                    capturando -> R.string.tk_detener
+                    dictarTraduciendo -> R.string.tk_dictar_traducir
+                    else -> R.string.tk_dictar
+                })
+            isEnabled = !protegido && !privadoManual && !borrador && (!esRevision || dictarTraduciendo) && !liberando &&
                 fase != SesionDictado.Estado.FINALIZANDO && !enLectura
             alpha = if (isEnabled) 1f else .45f
         }
@@ -948,6 +965,7 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
             fase == SesionDictado.Estado.GRABANDO -> when {
                 !avanzado -> R.string.tk_grabando
                 cursorFuera -> R.string.tk_dictado_cursor_fuera
+                ime.motorCargando -> R.string.tk_motor_cargando
                 sesion.modoActivo == ModoDictado.DIRECTO -> R.string.tk_grabando_directo
                 else -> R.string.tk_grabando_revision
             }
@@ -956,6 +974,7 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
             else -> null
         }
         estado.visibility = if (mensaje == null || enCaptura || enLectura) GONE else VISIBLE
+        instalarVoz.visibility = if (estado.visibility == VISIBLE && mensaje in VozInstalada.AVISOS) VISIBLE else GONE
         if (enCaptura) {
             val estadoVoz = when {
                 finalizando -> EstadoVoz.TRANSCRIBIENDO

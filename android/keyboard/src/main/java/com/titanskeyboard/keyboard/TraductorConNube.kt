@@ -41,7 +41,7 @@ internal class TraductorConNube(
             } else {
                 // Fallaron todos: la traducción local de siempre, con el aviso de que no hubo respuesta.
                 local.traducir(texto, origen, false) { resultado ->
-                    if (mio == turno) alTerminar(resultado.copy(aviso = SIN_RESPUESTA + resultado.aviso))
+                    if (mio == turno) alTerminar(resultado.copy(aviso = sinRespuesta(nube.internetListo()) + resultado.aviso))
                 }
             }
         }
@@ -55,7 +55,17 @@ internal class TraductorConNube(
     }
 
     companion object {
-        val SIN_RESPUESTA get() = Interfaz.t("Internet no respondió · Se usó lo local · ", "The internet didn’t respond · Used on-device · ")
+        val SIN_RESPUESTA get() = sinRespuesta(true)
+
+        /**
+         * 1.4.0: quién no respondió. Con Internet en la lista, «ninguna IA» (puede haber fallado
+         * también el teléfono); sin Internet, solo pudo ser la IA del teléfono.
+         */
+        fun sinRespuesta(conInternet: Boolean) = if (conInternet) {
+            Interfaz.t("Ninguna IA respondió · Se usó la traducción del teléfono · ", "No AI responded · Used on-device translation · ")
+        } else {
+            Interfaz.t("La IA del teléfono no respondió · Se usó la traducción del teléfono · ", "The phone AI didn’t respond · Used on-device translation · ")
+        }
         fun avisoNube(proveedor: String) = Interfaz.t("Traducido con $proveedor · Revisa los nombres", "Translated with $proveedor · Check the names")
         fun avisoCifras(proveedor: String) =
             Interfaz.t("Traducido con $proveedor · Ojo: cambió una cifra o un enlace, revísalo", "Translated with $proveedor · Heads up: a number or link changed, check it")

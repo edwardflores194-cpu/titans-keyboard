@@ -122,6 +122,21 @@ class ParakeetDescargaTest {
         assertFalse(ReglasDescarga.redireccionPermitida("no es una dirección"))
     }
 
+    @Test fun alVolverSoloSigueSolaSiSePidioYLaRedNoEsMedida() {
+        fun sigue(
+            pedida: Boolean = true, trabajando: Boolean = false, listo: Boolean = false,
+            error: MotivoDescarga? = null, medida: Boolean = false,
+        ) = ReglasDescarga.sigueSola(pedida, trabajando, listo, error, medida)
+        assertTrue(sigue())
+        assertTrue(sigue(error = MotivoDescarga.RED))
+        assertFalse("con datos del celular no sigue sola", sigue(medida = true))
+        assertFalse(sigue(error = MotivoDescarga.RED, medida = true))
+        assertFalse(sigue(pedida = false))
+        assertFalse(sigue(trabajando = true))
+        assertFalse(sigue(listo = true))
+        for (m in listOf(MotivoDescarga.SERVIDOR, MotivoDescarga.ESPACIO, MotivoDescarga.HUELLA)) assertFalse(sigue(error = m))
+    }
+
     @Test fun lasHuellasFijadasTienenElFormatoCorrecto() {
         for (edicion in ModeloParakeet.EDICIONES) {
             assertTrue(edicion.paqueteSha256.matches(Regex("[0-9a-f]{64}")))

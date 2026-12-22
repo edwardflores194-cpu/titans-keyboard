@@ -246,8 +246,11 @@ class PreferenciasActivity : PantallaTeclado() {
         super.onStart()
         val gestor = app?.parakeet ?: return
         gestor.refrescar()
-        if (descargaPedida() && !gestor.estado.trabajando && gestor.estado !is EstadoParakeet.Listo &&
-            (gestor.estado as? EstadoParakeet.Error)?.motivo.let { it == null || it == MotivoDescarga.RED }
+        val estado = gestor.estado
+        if (ReglasDescarga.sigueSola(
+                descargaPedida(), estado.trabajando, estado is EstadoParakeet.Listo,
+                (estado as? EstadoParakeet.Error)?.motivo, ReglasDescarga.redMedida(this),
+            )
         ) gestor.descargar()
     }
 

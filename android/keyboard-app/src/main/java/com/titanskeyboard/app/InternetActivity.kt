@@ -130,8 +130,11 @@ class InternetActivity : PantallaTeclado() {
         super.onStart()
         val gestor = app.modeloPropio
         gestor.refrescar()
-        if (descargaPropioPedida() && !gestor.estado.trabajando && gestor.estado !is EstadoModeloPropio.Listo &&
-            (gestor.estado as? EstadoModeloPropio.Error)?.motivo.let { it == null || it == MotivoDescarga.RED }
+        val estado = gestor.estado
+        if (ReglasDescarga.sigueSola(
+                descargaPropioPedida(), estado.trabajando, estado is EstadoModeloPropio.Listo,
+                (estado as? EstadoModeloPropio.Error)?.motivo, ReglasDescarga.redMedida(this),
+            )
         ) gestor.descargar()
     }
 

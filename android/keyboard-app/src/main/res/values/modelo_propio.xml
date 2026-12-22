@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 1.4.0 · Modelo propio del teléfono: Qwen2.5-1.5B-Instruct con MediaPipe, descarga opcional (no va dentro de la APK). -->
 <resources>
-    <string name="tkm_info" formatted="false">Un modelo de IA que baja el propio teclado y corre dentro del teléfono, sin Google AICore, sin Internet y sin claves. Corrige el dictado (si tarda más de 10 s, pasa al siguiente de la lista; mientras se abre, la primera vez, responde el siguiente), y sirve para IA y Traducir con textos cortos (hasta unos 1.000 caracteres). Se descarga aparte: unos 1,6 GB. Al usarlo ocupa unos 2 GB de memoria y se suelta solo tras 10 minutos sin uso. Lo que escribes o dictas nunca sale del teléfono. Si falla, no hay memoria libre o tarda, el teclado usa el siguiente de la lista. Viene apagado.</string>
+    <string name="tkm_info" formatted="false">Un modelo de IA que baja el propio teclado y corre dentro del teléfono, sin Google AICore, sin Internet y sin claves. Corrige el dictado (si tarda más de 10 s, pasa al siguiente de la lista; mientras se abre, la primera vez, responde el siguiente), y sirve para IA y Traducir con textos cortos (hasta unos 1.000 caracteres). Se descarga aparte: unos 1,6 GB. Al usarlo ocupa unos 2 GB de memoria y se suelta solo tras 10 minutos sin uso. Lo que contesta este modelo no sale del teléfono. Si se está abriendo, falla, tarda o no hay memoria libre, el teclado usa el siguiente de la lista: si ese es de Internet, el texto va a él. Para que nunca salga, apaga «Usar Internet». Viene apagado.</string>
     <string name="tkm_atribucion">Modelo Qwen2.5-1.5B-Instruct (Alibaba Qwen), licencia Apache-2.0, en el formato de MediaPipe de litert-community (huggingface.co/litert-community/Qwen2.5-1.5B-Instruct). Motor: MediaPipe LLM Inference de Google (Apache-2.0).</string>
     <string name="tkm_sin_memoria">Este teléfono no tiene memoria suficiente para el modelo propio (hacen falta 8 GB o más).</string>
     <string name="tkm_usar">Usar el modelo propio</string>
@@ -24,9 +24,9 @@
     <string name="tkm_seguro_tamano">Son unos 1,6 GB desde Hugging Face. Usa Internet solo para esta descarga.</string>
     <string name="tkm_seguro_wifi">Se recomienda Wi-Fi: con datos del celular gasta tu plan.</string>
     <string name="tkm_seguro_privado">No se envía nada tuyo: ni lo que escribes, ni lo que dictas, ni tus claves. Al terminar se comprueba la huella del archivo; si no coincide, se borra.</string>
-    <string name="tkm_seguro_pantalla">Deja esta pantalla abierta. Si sales, se pausa y sigue al volver.</string>
+    <string name="tkm_seguro_pantalla">Deja esta pantalla abierta. Si sales, se pausa; al volver sigue sola solo con Wi-Fi.</string>
     <string name="tkm_seguro_bateria">La batería está baja o en ahorro: si puedes, conecta el cargador.</string>
-    <string name="tkm_seguro_usar_privado">Corrige el dictado, IA y Traducir dentro del teléfono: el texto no sale.</string>
+    <string name="tkm_seguro_usar_privado">Corrige el dictado, IA y Traducir dentro del teléfono. Si contesta otra IA de tu lista que use Internet, ese texto sí sale; para que nunca salga, apaga «Usar Internet».</string>
     <string name="tkm_seguro_usar_memoria">Al usarlo ocupa unos 2 GB de memoria y el teléfono puede calentarse un poco. Se suelta solo tras 10 minutos sin uso.</string>
     <string name="tkm_seguro_usar_tiempo">Tarda unos segundos en abrir: mientras se abre, responde el siguiente de la lista. Ya abierto, si tarda más de 10 s en el dictado, también pasa al siguiente.</string>
     <string name="tkm_borrar_encabezado">Vas a borrar el modelo propio.</string>

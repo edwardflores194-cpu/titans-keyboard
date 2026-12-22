@@ -3,6 +3,8 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- v0.2.5: IA y Traducir (solo con una clave o ChatGPT conectado). v0.2.6: «Voz mejorada» (apagada de fábrica) y el regreso local de ChatGPT (127.0.0.1, sin permisos nuevos). Solo HTTPS. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 1.4.0: saber si la red es de uso medido, para que una descarga en pausa no siga sola con datos del celular. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <queries>
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
@@ -26,6 +28,18 @@
                 android:name="backend:com.google.android.datatransport.cct.CctBackendFactory"
                 tools:node="remove" />
         </service>
+        <!-- 1.4.0 · ML Kit arrastra emoji2, que al abrir la app le pide a los servicios de Google una fuente de emojis.
+             El teclado no la usa: se quita ese arranque. -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:ignore="MissingClass"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.emoji2.text.EmojiCompatInitializer"
+                tools:node="remove" />
+        </provider>
         <service
             android:name="com.titanskeyboard.keyboard.TitansInputMethodService"
             android:label="@string/tka_ime_nombre"

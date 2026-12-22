@@ -20,6 +20,26 @@ import org.junit.rules.TemporaryFolder
 
 /** 1.4.0 · Descarga y comprobación del modelo propio (sin red: un servidor de mentira en memoria). */
 class ModeloPropioTest {
+    /** El siguiente de la lista puede ser de Internet: los textos lo dicen y no prometen que «nunca sale». */
+    @Test fun losTextosDicenQueElSiguienteDeLaListaPuedeUsarInternet() {
+        for ((carpeta, interruptor) in listOf("values" to "«Usar Internet»", "values-es" to "«Usar Internet»", "values-en" to "“Use internet”")) {
+            val lineas = File("src/main/res/$carpeta/modelo_propio.xml").readLines() + File("src/main/res/$carpeta/strings.xml").readLines()
+            for (clave in listOf("tkm_info", "tkm_seguro_usar_privado", "tk_nano_info")) {
+                val texto = lineas.single { "name=\"$clave\"" in it }
+                assertTrue("$carpeta/$clave", interruptor in texto)
+                assertFalse("$carpeta/$clave", "never leaves the phone" in texto || "nunca sale del teléfono" in texto)
+            }
+        }
+    }
+
+    /** Lo que ML Kit arrastra y la app quita: el envío de estadísticas y la fuente de emojis de los servicios de Google. */
+    @Test fun elManifiestoQuitaLasEstadisticasYLaFuenteDeEmojis() {
+        val manifiesto = File("src/main/AndroidManifest.xml").readText()
+        for (nombre in listOf("backend:com.google.android.datatransport.cct.CctBackendFactory", "androidx.emoji2.text.EmojiCompatInitializer")) {
+            assertTrue(nombre, Regex(Regex.escape(nombre) + "\"\\s+tools:node=\"remove\"").containsMatchIn(manifiesto))
+        }
+    }
+
     @get:Rule val temporal = TemporaryFolder()
 
     private val datos = ByteArray(300_000).also { java.util.Random(56).nextBytes(it) }

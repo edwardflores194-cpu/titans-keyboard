@@ -36,7 +36,9 @@ class EscucharTitansTest {
         assertEquals(
             // 1.3.0: más los tres del oído vivo de la guía (servicio en primer plano de micrófono y su notificación).
             sortedSetOf("android.permission.INTERNET", "android.permission.RECORD_AUDIO", "android.permission.VIBRATE",
-                "android.permission.FOREGROUND_SERVICE", "android.permission.FOREGROUND_SERVICE_MICROPHONE", "android.permission.POST_NOTIFICATIONS"), permisos,
+                "android.permission.FOREGROUND_SERVICE", "android.permission.FOREGROUND_SERVICE_MICROPHONE", "android.permission.POST_NOTIFICATIONS",
+                // 1.4.0: ya lo traía ML Kit; ahora también lo usa la app (red de uso medido) y se declara a la vista.
+                "android.permission.ACCESS_NETWORK_STATE"), permisos,
         )
         assertFalse(teclado.contains("INTERNET"))
         assertTrue(app.contains("""android:usesCleartextTraffic="false""""))

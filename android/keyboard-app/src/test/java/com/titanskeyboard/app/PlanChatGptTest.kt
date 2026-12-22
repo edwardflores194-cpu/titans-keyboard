@@ -466,7 +466,9 @@ class PlanChatGptTest {
         // Sin permisos nuevos: el servidor local de ChatGPT solo usa INTERNET, que ya estaba.
         // 1.3.0: los únicos nuevos son los del oído vivo de la guía (servicio en primer plano de micrófono y su aviso).
         assertEquals(setOf("android.permission.RECORD_AUDIO", "android.permission.INTERNET", "android.permission.VIBRATE",
-            "android.permission.FOREGROUND_SERVICE", "android.permission.FOREGROUND_SERVICE_MICROPHONE", "android.permission.POST_NOTIFICATIONS"), permisos)
+            "android.permission.FOREGROUND_SERVICE", "android.permission.FOREGROUND_SERVICE_MICROPHONE", "android.permission.POST_NOTIFICATIONS",
+            // 1.4.0: ya lo traía ML Kit; ahora también lo usa la app (red de uso medido) y se declara a la vista.
+            "android.permission.ACCESS_NETWORK_STATE"), permisos)
         assertTrue("""android:usesCleartextTraffic="false"""" in manifiesto)
     }
 

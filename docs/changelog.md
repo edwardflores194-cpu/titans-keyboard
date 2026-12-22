@@ -11,13 +11,13 @@ This is a **beta**. Read "Less tested" below before relying on the new parts.
 **Dictation**
 - The microphone opens first and the speech engine loads while you are already talking, so the first words are not lost. Finishing before the engine has loaded now waits for it and gives you the text.
 - *Detect language when dictating* (new, off): decides between Spanish and English from the first two seconds and tells Canary. If it is not sure, the keyboard language is used. Decided once per dictation; only with Canary.
-- *Parakeet* (new, optional download of about 490 MB, about 670 MB on the phone): NVIDIA Parakeet TDT 0.6B v3 for Spanish and English. Needs a phone with 8 GB of memory or more. The download can be paused and resumed and is checked by SHA-256. If there is not enough free memory, dictation uses the usual engine and says so.
-- *Learn from my dictation corrections* (new, off; turning it on shows an "Are you sure?" window): if you fix the same misheard word twice in the Review, it becomes a rule. Everything is encrypted on the phone and can be deleted in *Memory*. The rules apply if *Apply my corrections automatically when dictating* is on.
+- *Parakeet* (new, optional download of about 490 MB, about 670 MB on the phone): NVIDIA Parakeet TDT 0.6B v3 for Spanish and English. Needs a phone with 8 GB of memory or more. The download can be paused and resumed and is checked by SHA-256; if you leave the screen, it only continues by itself on a connection that is not metered. If there is not enough free memory, dictation uses the usual engine and says so.
+- *Learn from my dictation corrections* (new, off; turning it on shows an "Are you sure?" window): if you fix the same misheard word twice in the Review, it becomes a rule. A change made by *Fix dictation with AI* that you insert counts too. Everything is encrypted on the phone and can be deleted in *Memory*. The rules apply if *Apply my corrections automatically when dictating* is on.
 
 **AI inside the phone** (new, off)
 - *Phone AI*: Gemini Nano through Google's AICore, on phones that have it. A folded *Google details (AICore)* section shows the raw state and the last Android error code.
 - *On-device model*: Qwen2.5-1.5B-Instruct run by MediaPipe, an optional download of about 1.6 GB checked by SHA-256. Needs a phone with 8 GB of memory or more; it takes about 2 GB of memory while in use and is released after 10 minutes without use or when memory runs low.
-- Both can answer *AI*, *Translate* and *Fix dictation with AI* without internet. If one fails or takes too long, the next one on your list is used. They are not used for the spell checker or the Screen guide.
+- Both can answer *AI*, *Translate* and *Fix dictation with AI* without internet. If one fails, is still opening or takes too long, the next one on your list is used; if that one is an internet provider, the text goes to it. They are not used for the spell checker or the Screen guide.
 - Broken letters such as "usÃ³" in an AI answer are repaired to "usó"; an answer that cannot be repaired is discarded and the next AI is used.
 
 **Translate and AI list**
@@ -29,7 +29,7 @@ This is a **beta**. Read "Less tested" below before relying on the new parts.
 - *Voice for Listen*: choose the phone voice for Spanish and for English, with a sample and an *Install voice* button. Without a choice, Android's system voice for that language is used (before, the first one in alphabetical order).
 
 **Permissions and size**
-- New permissions, both added by Google's ML Kit library for *Phone AI*: `com.google.android.apps.aicore.service.BIND_SERVICE` and `ACCESS_NETWORK_STATE`. The component ML Kit uses to send usage statistics to Google is removed (see PRIVACY.md).
+- New permissions: `com.google.android.apps.aicore.service.BIND_SERVICE` (added by Google's ML Kit library for *Phone AI*) and `ACCESS_NETWORK_STATE` (ML Kit, and to avoid resuming a model download on mobile data). The component ML Kit uses to send usage statistics to Google is removed (see PRIVACY.md).
 - The APK grows by about 36 MB, mostly the MediaPipe engine.
 
 **Less tested in this beta**

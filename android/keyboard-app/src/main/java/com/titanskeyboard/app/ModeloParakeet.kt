@@ -264,6 +264,21 @@ internal object ReglasDescarga {
         return plan
     }
 
+    /**
+     * 1.4.0 · Al volver a la pantalla, ¿la descarga sigue sola? Solo si la persona la pidió y la pausa no fue por un
+     * error que no sea de red, y nunca con una conexión de uso medido (datos del celular): ahí se queda en pausa y
+     * «Seguir descargando» vuelve a pasar por la ventana «¿Seguro?», que avisa del gasto.
+     */
+    fun sigueSola(pedida: Boolean, trabajando: Boolean, listo: Boolean, error: MotivoDescarga?, medida: Boolean): Boolean =
+        pedida && !trabajando && !listo && (error == null || error == MotivoDescarga.RED) && !medida
+
+    /** ¿La red de ahora es de uso medido? Si no se puede saber, se trata como medida (no baja nada sola). */
+    fun redMedida(contexto: Context): Boolean = try {
+        contexto.getSystemService(android.net.ConnectivityManager::class.java).isActiveNetworkMetered
+    } catch (_: RuntimeException) {
+        true
+    }
+
     /** Porcentaje (0–100) de lo bajado. */
     fun porcentaje(bajado: Long, total: Long): Int = if (total <= 0) 0 else (bajado * 100 / total).toInt().coerceIn(0, 100)
 }

@@ -25,7 +25,7 @@
     <string name="tkp_seguro_tamano">Son unos 490 MB desde GitHub (ocupa unos 670 MB al terminar). Usa Internet solo para esta descarga.</string>
     <string name="tkp_seguro_wifi">Se recomienda Wi-Fi: con datos del celular gasta tu plan.</string>
     <string name="tkp_seguro_privado">No se envía nada tuyo: ni lo que escribes, ni lo que dictas, ni tus claves. Es aparte de «Usar Internet» de la IA.</string>
-    <string name="tkp_seguro_pantalla">Deja esta pantalla abierta. Si sales, se pausa y sigue al volver.</string>
+    <string name="tkp_seguro_pantalla">Deja esta pantalla abierta. Si sales, se pausa; al volver sigue sola solo con Wi-Fi.</string>
     <string name="tkp_seguro_bateria">La batería está baja o en ahorro: si puedes, conecta el cargador.</string>
     <string name="tkp_borrar_encabezado">Vas a borrar Parakeet.</string>
     <string name="tkp_borrar_riesgo">Se borra del teléfono (y lo que se haya bajado). Para usarlo otra vez hay que descargarlo de nuevo. El dictado vuelve a Canary.</string>

@@ -74,7 +74,7 @@ TITANS_KEYSTORE=/secure/titans-release.jks TITANS_KEYSTORE_PASS=… TITANS_KEY_A
 apksigner verify --print-certs keyboard-app/build/outputs/apk/release/keyboard-app-release.apk
 ```
 
-If any variable is missing, `assembleRelease` fails before building. It never falls back to a debug key. Keep the release key and its passwords backed up safely: an app signed with a different key cannot be installed over this one.
+If any variable is missing, `assembleRelease` fails before building. It never falls back to a debug key. To get an **unsigned** APK on purpose (for example, to build on one machine and sign on another), skip that check with `-x :keyboard-app:comprobarFirmaLanzamiento`; the output is `keyboard-app-release-unsigned.apk`, already zip-aligned, and Android will not install it until you sign it with `apksigner` as shown below. Keep the release key and its passwords backed up safely: an app signed with a different key cannot be installed over this one.
 
 ### Re-signing a debug build with the release key
 

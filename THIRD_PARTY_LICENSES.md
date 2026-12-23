@@ -2,7 +2,7 @@
 
 Titans Keyboard's own source code is MIT ([LICENSE](LICENSE)). The MIT license covers only that code. The components below keep their own licenses; for example, the word lists in `android/keyboard/src/main/assets/diccionario/` are CC BY-SA 4.0. "Repo" = stored in this Git repository. "APK" = packaged inside the app built from it. Large models are **not** stored in the repository; `android/scripts/` downloads them from the official sources and Gradle checks their SHA-256.
 
-Checked on 17 December 2026; the components added in 1.4.0, on 21 December 2026 (licenses taken from each Maven POM unless the note says otherwise). "SIN VERIFICAR" (not verified) marks anything that could not be confirmed from a primary source.
+Version 1.5.0 adds no third-party libraries, models or data. Checked on 17 December 2026; the components added in 1.4.0, on 21 December 2026 (licenses taken from each Maven POM unless the note says otherwise). "SIN VERIFICAR" (not verified) marks anything that could not be confirmed from a primary source.
 
 | Component | Version | License | Source | Repo? | APK? | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -30,6 +30,11 @@ Checked on 17 December 2026; the components added in 1.4.0, on 21 December 2026 
 | Gradle wrapper (`gradlew`, `gradle-wrapper.jar`) | 8.14.3 | Apache-2.0 | https://gradle.org (license stated in the `gradlew` header) | Yes | No | |
 | Emojis | — | — | — | — | — | The app shows Unicode emoji characters with the phone's own font. No emoji font or image set is bundled. The search keywords in `CatalogoEmojis.kt` were written for this project. |
 | Icons | — | MIT (project's own) | — | Yes | Yes | Vector icons in `res/drawable*` were drawn for this project according to its design notes. Not independently audited. |
+| App logo (`tk_launcher_dibujo.webp`) and the orb shader (`ShaderOrbe.kt`) (1.5.0) | — | MIT (project's own) | — | Yes | Yes | The logo was supplied by the project's author. The orb shader was written for this project with AI assistance, from a visual reference generated with an AI tool; it uses common value-noise and fbm functions. No third-party source is known; not independently audited. |
+
+## Online services (not included, no code of theirs in the APK)
+
+The optional internet features call the services of Groq, Cloudflare, OpenRouter, Ollama, Google (Gemini), OpenAI and, from 1.5.0, Anthropic (Claude API) with your own key or account, and through OpenRouter the search of Exa. Each has its own terms, prices and privacy policy. This project is not affiliated with any of them; their names belong to their owners.
 
 ## Attribution required at a glance
 

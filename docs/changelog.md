@@ -2,6 +2,47 @@
 
 Only user-visible changes. What leaves the phone is described in [PRIVACY.md](../PRIVACY.md).
 
+## 1.5.0-beta (versionCode 9)
+
+This is a **beta**. Read "Not tested" below before relying on the new parts.
+
+**Updating from 1.4.0:** your keyboard style is kept, on both screens, until you choose another. The small bar on top now makes the keys taller instead of lifting the keyboard; if you had raised it, you start with that height, up to 40 dp. *Open microphone* and *Search the internet* are off. *Claude* is added at the top of your *Text* list and *OpenAI API* at the end; without a key they are skipped. As in every minor version, *Open mode* turns off and has to be accepted again.
+
+**Keyboard styles**
+- 19 new styles: 12 for a wide screen (A to M, no L) and 7 for a narrow one (1 to 7), light and dark, tilted, in an arc or with round keys. Settings has one section for the unfolded screen and another for the folded phone, and the keyboard switches when you fold or unfold. The styles from before are still there.
+- The new styles have no number row unless you turn it on in *Key size*. "Half folded" styles (G and M) are chosen by hand: the keyboard does not detect the hinge.
+- The touch goes to the key you see, also when it is tilted. A touch in a gap goes to the nearest key.
+- The small bar makes the keys grow and the bottom row stays where it is. Double tap: default height.
+- The new styles also stay clear of Android's bar, the camera cutout and rounded corners, and key labels shrink to fit if Android's font size is very large.
+- New app icon.
+
+**Talk to the AI** (new)
+- A golden orb next to the microphone (in the middle column in split styles). Tap it and talk; it answers in writing and out loud, and then asks "Anything else?". Tap the orb to finish talking, cancel or interrupt. It needs an AI: one with your key, ChatGPT, or one inside the phone.
+- "Write…" puts on a card exactly what you said, with no AI. "Generate a message…" asks the AI to draft it with only what you said, and *Use my words* puts your own words back. Nothing goes into the app until you tap *Insert* (or say "insert it"), and it never sends anything.
+- "I heard: …" shows what dictation understood, so you can tell a hearing mistake from an AI mistake.
+- It can use the visible text of your screen if you ask about it or tap *Look*, and only with the Screen guide on. It does not see photos or videos.
+- *Open microphone* (off; turning it on shows an "Are you sure?" window): it listens again by itself after each answer.
+
+**Search the internet** (new, off; turning it on shows an "Are you sure?" window)
+- Inside *Talk to the AI*, when you ask to check, research or look something up. The answer shows its sources, which open in your browser. If nothing was searched, it starts with "Not verified". ChatGPT, Claude, OpenAI API, Ollama Cloud and OpenRouter can search; most of them charge for each search.
+- *Talk and search* (Internet and keys) is a separate order for *Talk to the AI*. The order of *Text* (dictation, AI, Translate) does not change with it.
+- *Key only for search* (optional): a second key of the same provider, to keep that spending apart and give it its own limit. If it fails, the keyboard says so, once per conversation, before another key answers.
+
+**New AI providers** (your own key, paid): *Claude (Anthropic API)* and *OpenAI API* (not the ChatGPT plan). Saving a key shows an "Are you sure?" window. If the credit runs out, the next AI answers and you are told once.
+
+**Fixes**
+- *Phone AI* shows "The download requires Wi‑Fi." while the model is missing.
+- If the system takes the network permission away from the app (GrapheneOS and similar), AI requests now count as "no internet" instead of risking an unexpected error.
+
+**Permissions and size:** no new permissions, libraries or models. About the same size (about 410 MB).
+
+**Not tested in this beta**
+- None of the new parts has been tried on a real phone in this public version. In a previous build, the new styles and the orb were seen in an Android 13 emulator with a pretend AI; the *Look* and *Use my words* buttons, the sources and the new settings screens have not been seen drawn at all.
+- No real call to Claude, OpenAI API or any search service has been made: formats follow their public documentation (checked on 22 December 2026) and the answers used in the tests are invented. Prices, limits and speed can differ.
+- Typing comfort in the new styles, TalkBack with tilted keys, battery and heat with the orb, Bluetooth headphones, and real back-and-forth conversation.
+- What the AI does with its instructions (not inventing details, not putting private names in a search) is not guaranteed.
+- GrapheneOS and phones that use 16 KB memory pages. The Vosk library is still built for 4 KB pages, so on those phones the Spanish Vosk engine may not open; choose Whisper or Canary in *Local engine*.
+
 ## 1.4.0-beta (versionCode 8)
 
 This is a **beta**. Read "Less tested" below before relying on the new parts.

@@ -140,7 +140,7 @@ class IaModeloLocalTest {
 
     @Test fun deFabricaVaEnElLugarDosYApagado() {
         val ajustes = AjustesNube(CajonMemoria())
-        assertEquals(listOf(ProveedorNube.TELEFONO, ProveedorNube.MODELO_LOCAL, ProveedorNube.GROQ), ajustes.orden.take(3))
+        assertEquals(listOf(ProveedorNube.CLAUDE, ProveedorNube.TELEFONO, ProveedorNube.MODELO_LOCAL, ProveedorNube.GROQ), ajustes.orden.take(4)) // 1.5.0: tras Claude
         assertFalse(ajustes.activo(ProveedorNube.MODELO_LOCAL))
         ajustes.activar(ProveedorNube.MODELO_LOCAL, true)
         assertTrue(ajustes.activo(ProveedorNube.MODELO_LOCAL))
@@ -159,8 +159,9 @@ class IaModeloLocalTest {
         val ajustes = AjustesNube(cajon)
         assertEquals(
             listOf(
-                ProveedorNube.TELEFONO, ProveedorNube.MODELO_LOCAL, ProveedorNube.CHATGPT, ProveedorNube.GROQ,
+                ProveedorNube.CLAUDE, ProveedorNube.TELEFONO, ProveedorNube.MODELO_LOCAL, ProveedorNube.CHATGPT, ProveedorNube.GROQ,
                 ProveedorNube.GEMINI, ProveedorNube.CLOUDFLARE, ProveedorNube.OPENROUTER, ProveedorNube.OLLAMA,
+                ProveedorNube.OPENAI, // 1.5.0: al final
             ),
             ajustes.orden,
         )
@@ -172,16 +173,16 @@ class IaModeloLocalTest {
         assertFalse(ajustes.activo(ProveedorNube.MODELO_LOCAL))
         // Si la persona lo mueve, queda guardado donde lo puso.
         ajustes.mover(ProveedorNube.MODELO_LOCAL, 2)
-        assertEquals(ProveedorNube.MODELO_LOCAL, ajustes.orden[3])
-        assertEquals(ProveedorNube.MODELO_LOCAL, AjustesNube(cajon).orden[3])
+        assertEquals(ProveedorNube.MODELO_LOCAL, ajustes.orden[4])
+        assertEquals(ProveedorNube.MODELO_LOCAL, AjustesNube(cajon).orden[4])
     }
 
     @Test fun conLaIADelTelefonoEnMedioTambienVaDetras() {
         val cajon = CajonMemoria()
         cajon.guardar("orden", "GROQ,TELEFONO,CHATGPT")
         assertEquals(
-            listOf(ProveedorNube.GROQ, ProveedorNube.TELEFONO, ProveedorNube.MODELO_LOCAL, ProveedorNube.CHATGPT),
-            AjustesNube(cajon).orden.take(4),
+            listOf(ProveedorNube.CLAUDE, ProveedorNube.GROQ, ProveedorNube.TELEFONO, ProveedorNube.MODELO_LOCAL, ProveedorNube.CHATGPT),
+            AjustesNube(cajon).orden.take(5),
         )
     }
 
@@ -402,6 +403,88 @@ class IaModeloLocalTest {
     }
 
     // ---------- 1.4.0 ----------
+
+    // ---------- 1.5.0 · Hablar con la IA ----------
+
+    private fun hablar(texto: String, pantalla: String? = null) = PedidoNube(texto, Idioma.ES, traducir = false,
+        charla = com.titanskeyboard.keyboard.hablar.PedidoCharla(texto, Idioma.ES, pantalla = pantalla))
+
+    private fun groq(texto: String) = RedFalsa { RespuestaHttp(200, """{"choices":[{"message":{"content":"$texto"}}]}""") }
+
+    @Test fun charlaUsaLaCadenaDeSiempreYDiceSiSalioPorInternet() {
+        val red = groq("Es un astro.")
+        val (ajustes, claves, nube) = montar(Cargador(responder = { _, _ -> "Respuesta del teléfono. ".repeat(40) }), red)
+        claves.guardar(ProveedorNube.GROQ, clave)
+        val porRed = pedir(nube, hablar("¿qué es la Luna?"))!!
+        assertEquals("Es un astro.", porRed.texto)
+        assertTrue(porRed.porInternet)
+        val cuerpo = red.intentos.single().cuerpo
+        assertTrue("LA PERSONA DICE" in cuerpo && "[TEXTO]" in cuerpo)
+        // Con el modelo propio encendido y primero en la lista, contesta él; una respuesta larga a algo corto vale.
+        ajustes.activar(ProveedorNube.MODELO_LOCAL, true)
+        val local = pedir(nube, hablar("¿qué es la Luna?"))!!
+        assertFalse(local.porInternet)
+        assertTrue(local.texto!!.length > 800)
+        assertEquals(1, red.intentos.size)
+    }
+
+    /** 1.5.0: el modelo propio (1.5B) se inventa cosas al redactar: solo si no hay nadie más. */
+    @Test fun alRedactarElModeloPropioVaElUltimo() {
+        val cargador = Cargador(responder = { _, _ -> "[TEXTO]propio[/TEXTO]" })
+        val red = RedFalsa { RespuestaHttp(200, """{"choices":[{"message":{"content":"[TEXTO]de Groq[/TEXTO]"}}]}""") }
+        val (ajustes, claves, nube) = montar(cargador, red)
+        ajustes.activar(ProveedorNube.MODELO_LOCAL, true)
+        val pregunta = hablar("¿qué es un eclipse?")
+        val redactar = hablar("genera un mensaje que diga hola").let { it.copy(charla = it.charla!!.copy(redactar = true)) }
+        assertEquals("sin nadie más, contesta él", false, pedir(nube, redactar)?.porInternet)
+        claves.guardar(ProveedorNube.GROQ, clave)
+        assertEquals("[TEXTO]de Groq[/TEXTO]", pedir(nube, redactar)?.texto)
+        assertEquals("para preguntas se respeta el orden de siempre", false, pedir(nube, pregunta)?.porInternet)
+    }
+
+    @Test fun charlaConUnaPantallaGrandeNoVaRecortadaAlModeloPropio() {
+        val cargador = Cargador()
+        val red = groq("Dice hola.")
+        val (ajustes, claves, nube) = montar(cargador, red)
+        claves.guardar(ProveedorNube.GROQ, clave)
+        ajustes.activar(ProveedorNube.MODELO_LOCAL, true)
+        assertEquals("Groq", pedir(nube, hablar("¿qué dice la pantalla?", "palabra ".repeat(400)))!!.proveedor)
+        assertTrue(cargador.prompts.isEmpty())
+    }
+
+    @Test fun charlaSinInternetEsperaAQueAbraElModeloPropio() {
+        val cargador = Cargador(responder = { _, _ -> "Hola." })
+        val (ajustes, claves, nube) = montar(cargador, RedFalsa(), abierto = false)
+        claves.guardar(ProveedorNube.GROQ, clave) // hay clave, pero no hay red
+        ajustes.activar(ProveedorNube.MODELO_LOCAL, true)
+        val r = pedir(nube, hablar("hola"))!!
+        assertEquals("Hola.", r.texto)
+        assertFalse(r.porInternet)
+        assertEquals("se abre una sola vez", 1, cargador.abiertas.get())
+    }
+
+    @Test fun charlaConAlgoPrivadoNoSaleANingunLado() {
+        val cargador = Cargador()
+        val red = groq("x")
+        val (ajustes, claves, nube) = montar(cargador, red)
+        claves.guardar(ProveedorNube.GROQ, clave)
+        ajustes.activar(ProveedorNube.MODELO_LOCAL, true)
+        assertNull(pedir(nube, hablar("mi clave es girasol"))!!.texto)
+        assertTrue(red.intentos.isEmpty() && cargador.prompts.isEmpty())
+    }
+
+    @Test fun abrirLaCharlaPreparaElModeloSoloSiLeTocaContestar() {
+        val p = Precarga()
+        p.ajustes.corregirDictado = false // no depende de ese ajuste
+        p.nube.prepararCharla()
+        p.local.let { while (!it.cargado()) Thread.sleep(5) }
+        val otro = Precarga()
+        otro.ajustes.usarInternet = true
+        otro.claves.guardar(ProveedorNube.GROQ, clave)
+        otro.ajustes.mover(ProveedorNube.GROQ, -8)
+        otro.nube.prepararCharla()
+        assertEquals("con Groq delante no gasta memoria", 0, otro.empezarDictado())
+    }
 
     @Test fun enFrioNoSeComeElTiempoDeInternetYLuegoRespondeElModelo() {
         val soltar = CountDownLatch(1)

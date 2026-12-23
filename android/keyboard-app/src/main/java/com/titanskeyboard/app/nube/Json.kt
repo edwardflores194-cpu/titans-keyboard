@@ -31,6 +31,9 @@ internal object Json {
         return valor
     }
 
+    /** 1.5.0 · El valor de [campo] del objeto de afuera, tal como vino (letra por letra), para devolverlo sin tocarlo. */
+    fun crudo(entrada: String, campo: String): String? = try { Lector(entrada).crudo(campo) } catch (_: RuntimeException) { null }
+
     private class Lector(val s: String) {
         var pos = 0
 
@@ -50,6 +53,24 @@ internal object Json {
                 'f' -> palabra("false", false)
                 'n' -> palabra("null", null)
                 else -> if (c == '-' || c.isDigit()) numero() else throw IllegalArgumentException("JSON no válido")
+            }
+        }
+
+        fun crudo(campo: String): String? {
+            espacios()
+            require(s[pos++] == '{') { "JSON no válido" }
+            while (true) {
+                espacios()
+                if (s[pos] != '"') return null
+                val clave = cadena()
+                espacios()
+                require(s[pos++] == ':') { "JSON no válido" }
+                espacios()
+                val inicio = pos
+                valor(1)
+                if (clave == campo) return s.substring(inicio, pos)
+                espacios()
+                if (s[pos++] != ',') return null
             }
         }
 

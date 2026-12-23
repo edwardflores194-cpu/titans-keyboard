@@ -3,11 +3,14 @@ package com.titanskeyboard.app.nube
 import com.titanskeyboard.keyboard.AyudaNube
 import com.titanskeyboard.keyboard.CancelarNube
 import com.titanskeyboard.keyboard.CorreccionDictado
+import com.titanskeyboard.keyboard.Interfaz
 import com.titanskeyboard.keyboard.PedidoNube
 import com.titanskeyboard.keyboard.ReglasCorrectorIA
 import com.titanskeyboard.keyboard.ReglasNube
 import com.titanskeyboard.keyboard.RespuestaNube
 import com.titanskeyboard.keyboard.guia.PromptGuia
+import com.titanskeyboard.keyboard.hablar.EstadoBusqueda
+import com.titanskeyboard.keyboard.hablar.ReglasHablar
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -39,8 +42,15 @@ class NubeTeclado(
     /**
      * 1.4.0: solo Internet («Usar Internet» y algún proveedor listo). El corrector de palabras y la guía siguen solo
      * por Internet. 1.4.0: la corrección del dictado también puede ir a la IA del teléfono (ver [pedir]).
+     * 1.5.0: solo cuentan las claves de «Texto»; una «Clave solo para buscar» no (ver [charlaLista]).
      */
     override fun internetListo(): Boolean = ajustes.usarInternet && ajustes.hayListos(claves, planConectado())
+
+    /** 1.5.0 · «Hablar con la IA» también puede contestar solo con una «Clave solo para buscar». */
+    override fun charlaLista(): Boolean = encendida() || hablarListo()
+
+    private fun hablarListo(): Boolean =
+        ajustes.usarInternet && ajustes.ordenHablar.any { ajustes.listoHablar(it, claves, planConectado()) }
 
     /** 1.4.0: el interruptor de la IA del teléfono encendido y AICore dice que el modelo está listo. */
     fun telefonoListo(): Boolean = telefono != null && ajustes.activo(ProveedorNube.TELEFONO) && telefono.disponible()
@@ -63,6 +73,26 @@ class NubeTeclado(
         }
     }
 
+    /**
+     * 1.5.0 · «Hablar con la IA» se abrió: si el modelo propio es el primero de los que están listos, se abre mientras la
+     * persona habla (igual que con el dictado, sin depender de «Corregir el dictado con IA»).
+     */
+    override fun prepararCharla() {
+        if (!localListo()) return
+        trabajo.execute {
+            val listos = ajustes.listosCharla(claves, planConectado(), telefono = telefonoListo(), local = true)
+            val primero = listos.firstOrNull { ajustes.usarInternet || !it.proveedor.porInternet }
+            if (primero?.proveedor == ProveedorNube.MODELO_LOCAL) modeloLocal?.precargar()
+        }
+    }
+
+    /** 1.5.0 · Puede buscar cualquiera de «Hablar y buscar» que esté lista. */
+    override fun busqueda(): EstadoBusqueda = when {
+        !hablarListo() -> EstadoBusqueda.SIN_IA
+        !ajustes.buscarInternet -> EstadoBusqueda.APAGADA
+        else -> EstadoBusqueda.LISTA
+    }
+
     override fun pedir(pedido: PedidoNube, alTerminar: (RespuestaNube) -> Unit): CancelarNube {
         val cancelado = AtomicBoolean(false)
         val texto = pedido.texto
@@ -77,7 +107,10 @@ class NubeTeclado(
         val especial = pedido.corregirPalabra || pedido.guiarPantalla
         // 1.4.0: segunda guarda del dictado (la primera es CorreccionDictado.decidir en la Revisión): nada que parezca
         // una clave o un dato privado sale, ni a Internet ni a la IA del teléfono.
-        if (pedido.corregirDictado && CorreccionDictado.pareceDatoPrivado(texto)) {
+        // 1.5.0: lo mismo con «Hablar con la IA» (la primera guarda es ConversacionHablar).
+        if (pedido.corregirDictado && CorreccionDictado.pareceDatoPrivado(texto) ||
+            pedido.charla != null && ReglasHablar.pareceDatoPrivado(texto)
+        ) {
             principal(Runnable { if (!cancelado.get()) alTerminar(RespuestaNube(null, null)) })
             return CancelarNube { cancelado.set(true) }
         }
@@ -103,20 +136,67 @@ class NubeTeclado(
         // Cancelar marca el pedido y corta la conexión en curso (o el pedido a AICore).
         val corte = Corte()
         trabajo.execute {
-            val resultado = if (cancelado.get()) {
+            var sinBuscar = emptyList<Fallo>()
+            // 1.5.0: las que ni se intentan porque su clave de buscar ya no se puede leer: hay que decirlo.
+            val perdidas = if (pedido.charla != null && internet && ajustes.usarInternet) clavesBuscarPerdidas() else emptyList()
+            val primero = if (cancelado.get()) {
                 ResultadoCadena.Fallaron(emptyList())
-            } else {
+            } else run {
                 // «Usar Internet» se vuelve a mirar aquí: si se apagó mientras tanto, solo queda el teléfono.
-                val todos = ajustes.listos(claves, planConectado(), telefono = conTelefono, local = conLocal)
-                val lista = if (internet && ajustes.usarInternet) todos else todos.filter { !it.proveedor.porInternet }
-                cadena.pedir(lista, mensajes, corte, local, propio, cancelado::get)
+                val todos = if (pedido.charla != null) ajustes.listosCharla(claves, planConectado(), telefono = conTelefono, local = conLocal)
+                    else ajustes.listos(claves, planConectado(), telefono = conTelefono, local = conLocal)
+                val permitidos = (if (internet && ajustes.usarInternet) todos else todos.filter { !it.proveedor.porInternet })
+                    // Sin crédito, el corrector y la guía (que salen a menudo) no le mandan texto a Claude (ni a la OpenAI API)
+                    // para nada: lo vuelven a intentar los demás pedidos, y en cuanto conteste también estos.
+                    .filterNot { especial && ajustes.sinSaldo(it.proveedor, it.uso) != null }
+                // 1.5.0 · Redactar en la charla: el modelo propio (1.5B) se inventa cosas, así que va después de todos los
+                // demás. Si es el único listo, contesta él.
+                val enOrden = if (pedido.charla?.redactar == true) permitidos.sortedBy { it.proveedor == ProveedorNube.MODELO_LOCAL } else permitidos
+                // 1.5.0 · Pidió verificar, investigar o buscar: primero con búsqueda, si está encendida (cada una de «Hablar y
+                // buscar», en su orden). Si no se pudo, contesta la lista de siempre (sin buscar, y la charla lo dice).
+                // 1.5.0: cada una solo con la clave que le toca ahí. Si esa falla, no se busca con la de su tarjeta: sigue la próxima.
+                val buscadores = enOrden.filter { it.proveedor in ProveedorNube.BUSCADORES && it.uso == claves.usoHablar(it.proveedor) }
+                val hallado = pedido.charla?.takeIf { it.buscar && ajustes.buscarInternet && buscadores.isNotEmpty() }
+                    ?.let { cadena.buscar(buscadores, Instrucciones.paraBuscar(it), corte) }
+                if (hallado is ResultadoCadena.Respondio) {
+                    if (!hallado.busco) sinBuscar = hallado.saltados
+                    return@run hallado
+                }
+                sinBuscar = (hallado as? ResultadoCadena.Fallaron)?.fallos.orEmpty()
+                // Repetir sin buscar con quien ya falló solo vale la pena si lo que falló fue la búsqueda, no la red, la clave o el crédito.
+                // 1.5.0: si lo que falló fue la clave de buscar, la de «Texto» todavía puede contestar (sin buscar).
+                val inutiles = sinBuscar.filter { it.motivo !in soloLaBusqueda }
+                val lista = enOrden.filterNot { config -> inutiles.any { it.seRepiteCon(config) } }
+                val primera = cadena.pedir(lista, mensajes, corte, local, propio, cancelado::get)
+                // 1.5.0 · Charla: si nadie contestó y el modelo propio apenas se estaba abriendo (p. ej. sin Internet), vale la
+                // pena esperarlo: no hay nadie más después de él.
+                if (pedido.charla != null && propio != null && modeloLocal != null && !cancelado.get() &&
+                    primera is ResultadoCadena.Fallaron && (ProveedorNube.MODELO_LOCAL to Motivo.LOCAL_OCUPADO) in primera.motivos
+                ) {
+                    when (val r = modeloLocal.responder(propio, corte, desdeTeclado = false)) {
+                        is ResultadoTelefono.Bien -> ResultadoCadena.Respondio(ProveedorNube.MODELO_LOCAL, r.texto).also { it.saltados = primera.fallos }
+                        is ResultadoTelefono.Mal -> primera
+                    }
+                } else primera
             }
+            // Lo que falló al buscar también cuenta (p. ej. para avisar del crédito).
+            val resultado = when (primero) {
+                is ResultadoCadena.Respondio -> primero.also { it.saltados = (sinBuscar + it.saltados).distinct() }
+                is ResultadoCadena.Fallaron -> ResultadoCadena.Fallaron((sinBuscar + primero.fallos).distinct())
+            }
+            // Se dice el de la primera de la lista: es la que la persona espera que busque.
+            val sinSuClave = if (pedido.charla?.buscar == true && ajustes.buscarInternet && (resultado as? ResultadoCadena.Respondio)?.busco != true) perdidas else emptyList()
+            val fallo = (sinBuscar + sinSuClave).minByOrNull { ajustes.ordenHablar.indexOf(it.proveedor) }?.let(::avisoDe)
+            val claveCaida = claveCaida(resultado, perdidas, yaDicho = fallo != null)
+            val (aviso, deBuscar) = avisoSaldo(resultado, callado = especial || cancelado.get(), conNota = claveCaida != null)
+            val nota = listOfNotNull(claveCaida, deBuscar).joinToString(" ").ifEmpty { null }
             principal(Runnable {
                 if (cancelado.get()) return@Runnable
                 alTerminar(
                     when (resultado) {
-                        is ResultadoCadena.Respondio -> RespuestaNube(resultado.texto, resultado.proveedor.visible)
-                        is ResultadoCadena.Fallaron -> RespuestaNube(null, null)
+                        is ResultadoCadena.Respondio -> RespuestaNube(resultado.texto, resultado.proveedor.visible, resultado.proveedor.porInternet, aviso,
+                            busco = resultado.busco, fuentes = resultado.fuentes, falloBusqueda = fallo, claveCaida = nota)
+                        is ResultadoCadena.Fallaron -> RespuestaNube(null, null, aviso = aviso, falloBusqueda = fallo, claveCaida = nota)
                     },
                 )
             })
@@ -127,16 +207,76 @@ class NubeTeclado(
         }
     }
 
+    private val soloLaBusqueda = setOf(Motivo.BUSQUEDA_CUENTA, Motivo.BUSQUEDA_PLAN, Motivo.BUSQUEDA_FALLO, Motivo.RECHAZO, Motivo.VACIA, Motivo.TEXTO_ROTO)
+
+    /**
+     * 1.5.0 · Anota si Claude (o la OpenAI API) se quedó sin crédito o en su tope y devuelve el aviso solo la primera vez, no en cada pedido.
+     * 1.5.0: aparte (segundo), el de las claves de buscar, que la charla además lee en voz alta.
+     * [callado]: el corrector de palabras y la guía no tienen dónde decirlo (y un pedido cancelado tampoco); se dirá en el siguiente pedido.
+     */
+    private fun avisoSaldo(resultado: ResultadoCadena, callado: Boolean, conNota: Boolean): Pair<String?, String?> {
+        val fallos = fallosDe(resultado)
+        if (resultado is ResultadoCadena.Respondio) ajustes.anotarSaldo(resultado.proveedor, null, resultado.uso)
+        if (callado) return null to null
+        val nuevos = fallos.filter { it.motivo in (if (it.uso == UsoClave.BUSCAR) Motivo.ANOTA_BUSCAR else AjustesNube.DE_DINERO) && ajustes.sinSaldo(it.proveedor, it.uso) != it.motivo }
+        val deTexto = nuevos.filter { it.uso == UsoClave.TEXTO }
+        // Las de buscar, si [conNota] ya las cuenta, no se repiten; lo pasajero (límite por minuto, rechazo) solo va en su fila.
+        val deBuscar = nuevos.filter { it.uso == UsoClave.BUSCAR && !conNota && it.motivo != Motivo.LIMITE && it.motivo != Motivo.RECHAZO }
+        nuevos.forEach { ajustes.anotarSaldo(it.proveedor, it.motivo, it.uso) }
+        return deTexto.joinToString(" ") { avisoDe(it) + "." }.ifEmpty { null } to deBuscar.joinToString(" ", transform = ::caidaDe).ifEmpty { null }
+    }
+
+    private fun fallosDe(resultado: ResultadoCadena): List<Fallo> = when (resultado) {
+        // Si al final contestó esa misma clave (p. ej. rechazó buscar y contestó sin buscar), no falló.
+        is ResultadoCadena.Respondio -> resultado.saltados.filterNot { it.proveedor == resultado.proveedor && it.uso == resultado.uso }
+        is ResultadoCadena.Fallaron -> resultado.fallos
+    }
+
+    private fun clavesBuscarPerdidas(): List<Fallo> =
+        ajustes.ordenHablar.filter { ajustes.activo(it) && claves.ilegible(it, UsoClave.BUSCAR) }.map { Fallo(it, Motivo.CLAVE_PERDIDA, UsoClave.BUSCAR) }
+
+    /**
+     * 1.5.0 · Una clave de buscar falló y está gastando la de una tarjeta en su lugar: se dice siempre, y la charla lo enseña una vez
+     * por conversación. Si contestó otra cosa (o nadie), solo lo de la clave que ya no se puede leer, salvo que [yaDicho].
+     */
+    private fun claveCaida(resultado: ResultadoCadena, perdidas: List<Fallo>, yaDicho: Boolean): String? {
+        val caidas = fallosDe(resultado).filter { it.uso == UsoClave.BUSCAR && it.motivo in Motivo.ANOTA_BUSCAR }.distinctBy { it.proveedor }
+        val quien = (resultado as? ResultadoCadena.Respondio)?.takeIf { it.uso == UsoClave.TEXTO }?.proveedor
+            ?.takeIf { it.porInternet && it != ProveedorNube.CHATGPT }
+        if (quien == null) return if (yaDicho) null else perdidas.joinToString(" ", transform = ::caidaDe).ifEmpty { null }
+        val todas = (caidas + perdidas).ifEmpty { return null }
+        return todas.joinToString(" ", transform = ::caidaDe) +
+            Interfaz.t(" Contestó ${quien.visible} con la clave de su tarjeta.", " ${quien.visible} answered with the key on its card.")
+    }
+
+    private fun caidaDe(fallo: Fallo): String = Interfaz.t(
+        "La clave solo para buscar de ${fallo.proveedor.visible} falló: ${fallo.motivo.aviso}.",
+        "The key only for search for ${fallo.proveedor.visible} failed: ${fallo.motivo.aviso}.",
+    )
+
+    /** 1.5.0 · El motivo y, si ese proveedor tiene su clave de buscar y lo que falló fue una clave, cuál de las dos. */
+    private fun avisoDe(fallo: Fallo): String = fallo.motivo.aviso + when {
+        fallo.motivo !in Motivo.ANOTA_BUSCAR && fallo.motivo != Motivo.CLAVE_PERDIDA -> ""
+        fallo.uso == UsoClave.BUSCAR -> Interfaz.t(" (clave solo para buscar)", " (key only for search)")
+        claves.guardada(fallo.proveedor, UsoClave.BUSCAR) -> Interfaz.t(" (clave de «Texto»)", " (“Text” key)")
+        else -> ""
+    }
+
     /**
      * «Usar Internet» está encendido, pero ningún proveedor sirve porque Android perdió la llave y las
      * claves guardadas ya no se pueden leer (p. ej. tras restaurar el teléfono): hay que volver a pegarlas.
+     * Solo las de «Texto»; de las de buscar habla [avisoCharla].
      */
     fun clavesIlegibles(): Boolean =
         ajustes.usarInternet && !ajustes.hayListos(claves, planConectado()) &&
             ajustes.orden.any { ajustes.activo(it) && claves.ilegible(it) }
 
-    /** Botón «Probar» de Ajustes: un texto fijo, solo a ese proveedor. Devuelve null si respondió bien. */
-    fun probar(proveedor: ProveedorNube, alTerminar: (Motivo?) -> Unit) {
+    /** 1.5.0 · «Hablar con la IA» no tiene quien conteste y hay una clave de buscar que ya no se puede leer: se dice eso. */
+    override fun avisoCharla(): String? =
+        if (ajustes.usarInternet && !charlaLista()) clavesBuscarPerdidas().joinToString(" ", transform = ::caidaDe).ifEmpty { null } else null
+
+    /** Botón «Probar» de Ajustes: un texto fijo, solo a ese proveedor (y con esa clave). Devuelve null si respondió bien. */
+    fun probar(proveedor: ProveedorNube, uso: UsoClave = UsoClave.TEXTO, alTerminar: (Motivo?) -> Unit) {
         if (proveedor == ProveedorNube.MODELO_LOCAL) {
             // La prueba completa del modelo propio es [IaModeloLocal.probar] (tiene su propio informe).
             principal(Runnable { alTerminar(if (modeloLocal?.instalado() == true) null else Motivo.LOCAL_FALTA) })
@@ -160,14 +300,15 @@ class NubeTeclado(
             return
         }
         trabajo.execute {
-            val clave = claves.leer(proveedor)
+            val clave = claves.leer(proveedor, uso)
             val cuenta = if (proveedor == ProveedorNube.CLOUDFLARE) ajustes.cuentaCloudflare else null
             val motivo = when {
-                clave == null && claves.ilegible(proveedor) -> Motivo.CLAVE_PERDIDA
+                clave == null && claves.ilegible(proveedor, uso) -> Motivo.CLAVE_PERDIDA
                 clave == null -> Motivo.SIN_CLAVE
                 proveedor.direccion(cuenta) == null -> Motivo.SIN_CUENTA
-                else -> cadena.probar(ConfigProveedor(proveedor, clave, ajustes.modelo(proveedor), cuenta), Instrucciones.PRUEBA)
+                else -> cadena.probar(ConfigProveedor(proveedor, clave, ajustes.modelo(proveedor), cuenta, uso), Instrucciones.PRUEBA)
             }
+            ajustes.anotarSaldo(proveedor, motivo, uso)
             principal(Runnable { alTerminar(motivo) })
         }
     }

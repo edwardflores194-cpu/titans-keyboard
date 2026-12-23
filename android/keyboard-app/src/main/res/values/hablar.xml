@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 1.5.0 · «Hablar con la IA» y el aviso de Wi‑Fi de la IA del teléfono. -->
+    <string name="tkh_seccion">Hablar con la IA</string>
+    <string name="tkh_seccion_info">El botón del orbe dorado, junto al micrófono. Las teclas bajan, sale el orbe y le hablas; te contesta con la voz de «Escuchar» y con las IAs que tengas encendidas (si una falla o se acaba, sigue la siguiente). Di «escribe…» y pone tal cual lo que digas; di «genera un mensaje…» y la IA lo redacta solo con lo que dijiste. También contesta preguntas. En los dos casos el texto sale en una tarjeta y solo entra al campo si tocas «Insertar». Nunca envía mensajes ni toca nada en tu teléfono. Si preguntas por lo que ves («mira lo que me escribió», «¿esta noticia es real?») o tocas «Mirar», y encendiste la Guía de pantalla, lee el texto visible con los números privados tapados; no ve fotos ni videos. Para verificar o investigar en Internet, enciende «Buscar en Internet» en «Hablar y buscar» (Internet y claves). Lo hablado no se guarda: se borra al cerrar. No funciona en contraseñas, en Modo privado ni con el teléfono bloqueado.</string>
+    <string name="tkh_abierto">Micrófono abierto</string>
+    <string name="tkh_abierto_info">Apagado: tocas el orbe cada vez que quieras hablar. Encendido: después de cada respuesta suena un pip y vuelve a escucharte; si no dices nada en 8 segundos, se cierra solo. Di «no» o toca la X para terminar.</string>
+    <string name="tkh_abierto_riesgo">Mientras el orbe esté a la vista, el micrófono se abrirá solo después de cada respuesta (con un pip y el punto verde de Android). El audio no sale del teléfono, pero el texto de lo que entienda sí va a tu IA, y podría entender a otra persona o a la tele. Gasta más batería.</string>
+    <string name="tkh_abierto_si">Micrófono abierto entre respuestas</string>
+    <string name="tkh_abierto_no">Tocas el orbe para hablar</string>
+    <string name="tk_nano_wifi">La descarga requiere Wi‑Fi.</string>
+</resources>

@@ -17,7 +17,7 @@
     <string name="tkn_seguro_conectar_boton">Conectar</string>
     <string name="tkn_seguro_clave_gemini">Vas a guardar una clave de Gemini.</string>
     <string name="tkn_clave_no_guardada_cancelar">No se guardó nada.</string>
-    <string name="tkn_proveedores">Proveedores</string>
+    <string name="tkn_proveedores">Texto: claves y orden</string>
     <!-- Estados cortos de la Guía de pantalla (línea pequeña bajo el título, visible con la sección cerrada). -->
     <string name="tkv_corto">%1$s · %2$s</string>
     <string name="tkv_corto_activa">Guía: activa</string>

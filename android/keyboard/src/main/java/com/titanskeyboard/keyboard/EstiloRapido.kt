@@ -52,12 +52,18 @@ internal object EstiloRapido {
         minHeight = 0
         minimumHeight = 0
         stateListAnimator = null
-        background = android.graphics.drawable.InsetDrawable(GradientDrawable().apply {
+        background = fondo(densidad, DORADO)
+        setOnClickListener { alPulsar() }
+    }
+
+    /** 1.5.0: el borde lleva el acento del estilo del teclado. */
+    fun fondo(densidad: Float, acento: Int): android.graphics.drawable.Drawable {
+        val dp = { n: Int -> (n * densidad + .5f).toInt() }
+        return android.graphics.drawable.InsetDrawable(GradientDrawable().apply {
             cornerRadius = dp(14).toFloat()
             setColor(0x00000000)
-            setStroke(dp(1), ColorStateList.valueOf(0x99D9B65E.toInt()))
+            setStroke(dp(1), ColorStateList.valueOf(acento and 0x00FFFFFF or (0x99 shl 24)))
         }, dp(2), dp(7), dp(2), dp(7))
-        setOnClickListener { alPulsar() }
     }
 
     fun mostrar(boton: Button, modo: ModoEscritura) {

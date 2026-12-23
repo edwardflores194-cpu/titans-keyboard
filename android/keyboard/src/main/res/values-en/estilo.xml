@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 1.3.0 · Handle to raise or lower the keyboard. -->
-    <string name="tk_barrita">Handle to raise or lower the keyboard</string>
-    <string name="tk_barrita_estado">%1$d dp up</string>
-    <string name="tk_barrita_ayuda">Press and hold, then drag to raise or lower. Double tap: default height.</string>
-    <string name="tk_barrita_subir">Raise the keyboard</string>
-    <string name="tk_barrita_bajar">Lower the keyboard</string>
+    <!-- 1.3.0 · Handle to raise or lower the keyboard; since 1.5.0 it makes the keys taller. -->
+    <string name="tk_barrita">Handle to make the keyboard taller</string>
+    <string name="tk_barrita_estado">%1$d dp taller</string>
+    <string name="tk_barrita_ayuda">Press and hold, then drag up for taller keys. Double tap: default height.</string>
+    <string name="tk_barrita_subir">Make the keyboard taller</string>
+    <string name="tk_barrita_bajar">Make the keyboard shorter</string>
     <string name="tk_barrita_fabrica">Default height</string>
 </resources>

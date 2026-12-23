@@ -3,6 +3,8 @@ package com.titanskeyboard.app.nube
 import com.titanskeyboard.keyboard.AccionTexto
 import com.titanskeyboard.keyboard.Idioma
 import com.titanskeyboard.keyboard.PedidoNube
+import com.titanskeyboard.keyboard.hablar.PedidoCharla
+import com.titanskeyboard.keyboard.hablar.PromptHablar
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
@@ -134,6 +136,8 @@ enum class TipoTelefono(val minimo: Double, val maximo: Double, val holgura: Int
     RESUMEN(0.02, 1.5, 40),
     /** Responder, explicar, preparar respuesta: puede ser más largo que el original. */
     LIBRE(0.05, 8.0, 400),
+    /** 1.5.0 · Hablar con la IA: una pregunta corta puede tener una respuesta larga. */
+    CHARLA(0.0, 8.0, 6_000),
 }
 
 sealed interface ResultadoTelefono {
@@ -161,6 +165,7 @@ object PromptTelefono {
     fun de(pedido: PedidoNube): PedidoTelefono? {
         if (pedido.corregirPalabra || pedido.guiarPantalla) return null
         val texto = pedido.texto
+        pedido.charla?.let { return charla(it, MAXIMO) }
         if (texto.isBlank() || texto.length > MAXIMO) return null
         if (pedido.corregirDictado) return dictado(texto, pedido.origen)
         val tarea = tarea(pedido)
@@ -182,6 +187,17 @@ object PromptTelefono {
         val maxTokens = (texto.length * when (tipo) { TipoTelefono.LIBRE -> 3; else -> 1 } / 2 + 128).coerceAtMost(TOPE_SALIDA)
         return PedidoTelefono(prompt, texto, tipo, maxTokens)
     }
+
+    /**
+     * 1.5.0 · «Hablar con la IA» con un modelo del teléfono. Null (le toca al siguiente) si la pregunta, el borrador y la
+     * pantalla no caben enteros en [maximo]; el historial sí se recorta.
+     */
+    internal fun charla(charla: PedidoCharla, maximo: Int): PedidoTelefono? {
+        val usuario = PromptHablar.usuario(charla, maximo) ?: return null
+        return PedidoTelefono(PromptHablar.sistemaCorto(charla) + "\n\n" + usuario, charla.pregunta, TipoTelefono.CHARLA, TOPE_SALIDA, PLAZO_CHARLA_MS)
+    }
+
+    const val PLAZO_CHARLA_MS = 35_000L
 
     /**
      * 1.4.0 · «Corregir el dictado con IA» con la IA del teléfono: prompt corto y estricto. Solo palabras mal oídas,

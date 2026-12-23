@@ -22,7 +22,7 @@ internal object TransporteHttps : Transporte {
     }
 
     override fun enviar(peticion: PeticionHttp, plazoMs: Int, corte: Corte): RespuestaHttp {
-        val (codigo, _, cuerpo) = conectar(peticion, plazoMs, plazoMs, MAXIMO_RESPUESTA, corte)
+        val (codigo, _, cuerpo) = conectar(peticion, plazoMs, plazoMs, peticion.maximoRespuesta.takeIf { it > 0 } ?: MAXIMO_RESPUESTA, corte)
         return RespuestaHttp(codigo, cuerpo.toString(Charsets.UTF_8))
     }
 
@@ -47,14 +47,19 @@ internal object TransporteHttps : Transporte {
 
         override fun post(url: String, cabeceras: Map<String, String>, cuerpo: String, corte: Corte): RespuestaHttp =
             enviarPlan(PeticionHttp(url, cabeceras, cuerpo), corte)
+
+        override fun postLargo(url: String, cabeceras: Map<String, String>, cuerpo: String, plazoMs: Int, corte: Corte): RespuestaHttp =
+            enviarPlan(PeticionHttp(url, cabeceras, cuerpo), corte, plazoMs, plazoMs, MAXIMO_RESPUESTA_BUSQUEDA)
     }
 
     const val PLAZO_PLAN_TOTAL_MS = 45_000
     private const val MAXIMO_PLAN = 1024 * 1024
 
-    private fun enviarPlan(peticion: PeticionHttp, corte: Corte): RespuestaHttp {
+    private fun enviarPlan(
+        peticion: PeticionHttp, corte: Corte, plazoMs: Int = FormatoChat.PLAZO_MS, totalMs: Int = PLAZO_PLAN_TOTAL_MS, maximo: Int = MAXIMO_PLAN,
+    ): RespuestaHttp {
         if (!FlujoPlan.hostPermitido(peticion.url)) throw IOException("Dirección no permitida")
-        val (codigo, _, cuerpo) = conectar(peticion, FormatoChat.PLAZO_MS, PLAZO_PLAN_TOTAL_MS, MAXIMO_PLAN, corte)
+        val (codigo, _, cuerpo) = conectar(peticion, plazoMs, totalMs, maximo, corte)
         return RespuestaHttp(codigo, cuerpo.toString(Charsets.UTF_8))
     }
 
@@ -94,6 +99,8 @@ internal object TransporteHttps : Transporte {
             val cuerpo = when {
                 codigo in 200..299 -> leer(conexion, maximo)
                 (codigo == 429 || codigo == 400) && FlujoPlan.hostPermitido(peticion.url) -> leerError(conexion)
+                // 1.5.0: lo mismo con Claude: solo el cuerpo dice si se acabó el crédito o llegó al tope de gasto.
+                (codigo == 429 || codigo == 400 || codigo == 402) && peticion.url.startsWith(FormatoClaude.HOST) -> leerError(conexion)
                 else -> ByteArray(0)
             }
             return Triple(codigo, conexion.contentType, cuerpo)
@@ -101,6 +108,9 @@ internal object TransporteHttps : Transporte {
             if (corte.activo) throw InterruptedIOException("Cancelado")
             if (vencido.get()) throw InterruptedIOException("Plazo vencido")
             throw error
+        } catch (error: SecurityException) {
+            // 1.5.0: hay sistemas (GrapheneOS, algunos perfiles de trabajo) donde se le puede quitar la red a la app. Cuenta como «sin red».
+            throw IOException("Sin permiso de red", error)
         } finally {
             corte.alCortar(null)
             plazo.cancel(false)

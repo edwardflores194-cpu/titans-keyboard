@@ -560,7 +560,7 @@ class PlanChatGptTest {
         val textos = File("src/main/res/values/internet.xml").readText()
         assertTrue("Experimental: puede que OpenAI no acepte la conexión desde el teléfono" in textos)
         assertTrue("hasta 45 segundos" in textos)
-        assertTrue("De fábrica, Gemini va al final" in textos)
+        assertTrue("De fábrica, de las gratis Gemini es la última" in textos)
         assertTrue("Internet para IA, Traducir y Voz mejorada" in textos)
         assertFalse("Por eso Gemini va al final" in textos)
         val ajustes = File("src/main/res/values/strings.xml").readText()

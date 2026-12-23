@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 1.3.0 · Barrita para subir y bajar el teclado. -->
-    <string name="tk_barrita">Barrita para subir o bajar el teclado</string>
-    <string name="tk_barrita_estado">%1$d dp arriba</string>
-    <string name="tk_barrita_ayuda">Mantén pulsado y arrastra para subir o bajar. Doble toque: altura de fábrica.</string>
-    <string name="tk_barrita_subir">Subir el teclado</string>
-    <string name="tk_barrita_bajar">Bajar el teclado</string>
+    <!-- 1.3.0 · Barrita de arriba; desde la 1.5.0 hace las teclas más altas. -->
+    <string name="tk_barrita">Barrita para hacer más alto el teclado</string>
+    <string name="tk_barrita_estado">%1$d dp más alto</string>
+    <string name="tk_barrita_ayuda">Mantén pulsado y arrastra hacia arriba para agrandar las teclas. Doble toque: altura de fábrica.</string>
+    <string name="tk_barrita_subir">Hacer más alto el teclado</string>
+    <string name="tk_barrita_bajar">Hacer más bajo el teclado</string>
     <string name="tk_barrita_fabrica">Altura de fábrica</string>
 </resources>

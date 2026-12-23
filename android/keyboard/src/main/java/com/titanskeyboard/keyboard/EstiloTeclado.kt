@@ -15,8 +15,10 @@ import kotlin.math.sin
  * - Dividido ergonómico: mitades más pequeñas e inclinadas unos 6° (el lado de adentro más bajo).
  * En los dos divididos el centro lleva siempre IA, Emoji, Escuchar y el micrófono (siempre).
  */
-enum class EstiloTeclado {
+enum class EstiloTeclado : OpcionEstilo {
     AUTOMATICO, CLASICO, LIMPIO, SEPARADO, ERGONOMICO;
+
+    override val id: String get() = name
 
     fun guardar(preferencias: SharedPreferences) {
         preferencias.edit().putString(CLAVE, name).apply()
@@ -78,6 +80,8 @@ data class TamanoTeclas(
     /** Solo en Limpio: volver a mostrar la fila de números y la de editar. */
     val limpioNumeros: Boolean = false,
     val limpioEdicion: Boolean = false,
+    /** 1.5.0 · En los estilos nuevos (A a M y 1 a 7) la fila de números viene apagada. */
+    val disenoNumeros: Boolean = false,
 ) {
     fun guardar(preferencias: SharedPreferences) {
         preferencias.edit()
@@ -85,6 +89,7 @@ data class TamanoTeclas(
             .putInt(SEPARACION, limitarSeparacion(separacion))
             .putBoolean(LIMPIO_NUMEROS, limpioNumeros)
             .putBoolean(LIMPIO_EDICION, limpioEdicion)
+            .putBoolean(DISENO_NUMEROS, disenoNumeros)
             .apply()
     }
 
@@ -93,7 +98,8 @@ data class TamanoTeclas(
         const val SEPARACION = "teclas_separacion"
         const val LIMPIO_NUMEROS = "limpio_numeros"
         const val LIMPIO_EDICION = "limpio_edicion"
-        val CLAVES = setOf(ALTURA, SEPARACION, LIMPIO_NUMEROS, LIMPIO_EDICION)
+        const val DISENO_NUMEROS = "diseno_numeros"
+        val CLAVES = setOf(ALTURA, SEPARACION, LIMPIO_NUMEROS, LIMPIO_EDICION, DISENO_NUMEROS)
 
         const val ALTURA_MINIMA = 80
         const val ALTURA_MAXIMA = 130
@@ -110,6 +116,7 @@ data class TamanoTeclas(
             separacion = limitarSeparacion(preferencias.getInt(SEPARACION, SEPARACION_NORMAL)),
             limpioNumeros = preferencias.getBoolean(LIMPIO_NUMEROS, false),
             limpioEdicion = preferencias.getBoolean(LIMPIO_EDICION, false),
+            disenoNumeros = preferencias.getBoolean(DISENO_NUMEROS, false),
         )
     }
 }
@@ -155,6 +162,8 @@ internal data class GeometriaTeclado(
 
         fun calcular(
             forma: FormaTeclado, anchoDp: Int, altoDp: Int, tamano: TamanoTeclas = TamanoTeclas(),
+            /** 1.5.0: cuánto se estiró el teclado con la barrita (dp), repartido entre las filas. */
+            crecer: Int = 0,
         ): GeometriaTeclado {
             val base = ProporcionesTeclado.para(anchoDp, altoDp)
             val ancha = anchoDp >= TecladoDividido.ANCHO_MINIMO_DP
@@ -186,7 +195,7 @@ internal data class GeometriaTeclado(
                 else -> true
             }
             if (!forma.dividida) {
-                return GeometriaTeclado(forma, conTamano, ANCHO_MAXIMO_DP, numeros).caber(altoDp)
+                return GeometriaTeclado(forma, conTamano, ANCHO_MAXIMO_DP, numeros).caber(altoDp).crecido(crecer)
             }
             val ergonomico = forma == FormaTeclado.ERGONOMICO
             val fraccion = if (ergonomico) FRACCION_ERGONOMICO else FRACCION_SEPARADO
@@ -194,7 +203,7 @@ internal data class GeometriaTeclado(
                 val mitad = anchoMitad(anchoDp, fraccion, margen)
                 val holgura = if (ergonomico) holguraInclinada(mitad) else 0
                 return GeometriaTeclado(forma, conTamano, ANCHO_MAXIMO_DP, true, mitad, margen,
-                    if (ergonomico) INCLINACION_GRADOS else 0f, holgura).caber(altoDp)
+                    if (ergonomico) INCLINACION_GRADOS else 0f, holgura).caber(altoDp).crecido(crecer)
             }
             val g = armar(if (ergonomico) MARGEN_ERGONOMICO_DP else MARGEN_SEPARADO_DP)
             if (!ergonomico) return g
@@ -239,8 +248,15 @@ internal data class GeometriaTeclado(
         fun filaNumerosVisible(numeros: Boolean, simbolos: Boolean): Boolean = numeros || simbolos
 
         /** En los divididos las cuatro herramientas del centro no se repiten arriba (mientras se ven las teclas). */
-        fun herramientaArriba(accion: AccionTeclado, centroVisible: Boolean): Boolean =
-            !(centroVisible && accion in TecladoDividido.CENTRO)
+        fun herramientaArriba(accion: AccionTeclado, centroVisible: Boolean, centro: Collection<AccionTeclado> = TecladoDividido.CENTRO): Boolean =
+            !(centroVisible && accion in centro)
+    }
+
+    /** 1.5.0: teclas más altas en todas las filas por igual (la separación y la barra no cambian). */
+    private fun crecido(dp: Int): GeometriaTeclado {
+        val porFila = dp.coerceAtLeast(0) / (if (numeros || forma.dividida) 5 else 4)
+        if (porFila == 0) return this
+        return copy(medidas = medidas.copy(altura = medidas.altura + porFila, alturaNumeros = medidas.alturaNumeros + porFila))
     }
 
     /**
@@ -265,8 +281,9 @@ internal data class GeometriaTeclado(
 }
 
 /**
- * 1.3.0 · Subir y bajar el teclado con la barrita de arriba. El valor (dp desde abajo) se recuerda por
- * postura: teléfono cerrado, Fold abierto y apaisado, porque cada una necesita algo distinto.
+ * 1.5.0 · Hacer más alto el teclado con la barrita de arriba: las teclas crecen y la fila de abajo no se mueve de
+ * su lugar. (En la 1.3.0 se subía todo el teclado y quedaba un espacio vacío debajo.) El valor (dp de más) se
+ * recuerda por postura: teléfono cerrado, Fold abierto y apaisado, porque cada una necesita algo distinto.
  */
 object DesplazamientoTeclado {
     const val MAXIMO_DP = 160
@@ -274,22 +291,31 @@ object DesplazamientoTeclado {
     /** Espacio mínimo (dp) que siempre le queda a la app arriba del teclado para ver el campo de texto. */
     const val ESPACIO_APP_DP = 220
 
+    /**
+     * Lo que se guardó en la 1.3.0 significaba «espacio vacío debajo». No se convierte todo en teclas gigantes de
+     * golpe: al actualizar se toma como mucho esto, hasta que la persona vuelva a mover la barrita.
+     */
+    const val HEREDADO_MAXIMO_DP = 40
+
     /** Lo que hay que mantener pulsada la barrita antes de que empiece a mover el teclado. */
     const val ESPERA_MS = 350L
 
     /** Un toque en la barrita (Accesibilidad): sube o baja de 16 en 16 dp. */
     const val PASO_DP = 16
 
-    const val PREFIJO = "desplazamiento_"
+    const val PREFIJO = "crecimiento_"
+
+    /** La clave de la 1.3.0: solo se lee (no se borra, por si se vuelve a una versión anterior). */
+    const val PREFIJO_ANTERIOR = "desplazamiento_"
 
     enum class Postura(val clave: String) { CERRADO("cerrado"), ABIERTO("abierto"), HORIZONTAL("horizontal") }
 
     /**
-     * Cerrado: angosto y vertical. Abierto: ancho (≥ 600 dp) pero casi cuadrado (Fold, Pixel Fold, OnePlus Open
+     * Cerrado: angosto y vertical. Abierto: ancho (EstiloPorPantalla.esAbierta) pero casi cuadrado (Fold, Pixel Fold, OnePlus Open
      * abiertos). Apaisado: más ancho que alto en un teléfono, o bastante más ancho que alto (> 1,3) abierto.
      */
     fun postura(anchoDp: Int, altoDp: Int): Postura = when {
-        anchoDp < TecladoDividido.ANCHO_MINIMO_DP -> if (anchoDp > altoDp && altoDp > 0) Postura.HORIZONTAL else Postura.CERRADO
+        !EstiloPorPantalla.esAbierta(anchoDp, altoDp) -> if (anchoDp > altoDp && altoDp > 0) Postura.HORIZONTAL else Postura.CERRADO
         altoDp > 0 && anchoDp > 1.3f * altoDp -> Postura.HORIZONTAL
         else -> Postura.ABIERTO
     }
@@ -307,12 +333,13 @@ object DesplazamientoTeclado {
     fun limitar(valor: Int, altoPantallaDp: Int, altoTecladoDp: Int): Int =
         valor.coerceIn(0, limite(altoPantallaDp, altoTecladoDp))
 
-    /** Al arrastrar: subir el dedo sube el teclado. [inicioY] y [y] en dp de pantalla. */
+    /** Al arrastrar: subir el dedo hace crecer el teclado. [inicioY] y [y] en dp de pantalla. */
     fun arrastrar(inicial: Int, inicioY: Float, y: Float, altoPantallaDp: Int, altoTecladoDp: Int): Int =
         limitar(inicial + (inicioY - y).roundToInt(), altoPantallaDp, altoTecladoDp)
 
     fun leer(preferencias: SharedPreferences, postura: Postura): Int =
-        preferencias.getInt(clave(postura), 0).coerceIn(0, MAXIMO_DP)
+        if (preferencias.contains(clave(postura))) preferencias.getInt(clave(postura), 0).coerceIn(0, MAXIMO_DP)
+        else preferencias.getInt(PREFIJO_ANTERIOR + postura.clave, 0).coerceIn(0, HEREDADO_MAXIMO_DP)
 
     fun guardar(preferencias: SharedPreferences, postura: Postura, valor: Int) {
         preferencias.edit().putInt(clave(postura), valor.coerceIn(0, MAXIMO_DP)).apply()
@@ -320,7 +347,7 @@ object DesplazamientoTeclado {
 
     fun restablecerTodo(preferencias: SharedPreferences) {
         val editor = preferencias.edit()
-        CLAVES.forEach { editor.remove(it) }
+        CLAVES.forEach { editor.putInt(it, 0) } // cero y no «borrar»: si no, volvería lo de la 1.3.0
         editor.apply()
     }
 }

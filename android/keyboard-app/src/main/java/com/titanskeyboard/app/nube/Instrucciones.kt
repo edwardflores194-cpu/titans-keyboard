@@ -5,6 +5,8 @@ import com.titanskeyboard.keyboard.Idioma
 import com.titanskeyboard.keyboard.ModoEscritura
 import com.titanskeyboard.keyboard.PedidoNube
 import com.titanskeyboard.keyboard.guia.PromptGuia
+import com.titanskeyboard.keyboard.hablar.PedidoCharla
+import com.titanskeyboard.keyboard.hablar.PromptHablar
 
 /**
  * v0.2.5 · Las instrucciones que recibe el modelo, en español claro. La regla de siempre: conservar el
@@ -22,13 +24,17 @@ internal object Instrucciones {
 
     fun de(pedido: PedidoNube): Mensajes {
         val texto = pedido.texto
+        // 1.5.0 · «Hablar con la IA»: sus propias instrucciones (conversar y redactar; la pantalla y el borrador son datos).
+        pedido.charla?.let { charla ->
+            return Mensajes(PromptHablar.sistema(charla), usuarioCharla(charla), PLAZO_CHARLA_MS)
+        }
         if (pedido.traducir) {
             val tarea = if (pedido.origen == Idioma.ES) {
                 "Traduce el texto del español al inglés de Estados Unidos, natural y fiel al original."
             } else {
                 "Traduce el texto del inglés al español latinoamericano, natural y fiel al original."
             }
-            return Mensajes("$BASE\n\nTarea: $tarea Devuelve solo la traducción.", texto)
+            return Mensajes("$BASE\n\nTarea: $tarea Devuelve solo la traducción.", texto, plazoClaudeMs = PLAZO_CLAUDE_MS)
         }
         if (pedido.corregirDictado) return Mensajes("$BASE\n\nTarea: ${dictado(pedido.origen)}", texto)
         if (pedido.corregirPalabra) return Mensajes("$BASE\n\nTarea: ${palabra(pedido.origen)}", texto)
@@ -50,7 +56,7 @@ internal object Instrucciones {
                 else -> "Corrige la ortografía, los acentos, las mayúsculas y la puntuación, sin cambiar las palabras ni el estilo de la persona más de lo necesario."
             }
         }
-        return Mensajes("$BASE\n\nTarea: $tarea Escribe en $lengua.", texto)
+        return Mensajes("$BASE\n\nTarea: $tarea Escribe en $lengua.", texto, plazoClaudeMs = PLAZO_CLAUDE_MS)
     }
 
     /**
@@ -81,6 +87,36 @@ internal object Instrucciones {
             "(que cambie una o dos letras como mucho). Si la palabra escrita ya está bien, respóndela igual. No " +
             "expliques, no completes la oración y no corrijas otras palabras."
     }
+
+    /**
+     * 1.5.0 · La misma charla, para buscar en Internet. Buscar y leer páginas tarda: el plazo es para todo junto.
+     * 1.5.0: sirve a cualquiera de «Hablar y buscar»; lo que no dijo la persona ahora va sin teléfonos ni correos en todos.
+     */
+    fun paraBuscar(charla: PedidoCharla): PedidoBusqueda {
+        val limpia = PromptHablar.paraBuscar(charla)
+        val usuario = usuarioCharla(limpia)
+        return PedidoBusqueda(
+            mensajes = Mensajes(PromptHablar.sistema(charla, conBusqueda = true), usuario, PLAZO_BUSQUEDA_MS),
+            consulta = PromptHablar.consultaDirecta(limpia),
+            paraConsulta = Mensajes(PromptHablar.sistemaConsulta(charla), usuario),
+            conPaginas = { Mensajes(PromptHablar.sistema(charla, conPaginas = true), PromptHablar.usuarioConPaginas(usuario, it)) },
+        )
+    }
+
+    const val PLAZO_BUSQUEDA_MS = 45_000
+
+    // La pregunta siempre cabe; si con la pantalla no cupiera, se recorta la pantalla y no la pregunta.
+    private fun usuarioCharla(charla: PedidoCharla): String = PromptHablar.usuario(charla, PromptHablar.MAXIMO_PEDIDO)
+        ?: PromptHablar.usuario(charla.copy(pantalla = charla.pantalla?.take(5_000), historial = emptyList()), Int.MAX_VALUE).orEmpty()
+
+    /** 1.5.0: una respuesta hablada puede ser larga; se espera más que para corregir una frase. */
+    const val PLAZO_CHARLA_MS = 20_000
+
+    /**
+     * 1.5.0 · IA y Traducir con Claude: hasta 4.000 caracteres de ida y otros tantos de vuelta no siempre caben en 8 s, y ese
+     * intento se paga igual. El dictado sigue con 8 s: la Revisión espera 18 en total y así llega a otro proveedor.
+     */
+    const val PLAZO_CLAUDE_MS = 15_000
 
     /** Para «Probar»: un texto fijo, nunca algo de la persona. */
     val PRUEBA = Mensajes("Responde solo con la palabra: listo", "Prueba de conexión del teclado.")

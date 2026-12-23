@@ -12,7 +12,11 @@ import kotlin.math.sqrt
  * del centro al borde de abajo de la vista. Todo en píxeles. En un teléfono normal, con el teclado pegado
  * abajo, el centro queda a (radio, radio).
  */
-internal data class EsquinaRedonda(val radio: Float, val centroX: Float, val centroY: Float)
+internal data class EsquinaRedonda(val radio: Float, val centroX: Float, val centroY: Float) {
+    /** 1.5.0: la misma esquina para una tecla de puntas redondeadas ([radioTecla]): su redondez ayuda a caber. */
+    fun conTecla(radioTecla: Int) =
+        if (radioTecla <= 0) this else EsquinaRedonda(radio - radioTecla, centroX - radioTecla, centroY - radioTecla)
+}
 
 /** v1.0.1: un rectángulo en píxeles de la ventana (como android.graphics.Rect, pero sin Android, para probarlo). */
 internal data class CajaVentana(val izquierda: Int, val arriba: Int, val derecha: Int, val abajo: Int)

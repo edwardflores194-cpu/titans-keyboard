@@ -1,0 +1,6 @@
+<!-- 1.5.0 · Logo nuevo (la T y las teclas), sin el marco dorado: cada teléfono pone su propia forma y lo cortaría.
+     La T entera queda dentro de los 66 dp que ninguna máscara tapa. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/tka_icono_fondo" />
+    <foreground android:drawable="@mipmap/tk_launcher_dibujo" />
+</adaptive-icon>

@@ -23,6 +23,15 @@ interface AyudaNube {
     fun internetListo(): Boolean = encendida()
 
     /**
+     * 1.5.0: verdadero si «Hablar con la IA» tiene quien conteste. Puede serlo con [encendida] falso: una clave que la persona
+     * puso solo para buscar no sirve para IA, Traducir ni el dictado. Otra app que aloje el teclado: lo mismo que [encendida].
+     */
+    fun charlaLista(): Boolean = encendida()
+
+    /** 1.5.0: con [charlaLista] falso, qué hay que arreglar (p. ej. una clave que ya no se puede leer). null: el aviso de siempre. */
+    fun avisoCharla(): String? = null
+
+    /**
      * Pide el texto a la cadena de proveedores. [alTerminar] se llama una sola vez en el hilo
      * principal (también si todos fallan, con [RespuestaNube.texto] nulo). Devuelve con qué cancelar.
      */
@@ -52,6 +61,16 @@ interface AyudaNube {
      * además [encendida] es verdadero. Otra app que aloje el teclado: apagado.
      */
     fun corregirPalabras(): Boolean = false
+
+    /**
+     * 1.5.0 · Se abrió «Hablar con la IA»: la app puede ir abriendo su modelo local si es el que va a contestar. No recibe
+     * nada de lo dicho. Otra app que aloje el teclado: nada.
+     */
+    fun prepararCharla() {}
+
+    /** 1.5.0 · Si «Hablar con la IA» puede buscar en Internet (alguna de «Hablar y buscar» lista, y su interruptor). Otra app que aloje el teclado: no. */
+    fun busqueda(): com.titanskeyboard.keyboard.hablar.EstadoBusqueda =
+        com.titanskeyboard.keyboard.hablar.EstadoBusqueda.SIN_IA
 }
 
 fun interface CancelarNube {
@@ -71,10 +90,27 @@ data class PedidoNube(
     val corregirPalabra: Boolean = false,
     /** Guía de pantalla: [texto] es la meta, los pasos dados y la pantalla ya tapada (guia.PromptGuia). */
     val guiarPantalla: Boolean = false,
+    /** 1.5.0 · «Hablar con la IA»: las partes del pedido ([texto] es la pregunta, ya tapada). */
+    val charla: com.titanskeyboard.keyboard.hablar.PedidoCharla? = null,
 )
 
 /** [proveedor]: nombre visible de quien respondió (null si no respondió nadie). */
-data class RespuestaNube(val texto: String?, val proveedor: String?)
+data class RespuestaNube(
+    val texto: String?,
+    val proveedor: String?,
+    /** 1.5.0: falso si contestó una IA del teléfono (entonces la respuesta tampoco sale a la «Voz mejorada»). */
+    val porInternet: Boolean = true,
+    /** 1.5.0: algo que la persona debe saber una vez (se acabó el crédito de Claude…), aunque haya contestado otro. */
+    val aviso: String? = null,
+    /** 1.5.0: de verdad se buscó en Internet para esta respuesta. */
+    val busco: Boolean = false,
+    /** 1.5.0: las páginas que citó. */
+    val fuentes: List<com.titanskeyboard.keyboard.hablar.FuenteWeb> = emptyList(),
+    /** 1.5.0: se pidió buscar, estaba encendido y no se pudo: por qué. */
+    val falloBusqueda: String? = null,
+    /** 1.5.0: una «Clave solo para buscar» falló y qué clave se usó en su lugar. Viene cada vez; la charla lo enseña y lo lee una por conversación. */
+    val claveCaida: String? = null,
+)
 
 /**
  * Las reglas de lo que puede salir a la red, en un solo lugar y comprobables sin teléfono.

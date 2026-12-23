@@ -79,6 +79,11 @@ object CorreccionDictado {
      */
     fun pareceDatoPrivado(texto: String): Boolean {
         if (ReglasVozMejorada.pareceClave(texto) || DatosPrivados.contiene(texto)) return true
+        return cifrasPrivadas(texto)
+    }
+
+    /** 1.5.0: solo la cuenta de cifras seguidas (dichas o escritas), también para «Hablar con la IA». */
+    internal fun cifrasPrivadas(texto: String, minimo: Int = CIFRAS_PRIVADAS): Boolean {
         val normal = Normalizer.normalize(texto.lowercase(Locale.ROOT), Normalizer.Form.NFD).replace(Regex("""\p{M}+"""), "")
         var seguidas = 0
         var fin = 0
@@ -89,7 +94,7 @@ object CorreccionDictado {
             val palabra = m.value
             val cuantas = if (palabra.all { it.isDigit() }) palabra.length else cifrasDichas[palabra] ?: 0
             seguidas = if (cuantas == 0) 0 else seguidas + cuantas
-            if (seguidas >= CIFRAS_PRIVADAS) return true
+            if (seguidas >= minimo) return true
         }
         return false
     }

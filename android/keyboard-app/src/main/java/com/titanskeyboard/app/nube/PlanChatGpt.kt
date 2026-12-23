@@ -99,6 +99,10 @@ interface AlmacenPlan {
 interface HttpPlan {
     fun get(url: String, cabeceras: Map<String, String>, corte: Corte): RespuestaHttp
     fun post(url: String, cabeceras: Map<String, String>, cuerpo: String, corte: Corte): RespuestaHttp
+
+    /** 1.5.0 · Con búsqueda: puede pasar un rato sin mandar nada y pesa más. [plazoMs] es para todo. */
+    fun postLargo(url: String, cabeceras: Map<String, String>, cuerpo: String, plazoMs: Int, corte: Corte): RespuestaHttp =
+        post(url, cabeceras, cuerpo, corte)
 }
 
 class Discovery(val authorization: String, val token: String, val jwks: String)
@@ -235,11 +239,14 @@ object FlujoPlan {
     /**
      * El cuerpo para /v1/responses: las instrucciones fijas en `instructions` (el mensaje de sistema) y el
      * texto del panel aparte, como mensaje del usuario. `store:false` (OpenAI no lo guarda) y stream.
+     * 1.5.0 · [buscar]: con la búsqueda web, que el plan admite según el modelo y la cuenta. El plan no acepta `max_tool_calls`
+     * (developers.openai.com/siwc, preview limitations, 22 dic. 2026): el tope de búsquedas va solo en las instrucciones.
      */
-    fun cuerpoRespuesta(modelo: String, mensajes: Mensajes): String = buildString {
+    fun cuerpoRespuesta(modelo: String, mensajes: Mensajes, buscar: Boolean = false): String = buildString {
         append("{\"model\":").append(Json.texto(modelo))
         append(",\"instructions\":").append(Json.texto(mensajes.sistema))
         append(",\"input\":[{\"role\":\"user\",\"content\":").append(Json.texto(mensajes.usuario)).append("}]")
+        if (buscar) append(",\"tools\":[").append(FormatoOpenAi.HERRAMIENTA).append("]")
         append(",\"store\":false,\"stream\":true}")
     }
 
@@ -491,15 +498,16 @@ class PlanChatGpt(
     fun correo(): String? = leerSinCrear().email
 
     /** Llama a /v1/responses (stream). Lanza [PlanError] si hay que volver a conectar, o IOException sin red. */
-    fun responder(modelo: String, mensajes: Mensajes, corte: Corte): RespuestaHttp {
-        val at = token(corte)
-        return http.post(
-            "${PlanOpenAi.RESOURCE}/responses",
-            mapOf("Authorization" to "Bearer $at", "Content-Type" to "application/json", "Accept" to "text/event-stream"),
-            FlujoPlan.cuerpoRespuesta(modelo, mensajes),
-            corte,
-        )
-    }
+    fun responder(modelo: String, mensajes: Mensajes, corte: Corte): RespuestaHttp =
+        http.post("${PlanOpenAi.RESOURCE}/responses", cabeceras(token(corte)), FlujoPlan.cuerpoRespuesta(modelo, mensajes), corte)
+
+    /** 1.5.0 · Lo mismo con la búsqueda web. */
+    fun buscar(modelo: String, mensajes: Mensajes, plazoMs: Int, corte: Corte): RespuestaHttp = http.postLargo(
+        "${PlanOpenAi.RESOURCE}/responses", cabeceras(token(corte)), FlujoPlan.cuerpoRespuesta(modelo, mensajes, buscar = true), plazoMs, corte,
+    )
+
+    private fun cabeceras(token: String) =
+        mapOf("Authorization" to "Bearer $token", "Content-Type" to "application/json", "Accept" to "text/event-stream")
 
     fun modelos(corte: Corte = Corte()): List<ModeloPlan> {
         val at = token(corte)

@@ -43,6 +43,7 @@ class PlanTeclado(
     fun correo(): String? = plan.correo()
 
     override fun responder(modelo: String, mensajes: Mensajes, corte: Corte): RespuestaHttp = plan.responder(modelo, mensajes, corte)
+    override fun buscar(modelo: String, mensajes: Mensajes, plazoMs: Int, corte: Corte): RespuestaHttp = plan.buscar(modelo, mensajes, plazoMs, corte)
 
     override fun contesto() {
         ajustes.usosPlan = Ventana5h.agregar(ajustes.usosPlan, System.currentTimeMillis())

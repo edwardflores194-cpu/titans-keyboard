@@ -1,0 +1,16 @@
+<!-- 1.5.0 · «Hablar con la IA»: el orbe dorado en pequeño. Lleva sus colores (no se tiñe). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="22dp" android:height="22dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M12 2.5a9.5 9.5 0 1 1 0 19a9.5 9.5 0 1 1 0-19z" android:strokeWidth="1.1" android:strokeColor="#FFF0C8">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="8.6" android:centerY="7.6" android:gradientRadius="14.5">
+                <item android:offset="0" android:color="#FFFFF3D4" />
+                <item android:offset="0.5" android:color="#FFD9B377" />
+                <item android:offset="1" android:color="#FF7C5A30" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:fillColor="@android:color/transparent" android:strokeColor="#D9FFF6E0" android:strokeWidth="1.2"
+        android:strokeLineCap="round" android:pathData="M4.8 13.6c2.6-3.4 5.2-3 7 -0.9s4.3 2.6 7.4-0.9M8 18.2c1.6-1.9 3.8-1.9 5.6-1.2" />
+</vector>

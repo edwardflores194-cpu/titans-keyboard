@@ -195,6 +195,11 @@ class MotoresAplicacion : Application(), MotoresLocales, AyudaNube, VozMejorada 
     override fun pedirVoz(texto: String, alTerminar: (AudioVoz?) -> Unit): CancelarNube = vozNube.pedirVoz(texto, alTerminar)
 
     override fun encendida(): Boolean = nube.encendida()
+    /** 1.5.0: «Hablar con la IA» también con solo una «Clave solo para buscar». */
+    override fun charlaLista(): Boolean = nube.charlaLista()
+    override fun avisoCharla(): String? = nube.avisoCharla()
+    /** 1.5.0: el modelo propio se va abriendo al empezar a hablar, si es el primero listo. */
+    override fun prepararCharla() = nube.prepararCharla()
     /** 1.4.0: solo los proveedores de Internet, con «Usar Internet» encendido. */
     override fun internetListo(): Boolean = nube.internetListo()
     /** v0.2.10: «Corregir el dictado con IA» (encendido de fábrica; sin Internet ni claves no hace nada). */
@@ -206,6 +211,7 @@ class MotoresAplicacion : Application(), MotoresLocales, AyudaNube, VozMejorada 
     /** v1.0.3: «Mejorar el corrector con IA» (encendido de fábrica; sin Internet ni claves no hace nada). */
     override fun corregirPalabras(): Boolean = ajustesNube.corregirPalabras && nube.internetListo()
     override fun pedir(pedido: PedidoNube, alTerminar: (RespuestaNube) -> Unit): CancelarNube = nube.pedir(pedido, alTerminar)
+    override fun busqueda(): com.titanskeyboard.keyboard.hablar.EstadoBusqueda = nube.busqueda()
     override fun avisoClaves(): String? = when {
         nube.clavesIlegibles() -> getString(R.string.tkn_claves_perdidas)
         // v0.2.6: ChatGPT pidió volver a conectar (sus tokens se borraron) y no hay otro proveedor listo.

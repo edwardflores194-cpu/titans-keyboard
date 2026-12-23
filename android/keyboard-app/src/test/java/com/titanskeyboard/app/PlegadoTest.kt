@@ -112,6 +112,8 @@ class PlegadoTest {
             "GUIA", "MODO_ABIERTO", "BURBUJA", "AUTOLLENADO", "CAPTURAS",
             "USAR_INTERNET", "CORREGIR_DICTADO", "CORREGIR_PALABRAS", "PROVEEDOR", "VOZ_MEJORADA",
             "ESCUCHA_VIVA", // 1.3.0
+            "MICROFONO_ABIERTO", // 1.5.0
+            "BUSCAR_INTERNET", // 1.5.0
         )
         assertEquals(esperados, InterruptorDelicado.entries.map { it.name }.toSet())
         // Solo el Modo abierto conserva su pantalla completa de aviso.
@@ -130,6 +132,8 @@ class PlegadoTest {
         assertEquals(listOf("tkn_corregir_dictado_info"), riesgos["CORREGIR_DICTADO"])
         assertEquals(listOf("tkn_corregir_palabras_info"), riesgos["CORREGIR_PALABRAS"])
         assertEquals(listOf("tkv_vivo_riesgo"), riesgos["ESCUCHA_VIVA"])
+        assertEquals(listOf("tkh_abierto_riesgo"), riesgos["MICROFONO_ABIERTO"])
+        assertEquals(listOf("tkn_buscar_riesgo"), riesgos["BUSCAR_INTERNET"])
     }
 
     @Test fun losTextosCopiadosDicenLoMismoQuePrivacidad() {
@@ -169,7 +173,7 @@ class PlegadoTest {
         assertTrue("la guía pregunta cada vez", "InterruptorDelicado.GUIA" in preferencias)
         assertFalse("ya no se salta el aviso de la guía", "if (ajustesGuia.avisoGuiaVisto) return" in preferencias)
         val internet = File(base + "InternetActivity.kt").readText()
-        for (t in listOf("USAR_INTERNET", "CORREGIR_DICTADO", "CORREGIR_PALABRAS", "VOZ_MEJORADA")) {
+        for (t in listOf("USAR_INTERNET", "CORREGIR_DICTADO", "CORREGIR_PALABRAS", "VOZ_MEJORADA", "BUSCAR_INTERNET")) {
             assertTrue(t, "interruptorDelicado(InterruptorDelicado.$t" in internet)
         }
         assertTrue("InterruptorDelicado.PROVEEDOR" in internet)

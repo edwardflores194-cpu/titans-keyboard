@@ -236,7 +236,7 @@ class EstiloTecladoTest {
         assertEquals(DesplazamientoTeclado.Postura.ABIERTO, DesplazamientoTeclado.postura(930, 740))
         assertEquals(DesplazamientoTeclado.Postura.HORIZONTAL, DesplazamientoTeclado.postura(1100, 620))
         assertEquals(DesplazamientoTeclado.Postura.CERRADO, DesplazamientoTeclado.postura(412, 0))
-        assertEquals(setOf("desplazamiento_cerrado", "desplazamiento_abierto", "desplazamiento_horizontal"),
+        assertEquals(setOf("crecimiento_cerrado", "crecimiento_abierto", "crecimiento_horizontal"),
             DesplazamientoTeclado.CLAVES)
     }
 
@@ -268,6 +268,30 @@ class EstiloTecladoTest {
         assertEquals(0, DesplazamientoTeclado.leer(prefs, DesplazamientoTeclado.Postura.HORIZONTAL))
         DesplazamientoTeclado.restablecerTodo(prefs)
         for (postura in DesplazamientoTeclado.Postura.entries) assertEquals(0, DesplazamientoTeclado.leer(prefs, postura))
+    }
+
+    @Test fun loQueSeSubioEnLa050NoSeVuelveTeclasGigantes() {
+        val prefs = PreferenciasDePrueba()
+        prefs.edit().putInt("desplazamiento_cerrado", 24).putInt("desplazamiento_abierto", 150).apply()
+        assertEquals(24, DesplazamientoTeclado.leer(prefs, DesplazamientoTeclado.Postura.CERRADO))
+        assertEquals(40, DesplazamientoTeclado.leer(prefs, DesplazamientoTeclado.Postura.ABIERTO))
+        // En cuanto se mueve la barrita vale lo nuevo; restablecer no hace volver lo viejo.
+        DesplazamientoTeclado.guardar(prefs, DesplazamientoTeclado.Postura.ABIERTO, 90)
+        assertEquals(90, DesplazamientoTeclado.leer(prefs, DesplazamientoTeclado.Postura.ABIERTO))
+        DesplazamientoTeclado.restablecerTodo(prefs)
+        for (postura in DesplazamientoTeclado.Postura.entries) assertEquals(0, DesplazamientoTeclado.leer(prefs, postura))
+        assertEquals(150, prefs.getInt("desplazamiento_abierto", 0))
+    }
+
+    @Test fun alJalarLaBarritaCrecenLasTeclasDeLosEstilosDeAntes() {
+        for (forma in FormaTeclado.entries) for (pantalla in listOf(cerrado, fold)) {
+            val normal = geo(forma, pantalla)
+            val alta = GeometriaTeclado.calcular(forma, pantalla.first, pantalla.second, TamanoTeclas(), 100)
+            val filas = if (normal.numeros) 5 else 4
+            assertEquals("$forma", normal.medidas.altura + 100 / filas, alta.medidas.altura)
+            assertTrue("$forma", alta.altoTeclasDp - normal.altoTeclasDp in 95..100)
+            assertEquals(normal.medidas.separacionVertical, alta.medidas.separacionVertical)
+        }
     }
 
     // ---------- Gestos de la barrita ----------

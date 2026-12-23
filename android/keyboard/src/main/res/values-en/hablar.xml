@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 1.5.0 · «Hablar con la IA». -->
+    <string name="tkh_boton">Talk to the AI</string>
+    <string name="tkh_titulo">Talk to the AI</string>
+    <string name="tkh_cerrar">Close and go back to the keyboard</string>
+    <string name="tkh_escucho">I’m listening…</string>
+    <string name="tkh_pensando">Thinking…</string>
+    <string name="tkh_hablando">Speaking…</string>
+    <string name="tkh_borrador">Ready to insert</string>
+    <string name="tkh_algo_mas">Anything else?</string>
+    <string name="tkh_no_gracias">No, thanks</string>
+    <string name="tkh_toca_hablar">Tap the orb to talk</string>
+    <string name="tkh_toca_terminar">Tap the orb when you’re done</string>
+    <string name="tkh_toca_cancelar">Tap the orb to cancel</string>
+    <string name="tkh_toca_interrumpir">Tap the orb to interrupt and talk</string>
+    <string name="tkh_toca_contestar">Tap the orb to answer</string>
+    <string name="tkh_toca_cambiar">Tap the orb to ask for a change</string>
+    <string name="tkh_te_oi">I heard: %1$s</string>
+    <string name="tkh_mis_palabras">Use my words</string>
+    <string name="tkh_dime_texto">Tell me the text…</string>
+    <string name="tkh_toca_texto">Tap the orb and tell me the text</string>
+    <!-- 1.5.0 -->
+    <string name="tkh_mirar">Look</string>
+    <string name="tkh_mirar_desc">Look at the screen: what you ask will be about what you see</string>
+    <string name="tkh_mirar_si">On</string>
+    <string name="tkh_mirar_no">Off</string>
+    <string name="tkh_escucho_mirar">I’m listening. I’ll look at the screen</string>
+    <string name="tkh_buscando">Searching the internet…</string>
+    <string name="tkh_fuentes">Sources</string>
+    <string name="tkh_abrir_fuente">Open %1$s, at %2$s</string>
+    <string name="tkh_sin_navegador">There’s no browser to open it</string>
+</resources>

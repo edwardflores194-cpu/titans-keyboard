@@ -15,7 +15,7 @@ import android.os.Looper
  * (que solo pide bajar el volumen) no corta; una llamada, la música u otra voz sí la detienen («Pausa…»).
  * No escribe nada en registros.
  */
-internal class ReproductorPcm(contexto: Context) : ReproductorAudio {
+internal class ReproductorPcm(contexto: Context, private val sonido: OyenteSonido? = null) : ReproductorAudio {
     private val principal = Handler(Looper.getMainLooper())
     private val gestor = contexto.getSystemService(AudioManager::class.java)
     private val atributos = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
@@ -115,6 +115,11 @@ internal class ReproductorPcm(contexto: Context) : ReproductorAudio {
         principal.postDelayed({ terminar(esta, FinLectura.terminada) }, duracionMs + 2_000L)
         val datos = audio.pcm
         Thread({
+            if (sonido != null && sesion == esta) {
+                sonido.empieza(audio.frecuencia, AudioFormat.ENCODING_PCM_16BIT, audio.canales)
+                sonido.suena()
+                sonido.audio(datos)
+            }
             var posicion = 0
             var fallo = false
             while (posicion < datos.size && sesion == esta) {
@@ -142,6 +147,7 @@ internal class ReproductorPcm(contexto: Context) : ReproductorAudio {
 
     private fun soltar() {
         sesion++
+        sonido?.calla()
         actual?.detener()
         actual = null
         alFin = null

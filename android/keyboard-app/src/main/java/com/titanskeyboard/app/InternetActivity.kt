@@ -18,6 +18,7 @@ import com.titanskeyboard.app.nube.OyenteDescarga
 import com.titanskeyboard.app.nube.FormatoVoz
 import com.titanskeyboard.app.nube.Motivo
 import com.titanskeyboard.app.nube.ProveedorNube
+import com.titanskeyboard.app.nube.UsoClave
 
 /**
  * v0.2.5 · Ajustes de Internet: el interruptor general, el aviso de la primera vez y, por proveedor, su
@@ -60,7 +61,7 @@ class InternetActivity : PantallaTeclado() {
             minHeight = dp(52)
             interruptorDelicado(InterruptorDelicado.USAR_INTERNET, ajustes.usarInternet) { valor ->
                 ajustes.usarInternet = valor
-                refrescarVoz?.invoke()
+                refrescarEstados()
             }
         }
         raiz.addView(usar)
@@ -86,6 +87,7 @@ class InternetActivity : PantallaTeclado() {
         raiz.addView(palabras)
         raiz.descripcion(R.string.tkn_corregir_palabras_info)
         vozMejorada(raiz)
+        hablarYBuscar(raiz)
         // 1.2.0: un subtítulo para que la explicación del orden tenga dónde poner su «?».
         raiz.addView(texto(getString(R.string.tkn_proveedores), 17f, getColor(R.color.tka_texto), titulo = true).apply {
             setPadding(0, dp(20), 0, 0)
@@ -106,7 +108,7 @@ class InternetActivity : PantallaTeclado() {
     override fun onResume() {
         super.onResume()
         refrescarPlan?.invoke()
-        refrescarVoz?.invoke()
+        refrescarEstados()
         refrescarTelefono?.invoke()
     }
 
@@ -164,6 +166,8 @@ class InternetActivity : PantallaTeclado() {
         val resultado = texto("", 14f, getColor(R.color.tka_dorado))
         // 1.4.0: lo crudo de AICore (estado y último código de error), plegado en su propia sección.
         val detalle = texto("", 13f)
+        // 1.5.0: Google solo la baja por Wi‑Fi. A la vista (no detrás del «?») mientras falte descargarla.
+        val avisoWifi = texto(getString(R.string.tk_nano_wifi), 14f, getColor(R.color.tka_dorado))
         lateinit var descargar: android.widget.Button
         fun nombreEstado(estado: EstadoTelefono): String = getString(
             when (estado) {
@@ -180,6 +184,7 @@ class InternetActivity : PantallaTeclado() {
                 else nombreEstado(estado),
             )
             descargar.visibility = if (estado == EstadoTelefono.DESCARGABLE || estado == EstadoTelefono.DESCARGANDO) View.VISIBLE else View.GONE
+            avisoWifi.visibility = descargar.visibility
             detalle.text = lineasDetalle(ia.ultimaLectura, ia.ultimoCodigoError).joinToString("\n")
         }
         grupo.addView(CheckBox(this).apply {
@@ -229,6 +234,7 @@ class InternetActivity : PantallaTeclado() {
             })
         }
         grupo.descripcion(R.string.tk_nano_descargar_info)
+        grupo.addView(avisoWifi)
         grupo.accion(R.string.tkn_probar) {
             resultado.text = getString(R.string.tk_nano_probando)
             cortarPrueba?.invoke()
@@ -328,6 +334,7 @@ class InternetActivity : PantallaTeclado() {
                 if (plan.enLimite()) base + " · " + getString(R.string.tkn_chatgpt_limite) else base
             }
             grupo.fijarResumen(estado.text)
+            refrescarHablar?.invoke()
         }
         mostrar()
         refrescarPlan = ::mostrar
@@ -538,7 +545,7 @@ class InternetActivity : PantallaTeclado() {
             .setPositiveButton(R.string.tkn_encender) { _, _ ->
                 ajustes.usarInternet = true
                 usar?.fijarSinAviso(true)
-                refrescarVoz?.invoke()
+                refrescarEstados()
             }
             .setNegativeButton(R.string.tkn_ahora_no, null)
             // v0.2.10 (revisión): si además falta avisar de la corrección del dictado, va justo después.
@@ -641,6 +648,71 @@ class InternetActivity : PantallaTeclado() {
 
     private var vozInterruptor: CheckBox? = null
     private var refrescarVoz: (() -> Unit)? = null
+    private var refrescarHablar: (() -> Unit)? = null
+    private val refrescarTarjetas = mutableListOf<() -> Unit>()
+
+    private fun refrescarEstados() {
+        refrescarVoz?.invoke()
+        refrescarHablar?.invoke()
+        refrescarTarjetas.forEach { it() }
+    }
+
+    /**
+     * 1.5.0 · «Hablar y buscar»: quién contesta en «Hablar con la IA», en su propio orden, y el único interruptor de «Buscar en
+     * Internet». Van con la clave de su tarjeta (abajo); 1.5.0: o con su «Clave solo para buscar», opcional y plegada.
+     */
+    private fun hablarYBuscar(raiz: LinearLayout) {
+        val ajustes = app.ajustesNube
+        val grupo = raiz.seccion(getString(R.string.tkn_hablar_titulo), "hablar")
+        grupo.descripcion(R.string.tkn_hablar_info)
+        fun resumen() = grupo.fijarResumen(getString(if (ajustes.buscarInternet) R.string.tkn_hablar_busca_si else R.string.tkn_hablar_busca_no))
+        grupo.addView(CheckBox(this).apply {
+            setText(R.string.tkn_buscar)
+            textSize = 17f
+            minHeight = dp(52)
+            interruptorDelicado(InterruptorDelicado.BUSCAR_INTERNET, ajustes.buscarInternet) { valor ->
+                ajustes.buscarInternet = valor
+                resumen()
+            }
+        })
+        grupo.descripcion(R.string.tkn_buscar_info)
+        val lista = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        grupo.addView(lista)
+        // Se crean una sola vez: al mover o refrescar la lista no se pierde lo que se esté pegando.
+        val propias = ProveedorNube.CON_CLAVE_BUSCAR.associateWith(::claveSoloParaBuscar)
+        fun pintar(movido: ProveedorNube? = null) {
+            lista.removeAllViews()
+            val orden = ajustes.ordenHablar
+            orden.forEachIndexed { i, proveedor ->
+                val estado = getString(
+                    when {
+                        !ajustes.activo(proveedor) -> R.string.tkn_hablar_apagada
+                        ajustes.listoHablar(proveedor, app.clavesNube, app.planChatGpt.conectado()) -> R.string.tkn_hablar_lista
+                        proveedor == ProveedorNube.CHATGPT -> R.string.tkn_hablar_conectar
+                        else -> R.string.tkn_clave_falta
+                    },
+                )
+                lista.addView(texto("${i + 1}. ${proveedor.visible} · $estado", 15f, getColor(R.color.tka_texto)).apply { setPadding(0, dp(10), 0, 0) })
+                val fila = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                fun boton(etiqueta: Int, descripcion: Int, paso: Int) = botonOrden(etiqueta) {
+                    ajustes.moverHablar(proveedor, paso)
+                    pintar(proveedor)
+                }.apply { contentDescription = getString(descripcion, proveedor.visible, i + 1, orden.size) }
+                if (i > 0) fila.addView(boton(R.string.tkn_subir, R.string.tkn_subir_desc, -1))
+                if (i < orden.lastIndex) fila.addView(boton(R.string.tkn_bajar, R.string.tkn_bajar_desc, 1))
+                lista.addView(fila)
+                propias[proveedor]?.let { (vista, mostrarEstado) ->
+                    mostrarEstado()
+                    lista.addView(vista)
+                }
+                // La lista se rehace: el lector de pantalla se queda en la que se movió.
+                if (proveedor == movido) fila.getChildAt(0)?.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_FOCUSED)
+            }
+        }
+        resumen()
+        pintar()
+        refrescarHablar = { pintar() }
+    }
 
     private fun tarjeta(raiz: LinearLayout, proveedor: ProveedorNube, indice: Int, total: Int) {
         val ajustes = app.ajustesNube
@@ -650,28 +722,37 @@ class InternetActivity : PantallaTeclado() {
         grupo.addView(CheckBox(this).apply {
             text = getString(R.string.tkn_usar_proveedor, proveedor.visible)
             minHeight = dp(48)
-            val extra = if (proveedor == ProveedorNube.GEMINI) listOf(getString(R.string.tkn_gemini_aviso)) else emptyList()
+            val extra = when (proveedor) {
+                ProveedorNube.GEMINI -> listOf(getString(R.string.tkn_gemini_aviso))
+                ProveedorNube.CLAUDE -> listOf(getString(R.string.tkn_claude_aviso))
+                ProveedorNube.OPENAI -> listOf(getString(R.string.tkn_openai_aviso))
+                else -> emptyList()
+            }
             interruptorProveedor(this, proveedor, proveedor.visible, extra)
         })
         if (proveedor == ProveedorNube.GEMINI) grupo.descripcion(R.string.tkn_gemini_aviso)
+        if (proveedor == ProveedorNube.CLAUDE) grupo.descripcion(R.string.tkn_claude_info)
+        if (proveedor == ProveedorNube.OPENAI) grupo.descripcion(R.string.tkn_openai_info)
         val estado = texto("")
         fun mostrarEstado() {
             val mascara = claves.mascara(proveedor)
             estado.text = when {
+                // 1.5.0: sin crédito o en su tope, se dice aquí hasta que vuelva a contestar (Claude y la OpenAI API).
+                mascara != null && ajustes.sinSaldo(proveedor) != null ->
+                    getString(R.string.tkn_clave_guardada, mascara) + " · " + ajustes.sinSaldo(proveedor)?.aviso
                 mascara != null -> getString(R.string.tkn_clave_guardada, mascara)
                 // Android perdió la llave (p. ej. tras restaurar el teléfono): la clave guardada ya no se lee.
                 claves.ilegible(proveedor) -> getString(R.string.tkn_clave_ilegible)
+                // 1.5.0: sin esta clave la IA no está apagada del todo: en «Hablar con la IA» sigue con la suya.
+                claves.hay(proveedor, UsoClave.BUSCAR) -> getString(R.string.tkn_clave_falta_texto)
                 else -> getString(R.string.tkn_clave_falta)
             }
             grupo.fijarResumen(estado.text)
         }
         // 1.2.0: «Clave guardada · …» o «Falta la clave» va en la línea pequeña bajo el título de la tarjeta.
         mostrarEstado()
-        val clave = campo(getString(R.string.tkn_clave_hint)).apply {
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
-            isLongClickable = true
-        }
+        refrescarTarjetas += ::mostrarEstado
+        val clave = campoClave()
         grupo.addView(clave)
         grupo.addView(texto(getString(R.string.tkn_clave_donde, proveedor.dondeClave), 13f))
         grupo.addView(texto(getString(R.string.tkn_portapapeles), 13f))
@@ -693,7 +774,10 @@ class InternetActivity : PantallaTeclado() {
                 // Si Android no pudo cifrarla, se avisa sin cerrar la pantalla y sin mostrar la clave.
                 when (claves.guardarClave(proveedor, nueva)) {
                     // v0.2.6: con la primera clave, el aviso de privacidad (si aún no se vio).
-                    AlmacenClaves.Guardado.GUARDADA -> if (!ajustes.avisoVisto) avisoPrimeraVez()
+                    AlmacenClaves.Guardado.GUARDADA -> {
+                        ajustes.anotarSaldo(proveedor, null) // quizá es otra cuenta
+                        if (!ajustes.avisoVisto) avisoPrimeraVez()
+                    }
                     AlmacenClaves.Guardado.MALA -> avisos += getString(R.string.tkn_clave_mala)
                     AlmacenClaves.Guardado.ERROR -> avisos += getString(R.string.tkn_clave_no_guardada)
                 }
@@ -706,7 +790,7 @@ class InternetActivity : PantallaTeclado() {
             }
             resultado.text = avisos.ifEmpty { listOf(getString(R.string.tkn_guardado)) }.joinToString("\n")
             mostrarEstado()
-            refrescarVoz?.invoke()
+            refrescarEstados()
         }
         grupo.accion(R.string.tkn_guardar, principal = true) {
             val nueva = clave.text.toString()
@@ -714,7 +798,24 @@ class InternetActivity : PantallaTeclado() {
             clave.text.clear()
             // 1.2.0 (revisión): cada clave nueva de Gemini pasa antes por «¿Seguro?» con el aviso de su cuota gratis.
             // Cancelar no guarda nada (ni la clave ni lo demás de la tarjeta).
-            if (proveedor == ProveedorNube.GEMINI && nueva.isNotBlank()) {
+            // 1.5.0: y cada clave nueva de Claude, porque es de pago (pegarla ya lo pone a contestar).
+            if (proveedor == ProveedorNube.CLAUDE && nueva.isNotBlank()) {
+                confirmarActivacion(
+                    proveedor.visible,
+                    listOf(getString(R.string.tkn_claude_aviso), getString(R.string.tkn_seguro_proveedor, proveedor.visible)),
+                    alCancelar = { resultado.text = getString(R.string.tkn_clave_no_guardada_cancelar) },
+                    encabezado = getString(R.string.tkn_seguro_clave_claude),
+                    boton = R.string.tkn_guardar,
+                ) { guardarTodo(nueva) }
+            } else if (proveedor == ProveedorNube.OPENAI && nueva.isNotBlank()) { // 1.5.0: también de pago
+                confirmarActivacion(
+                    proveedor.visible,
+                    listOf(getString(R.string.tkn_openai_aviso), getString(R.string.tkn_seguro_proveedor, proveedor.visible)),
+                    alCancelar = { resultado.text = getString(R.string.tkn_clave_no_guardada_cancelar) },
+                    encabezado = getString(R.string.tkn_seguro_clave_openai),
+                    boton = R.string.tkn_guardar,
+                ) { guardarTodo(nueva) }
+            } else if (proveedor == ProveedorNube.GEMINI && nueva.isNotBlank()) {
                 confirmarActivacion(
                     proveedor.visible,
                     listOf(getString(R.string.tkn_gemini_aviso), getString(R.string.tkn_gratis_aviso)),
@@ -731,7 +832,7 @@ class InternetActivity : PantallaTeclado() {
             claves.borrar(proveedor)
             resultado.text = getString(R.string.tkn_clave_borrada)
             mostrarEstado()
-            refrescarVoz?.invoke()
+            refrescarEstados()
         }
         grupo.accion(R.string.tkn_probar) {
             if (!ajustes.usarInternet) {
@@ -743,9 +844,97 @@ class InternetActivity : PantallaTeclado() {
                 if (isFinishing || isDestroyed) return@probar
                 resultado.text = if (motivo == null) getString(R.string.tkn_probar_bien)
                     else getString(R.string.tkn_probar_mal, motivo.aviso.lowercase())
+                mostrarEstado()
             }
         }
         grupo.addView(resultado)
+    }
+
+    /**
+     * 1.5.0 · «Clave solo para buscar»: otra clave del mismo proveedor, solo para «Hablar y buscar». Va cifrada en el mismo
+     * almacén y nunca se vuelve a mostrar completa. Siempre pide «¿Seguro?». Devuelve la vista y cómo refrescar su estado.
+     */
+    private fun claveSoloParaBuscar(proveedor: ProveedorNube): Pair<View, () -> Unit> {
+        val ajustes = app.ajustesNube
+        val claves = app.clavesNube
+        val uso = UsoClave.BUSCAR
+        val marco = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val caja = marco.seccion(getString(R.string.tkn_buscar_clave), "buscar:" + proveedor.name)
+        caja.descripcion(R.string.tkn_buscar_clave_info)
+        caja.descripcion(getString(R.string.tkn_clave_donde, proveedor.dondeClave))
+        caja.descripcion(R.string.tkn_portapapeles)
+        fun mostrarEstado() {
+            val mascara = claves.mascara(proveedor, uso)
+            val saldo = ajustes.sinSaldo(proveedor, uso)
+            caja.fijarResumen(
+                when {
+                    mascara != null -> getString(R.string.tkn_clave_guardada, mascara) + saldo?.let { " · " + it.aviso }.orEmpty()
+                    claves.ilegible(proveedor, uso) -> getString(R.string.tkn_clave_ilegible)
+                    claves.hay(proveedor) -> getString(R.string.tkn_buscar_clave_misma)
+                    else -> getString(R.string.tkn_buscar_clave_ninguna)
+                },
+            )
+        }
+        val clave = campoClave()
+        caja.addView(clave)
+        val resultado = texto("", 14f, getColor(R.color.tka_dorado))
+        caja.accion(R.string.tkn_guardar, principal = true) {
+            val nueva = clave.text.toString()
+            clave.text.clear() // no se queda en pantalla
+            if (nueva.isBlank()) {
+                resultado.text = getString(R.string.tkn_clave_hint)
+                return@accion
+            }
+            confirmarActivacion(
+                proveedor.visible,
+                listOf(getString(R.string.tkn_buscar_clave_aviso), getString(R.string.tkn_seguro_proveedor, proveedor.visible)),
+                alCancelar = { resultado.text = getString(R.string.tkn_clave_no_guardada_cancelar) },
+                encabezado = getString(R.string.tkn_seguro_clave_buscar, proveedor.visible),
+                boton = R.string.tkn_guardar,
+            ) {
+                resultado.text = getString(
+                    when (claves.guardarClave(proveedor, nueva, uso)) {
+                        AlmacenClaves.Guardado.GUARDADA -> {
+                            ajustes.anotarSaldo(proveedor, null, uso)
+                            if (!ajustes.avisoVisto) avisoPrimeraVez()
+                            R.string.tkn_guardado
+                        }
+                        AlmacenClaves.Guardado.MALA -> R.string.tkn_clave_mala
+                        AlmacenClaves.Guardado.ERROR -> R.string.tkn_clave_no_guardada
+                    },
+                )
+                refrescarEstados()
+            }
+        }
+        caja.accion(R.string.tkn_borrar_clave) {
+            clave.text.clear()
+            claves.borrar(proveedor, uso)
+            ajustes.anotarSaldo(proveedor, null, uso)
+            resultado.text = getString(if (claves.hay(proveedor)) R.string.tkn_buscar_clave_borrada else R.string.tkn_clave_borrada)
+            refrescarEstados()
+        }
+        caja.accion(R.string.tkn_probar) {
+            if (!ajustes.usarInternet) {
+                resultado.text = getString(R.string.tkn_probar_apagado)
+                return@accion
+            }
+            resultado.text = getString(R.string.tkn_probando)
+            app.nube.probar(proveedor, uso) { motivo: Motivo? ->
+                if (isFinishing || isDestroyed) return@probar
+                resultado.text = if (motivo == null) getString(R.string.tkn_probar_bien)
+                    else getString(R.string.tkn_probar_mal, motivo.aviso.lowercase())
+                mostrarEstado()
+            }
+        }
+        caja.addView(resultado)
+        return marco to ::mostrarEstado
+    }
+
+    /** El campo donde se pega una clave: de contraseña y sin autocompletar. */
+    private fun campoClave() = campo(getString(R.string.tkn_clave_hint)).apply {
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+        isLongClickable = true
     }
 
     private fun campo(pista: String) = EditText(this).apply {
@@ -778,10 +967,11 @@ class InternetActivity : PantallaTeclado() {
     private fun interruptorProveedor(casilla: CheckBox, proveedor: ProveedorNube, nombre: String, extra: List<String>) {
         val ajustes = app.ajustesNube
         val tipo = InterruptorDelicado.PROVEEDOR
-        val riesgos = listOf<CharSequence>(getString(R.string.tkn_seguro_proveedor, nombre), getString(R.string.tkn_gratis_aviso)) + extra
+        val riesgos = listOf<CharSequence>(getString(R.string.tkn_seguro_proveedor, nombre)) +
+            (if (proveedor == ProveedorNube.CLAUDE || proveedor == ProveedorNube.OPENAI) emptyList() else listOf(getString(R.string.tkn_gratis_aviso))) + extra
         casilla.interruptorDelicado(tipo, ajustes.activo(proveedor), getString(tipo.etiqueta, nombre), riesgos) { valor ->
             ajustes.activar(proveedor, valor)
-            refrescarVoz?.invoke()
+            refrescarEstados()
         }
     }
 

@@ -68,7 +68,7 @@ class NubeTest {
         val intentos = mutableListOf<PeticionHttp>()
         override fun enviar(peticion: PeticionHttp, plazoMs: Int, corte: Corte): RespuestaHttp {
             intentos += peticion
-            assertEquals(8_000, plazoMs)
+            assertEquals(if ("anthropic" in peticion.url) 15_000 else 8_000, plazoMs) // 1.5.0
             val clave = respuestas.keys.first { peticion.url.contains(it) }
             return respuestas.getValue(clave)()
         }
@@ -86,7 +86,8 @@ class NubeTest {
     // 1.4.0: la IA del teléfono tampoco lleva clave (sus pruebas están en IaTelefonoTest).
     // 1.4.0: sin el modelo propio (tiene su propia prueba, IaModeloLocalTest).
     private val todos = ProveedorNube.ORDEN_FABRICA.filter {
-        it != ProveedorNube.CHATGPT && it != ProveedorNube.TELEFONO && it != ProveedorNube.MODELO_LOCAL
+        // 1.5.0: ni Claude, que tiene su propio formato (ClaudeTest).
+        it != ProveedorNube.CLAUDE && it != ProveedorNube.OPENAI && it != ProveedorNube.CHATGPT && it != ProveedorNube.TELEFONO && it != ProveedorNube.MODELO_LOCAL
     }.map(::config)
     private val mensajes = Mensajes("sistema", "Hola")
 
@@ -179,8 +180,10 @@ class NubeTest {
             listOf(
                 // 1.4.0: la IA del teléfono va primera en una instalación nueva.
                 // 1.4.0: el modelo propio, justo después (apagado de fábrica).
-                ProveedorNube.TELEFONO, ProveedorNube.MODELO_LOCAL, ProveedorNube.GROQ, ProveedorNube.CLOUDFLARE,
+                // 1.5.0: Claude, de primero.
+                ProveedorNube.CLAUDE, ProveedorNube.TELEFONO, ProveedorNube.MODELO_LOCAL, ProveedorNube.GROQ, ProveedorNube.CLOUDFLARE,
                 ProveedorNube.OPENROUTER, ProveedorNube.OLLAMA, ProveedorNube.CHATGPT, ProveedorNube.GEMINI,
+                ProveedorNube.OPENAI, // 1.5.0
             ),
             ajustes.orden,
         )
@@ -190,7 +193,7 @@ class NubeTest {
 
     @Test fun losInterruptoresYElOrdenDecidenQuienSePrueba() {
         val (ajustes, claves, _) = montar()
-        for (p in ProveedorNube.entries) claves.guardar(p, claveFalsa)
+        for (p in ProveedorNube.entries - ProveedorNube.CLAUDE - ProveedorNube.OPENAI) claves.guardar(p, claveFalsa)
         // Cloudflare sin Account ID no está listo.
         assertEquals(
             listOf(ProveedorNube.GROQ, ProveedorNube.OPENROUTER, ProveedorNube.OLLAMA, ProveedorNube.GEMINI),
@@ -455,7 +458,7 @@ class NubeTest {
         val cortes = AtomicInteger(0)
         val intentos = AtomicInteger(0)
         override fun enviar(peticion: PeticionHttp, plazoMs: Int, corte: Corte): RespuestaHttp {
-            assertEquals(8_000, plazoMs)
+            assertEquals(if ("anthropic" in peticion.url) 15_000 else 8_000, plazoMs) // 1.5.0
             intentos.incrementAndGet()
             val cerrada = CountDownLatch(1)
             corte.alCortar { cortes.incrementAndGet(); cerrada.countDown() }
@@ -625,7 +628,7 @@ class NubeTest {
             ProveedorNube.OLLAMA to "max_tokens",
             ProveedorNube.GEMINI to null,
         )
-        assertEquals(ProveedorNube.entries.toSet() - ProveedorNube.CHATGPT - ProveedorNube.TELEFONO - ProveedorNube.MODELO_LOCAL, esperados.keys)
+        assertEquals(ProveedorNube.entries.toSet() - ProveedorNube.CLAUDE - ProveedorNube.OPENAI - ProveedorNube.CHATGPT - ProveedorNube.TELEFONO - ProveedorNube.MODELO_LOCAL, esperados.keys)
         // ChatGPT no arma un pedido de chat con clave: va por el plan.
         assertNull(FormatoChat.peticion(config(ProveedorNube.CHATGPT), mensajes))
         for ((p, campo) in esperados) {
@@ -733,8 +736,8 @@ class NubeTest {
         assertEquals("Ollama Cloud", respuesta?.proveedor)
         assertEquals(1, red.intentos.size)
         assertTrue(red.intentos.single().url.contains("ollama.com"))
-        // Gemini sigue último de fábrica; el número de lugar está en la pantalla.
-        assertEquals(ProveedorNube.GEMINI, AjustesNube(CajonMemoria()).orden.last())
+        // Gemini sigue último de las gratis; detrás, solo la OpenAI API (1.5.0). El número de lugar está en la pantalla.
+        assertEquals(listOf(ProveedorNube.GEMINI, ProveedorNube.OPENAI), AjustesNube(CajonMemoria()).orden.takeLast(2))
         // 1.4.0: «Subir» y «Bajar» (solo palabras) van en la fila fija de la tarjeta, visible aunque esté cerrada.
         val pantalla = File("src/main/java/com/titanskeyboard/app/InternetActivity.kt").readText()
         assertTrue("grupo.agregarFijo(fila)" in pantalla)
@@ -757,8 +760,9 @@ class NubeTest {
         ajustes.mover(ProveedorNube.TELEFONO, 2)
         ajustes.mover(ProveedorNube.GEMINI, -1)
         val esperado = listOf(
+            ProveedorNube.CLAUDE, // 1.5.0
             ProveedorNube.MODELO_LOCAL, ProveedorNube.GROQ, ProveedorNube.TELEFONO, ProveedorNube.CLOUDFLARE, ProveedorNube.OPENROUTER, ProveedorNube.OLLAMA,
-            ProveedorNube.GEMINI, ProveedorNube.CHATGPT,
+            ProveedorNube.GEMINI, ProveedorNube.CHATGPT, ProveedorNube.OPENAI,
         )
         assertEquals(esperado, ajustes.orden)
         // Otra instancia con el mismo archivo (la app reabierta o el teclado) lee el mismo orden.

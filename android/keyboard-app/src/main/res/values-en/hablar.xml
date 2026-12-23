@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 1.5.0 · «Hablar con la IA» y el aviso de Wi‑Fi de la IA del teléfono. -->
+    <string name="tkh_seccion">Talk to the AI</string>
+    <string name="tkh_seccion_info">The golden orb button, next to the microphone. The keys slide down, the orb appears and you talk to it; it answers with the “Listen” voice and the AIs you have on (if one fails or runs out, the next one takes over). Say “write…” and it puts exactly what you say; say “generate a message…” and the AI drafts it using only what you said. It also answers questions. Either way, the text appears on a card and only goes into the field if you tap “Insert”. It never sends messages or touches anything on your phone. If you ask about what you see (“look at what they wrote”, “is this news real?”) or tap “Look”, and you turned on Screen guide, it reads the visible text with private numbers covered; it doesn’t see photos or videos. To check or research things online, turn on “Search the internet” under “Talk and search” (Internet and keys). The conversation isn’t saved: it’s erased when you close it. It doesn’t work in passwords, in Private mode or with the phone locked.</string>
+    <string name="tkh_abierto">Open microphone</string>
+    <string name="tkh_abierto_info">Off: you tap the orb each time you want to talk. On: after each answer you hear a beep and it listens again; if you say nothing for 8 seconds, it closes by itself. Say “no” or tap the X to finish.</string>
+    <string name="tkh_abierto_riesgo">While the orb is on screen, the microphone will open by itself after each answer (with a beep and Android’s green dot). The audio never leaves the phone, but the text it understands does go to your AI, and it could pick up another person or the TV. It uses more battery.</string>
+    <string name="tkh_abierto_si">Microphone open between answers</string>
+    <string name="tkh_abierto_no">You tap the orb to talk</string>
+    <string name="tk_nano_wifi">The download requires Wi‑Fi.</string>
+</resources>

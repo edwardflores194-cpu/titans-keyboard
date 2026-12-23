@@ -75,6 +75,8 @@ enum class InterruptorDelicado(
     BURBUJA("Ajustes", R.string.tkv_burbuja, listOf(R.string.tkv_burbuja_info)),
     /** 1.3.0 · Oído vivo de la guía (modo live): micrófono abierto entre tareas durante la sesión. */
     ESCUCHA_VIVA("Ajustes", R.string.tkv_vivo, listOf(R.string.tkv_vivo_riesgo)),
+    /** 1.5.0 · «Hablar con la IA»: el micrófono se vuelve a abrir solo después de cada respuesta. */
+    MICROFONO_ABIERTO("Ajustes", R.string.tkh_abierto, listOf(R.string.tkh_abierto_riesgo)),
     AUTOLLENADO("Ajustes", R.string.tka_autollenado, listOf(R.string.tka_autollenado_info, R.string.tka_autollenado_portapapeles)),
     CAPTURAS("Ajustes", R.string.tka_capturas, listOf(R.string.tka_capturas_info)),
     USAR_INTERNET("Internet y claves", R.string.tkn_usar, listOf(R.string.tkn_aviso, R.string.tkn_gratis_aviso, R.string.tkn_gasto_aviso)),
@@ -83,6 +85,8 @@ enum class InterruptorDelicado(
 
     /** «Usar Groq», «Usar Gemini»…: el nombre lo pone la pantalla; Gemini y ChatGPT suman su propio aviso. */
     PROVEEDOR("Internet y claves", R.string.tkn_usar_proveedor, listOf(R.string.tkn_seguro_proveedor, R.string.tkn_gratis_aviso)),
+    /** 1.5.0 · «Hablar y buscar»: buscar en la web cuando se pide en «Hablar con la IA». Casi todas lo cobran y puede usar lo que se ve. */
+    BUSCAR_INTERNET("Internet y claves", R.string.tkn_buscar, listOf(R.string.tkn_buscar_riesgo)),
     VOZ_MEJORADA("Internet y claves", R.string.tkn_voz_usar, listOf(R.string.tkn_voz_aviso)),
     ;
 

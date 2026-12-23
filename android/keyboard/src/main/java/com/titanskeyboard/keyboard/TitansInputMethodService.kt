@@ -50,12 +50,16 @@ class TitansInputMethodService : InputMethodService() {
             }
             // v0.2.10 · Parte 2: «Teclado dividido» cambiado en Ajustes; se redibujan solo las teclas.
             // 1.3.0: también el estilo nuevo y el tamaño de las teclas.
-            ModoDividido.CLAVE, EstiloTeclado.CLAVE, in TamanoTeclas.CLAVES -> {
+            // 1.5.0: y el estilo de cada pantalla (abierta y cerrada).
+            ModoDividido.CLAVE, EstiloTeclado.CLAVE, in EstiloPorPantalla.CLAVES, in TamanoTeclas.CLAVES -> {
                 vista?.dibujarTeclas()
                 presentar()
             }
             // 1.3.0: «Restablecer altura» en Ajustes (o lo que guardó la barrita, que ya está aplicado).
-            in DesplazamientoTeclado.CLAVES -> vista?.aplicarDesplazamiento()
+            in DesplazamientoTeclado.CLAVES -> {
+                vista?.aplicarDesplazamiento()
+                presentar()
+            }
             // 1.2.0: apagar «Autocompletar de contraseñas y códigos» quita al momento lo que hubiera en la barra.
             AjustesAutollenado.CLAVE -> if (!AjustesAutollenado.encendido(prefs)) olvidarAutollenado()
         }
@@ -82,11 +86,28 @@ class TitansInputMethodService : InputMethodService() {
     /** v0.2.10 · Parte 2: Automático (de fábrica), Siempre o Nunca. */
     internal val modoDividido: ModoDividido get() = ModoDividido.leer(preferencias)
     /** 1.3.0: estilo del teclado (lee el ajuste viejo si nunca se escogió) y tamaño de las teclas. */
-    internal val estiloTeclado: EstiloTeclado get() = EstiloTeclado.leer(preferencias)
+    /** 1.5.0: el que toca para este ancho (pantalla abierta o teléfono cerrado). */
+    internal fun estiloTeclado(anchoDp: Int): OpcionEstilo =
+        EstiloPorPantalla.leer(preferencias, EstiloPorPantalla.esAbierta(anchoDp, resources.configuration.screenHeightDp))
     internal val tamanoTeclas: TamanoTeclas get() = TamanoTeclas.leer(preferencias)
     internal fun desplazamiento(postura: DesplazamientoTeclado.Postura): Int = DesplazamientoTeclado.leer(preferencias, postura)
     internal fun guardarDesplazamiento(postura: DesplazamientoTeclado.Postura, valor: Int) {
         if (DesplazamientoTeclado.leer(preferencias, postura) != valor) DesplazamientoTeclado.guardar(preferencias, postura, valor)
+    }
+    private var navegacionDeFabrica: Int? = null
+
+    /** 1.5.0: con un estilo de otro color, la franja de gestos de abajo lleva el mismo fondo que el teclado. */
+    @Suppress("DEPRECATION")
+    internal fun pintarNavegacion(paleta: Paleta) {
+        val ventana = window?.window ?: return
+        val claro = android.graphics.Color.luminance(paleta.fondo) > .5f
+        if (paleta == Paleta.FABRICA) ventana.navigationBarColor = navegacionDeFabrica ?: return
+        else {
+            if (navegacionDeFabrica == null) navegacionDeFabrica = ventana.navigationBarColor
+            ventana.navigationBarColor = paleta.fondo
+        }
+        val barras = android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+        ventana.insetsController?.setSystemBarsAppearance(if (claro) barras else 0, barras)
     }
     /** 1.3.0: en Limpio «Pantalla grande» no muestra la fila de editar salvo que se pida en Ajustes. */
     private val pantallaGrandeEfectiva: Boolean get() = pantallaGrande && vista?.permiteFilaEditar() != false
@@ -273,6 +294,7 @@ class TitansInputMethodService : InputMethodService() {
         turnoGestor++
         vista?.mostrarGestor(emptyList())
         quitarChip()
+        if (hablando) charla.cerrar() // 1.5.0: al girar o plegar no queda voz ni micrófono sin orbe a la vista
         return TecladoVista(this, this).also {
             vista = it
             if (visible) {
@@ -284,6 +306,16 @@ class TitansInputMethodService : InputMethodService() {
     }
 
     override fun onEvaluateFullscreenMode(): Boolean = false
+
+    /** 1.5.0: al arrastrar la barrita la ventana lleva arriba una franja transparente que no es teclado. */
+    override fun onComputeInsets(insets: Insets) {
+        super.onComputeInsets(insets)
+        val reserva = vista?.reserva ?: 0
+        if (reserva > 0) {
+            insets.contentTopInsets += reserva
+            insets.visibleTopInsets += reserva
+        }
+    }
 
     override fun onStartInput(info: EditorInfo?, restarting: Boolean) {
         when (transicion(info, restarting)) {
@@ -451,6 +483,7 @@ class TitansInputMethodService : InputMethodService() {
         olvidarGestor() // 1.2.0
         vista = null
         worker.shutdown()
+        lecturaCharla.shutdown()
         observacionCursor.shutdown()
         super.onDestroy()
     }
@@ -641,7 +674,7 @@ class TitansInputMethodService : InputMethodService() {
     }
 
     internal fun revisar(accion: AccionTeclado) {
-        if (!revisionPermitida() || leyendoCopiado) return
+        if (!revisionPermitida() || leyendoCopiado || hablando) return // 1.5.0: nada se abre encima de la charla
         val panel = vista?.revision ?: return
         if (enRevision) {
             panel.actuar(accion)
@@ -1325,7 +1358,133 @@ class TitansInputMethodService : InputMethodService() {
         }
     }
 
+    /** 1.5.0: el motor de dictado que toca ahora (lo usan el dictado y «Hablar con la IA»). */
+    private class EleccionMotor(
+        val proveedor: MotoresLocales?, val idioma: String, val seleccionado: MotorLocal, val base: MotorLocal, val detectar: Boolean,
+    )
+
+    private fun elegirMotor(): EleccionMotor {
+        val proveedor = applicationContext as? MotoresLocales
+        val idioma = if (teclas.idioma == Idioma.ES) "es" else "en"
+        // v0.2.10: Vosk solo entiende español; con el teclado en inglés se abre un motor que sí entiende inglés.
+        val base = MotorLocal.efectivo(
+            if (proveedor == null) MotorLocal.VOSK else MotorLocal.leer(this), idioma,
+            proveedor != null && MotorLocal.memoriaSuficiente(this), proveedor != null,
+            MotorEspanol.leer(this),
+        )
+        // 1.4.0 · Parakeet (descarga opcional): si está listo y encendido, va primero en español y en inglés;
+        // si no abre, se sigue con [base] (el de siempre). Con Parakeet no se usa el detector de idioma.
+        val seleccionado = MotorLocal.conParakeet(base, !parakeetFalloSesion && proveedor?.parakeetActivo() == true)
+        // 1.4.0 · «Detectar idioma al dictar»: con Canary, el primer tramo de voz decide español o inglés.
+        val detectar = DeteccionIdiomaVoz.aplica(
+            DeteccionIdiomaVoz.activa(preferencias), proveedor?.detectaIdioma() == true, seleccionado,
+            proveedor != null && MotorLocal.memoriaSuficiente(this),
+        )
+        return EleccionMotor(proveedor, idioma, seleccionado, base, detectar)
+    }
+
+    // ---------- 1.5.0 · Hablar con la IA ----------
+
+    private val sobreVoz = com.titanskeyboard.keyboard.hablar.SobreVoz(SystemClock::elapsedRealtime)
+    /** El hilo que lee la pantalla para la charla (son llamadas a Android; nunca en el principal). */
+    private val lecturaCharla = Executors.newSingleThreadExecutor()
+    private var charlaCreada = false
+    private val charla by lazy {
+        charlaCreada = true
+        crearCharla()
+    }
+    private val hablando: Boolean get() = charlaCreada && charla.abierta
+    internal fun volumenVoz(): Float? = sobreVoz.nivel()
+
+    private fun crearCharla(): com.titanskeyboard.keyboard.hablar.ConversacionHablar {
+        lateinit var nueva: com.titanskeyboard.keyboard.hablar.ConversacionHablar
+        val oido = com.titanskeyboard.keyboard.hablar.OidoHablar(
+            app = applicationContext,
+            trabajo = worker,
+            idiomaTeclas = { teclas.idioma },
+            motor = { alDetectar ->
+                val e = elegirMotor();
+                { abrirMotor(IntentoMotor(e.seleccionado, e.base), e.proveedor, e.idioma, if (e.detectar) alDetectar else null) }
+            },
+            corregir = { texto, idioma -> if (permiteSugerencias) memoria.corregirDictado(texto, idioma.name.lowercase()) else texto },
+            alNivel = { vista?.hablar?.orbe?.nivel(it) },
+            alCallar = { nueva.dejoDeHablar() },
+        )
+        nueva = com.titanskeyboard.keyboard.hablar.ConversacionHablar(
+            oido = oido,
+            voz = com.titanskeyboard.keyboard.hablar.VozHablar(this, sobreVoz),
+            pantalla = com.titanskeyboard.keyboard.hablar.PantallaHablar(this, lecturaCharla),
+            ayuda = { ReglasNube.de(this) },
+            permitido = { revisionPermitida() && permisoMicrofono() },
+            microfonoAbierto = { com.titanskeyboard.keyboard.hablar.AjustesHablar.microfonoAbierto(preferencias) },
+            insertar = ::insertarTextoHablar,
+            idiomaTeclas = { teclas.idioma },
+            programar = { ms, accion ->
+                val tarea = Runnable { accion() }
+                principal.postDelayed(tarea, ms)
+                CancelarNube { principal.removeCallbacks(tarea) }
+            },
+            alCambiar = { nuevaVista ->
+                vista?.hablar?.presentar(nuevaVista)
+                vista?.mostrarHablar(nuevaVista.fase != com.titanskeyboard.keyboard.hablar.FaseHablar.CERRADO)
+                // Al cerrarse, la ventana vuelve a sus reglas de siempre (capturas, botones).
+                if (nuevaVista.fase == com.titanskeyboard.keyboard.hablar.FaseHablar.CERRADO) presentar()
+            },
+            fecha = { idioma ->
+                java.text.DateFormat.getDateInstance(java.text.DateFormat.FULL,
+                    if (idioma == Idioma.EN) java.util.Locale.US else java.util.Locale("es", "US")).format(java.util.Date())
+            },
+        )
+        return nueva
+    }
+
+    /** Botón «Hablar con la IA»: bajan las teclas, nace el orbe y se abre un turno de micrófono. */
+    internal fun hablarConIA() {
+        if (hablando || !revisionPermitida() || enRevision || leyendoCopiado || turnoDictado != null) return
+        if (!permisoMicrofono()) {
+            abrirAjustes()
+            return
+        }
+        // Nunca dos voces ni dos oídos: si la guía de pantalla está en marcha, se para.
+        guia?.let { if (it.bucle.activa || it.sesionActiva) it.parar() }
+        cancelar()
+        vista?.emojis?.cerrar()
+        presentar()
+        charla.abrir()
+        presentar()
+    }
+
+    internal fun tocarOrbe() { if (hablando) charla.tocarOrbe() }
+    internal fun insertarDeHablar() { if (hablando) charla.insertarBorrador() }
+    internal fun usarMisPalabras() { if (hablando) charla.usarMisPalabras() }
+    internal fun mirarDeHablar() { if (hablando) charla.mirar() }
+
+    /** 1.5.0 · Una fuente, solo porque la persona la tocó: se abre en su navegador (y la charla se cierra al cambiar de app). */
+    internal fun abrirFuente(url: String) {
+        if (!hablando || !revisionPermitida()) return
+        val segura = com.titanskeyboard.keyboard.hablar.FuenteWeb.de(null, url)?.url ?: return
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(segura)).addCategory(Intent.CATEGORY_BROWSABLE)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: RuntimeException) { // sin navegador, o Android no dejó abrirla
+            android.widget.Toast.makeText(this, R.string.tkh_sin_navegador, android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+    internal fun cerrarHablar() {
+        if (hablando) charla.cerrar()
+    }
+
+    /** «Insertar» de la charla: con las reglas de la Revisión (campo vigente, nunca en contraseñas ni en privado). Nunca envía. */
+    private fun insertarTextoHablar(texto: String): Boolean {
+        if (!hablando || !revisionPermitida() || texto.isBlank() || seleccionActual() == null) return false
+        tecleada.reiniciar() // no es algo tecleado: no se aprende
+        if (!editor.insertar(currentInputConnection, texto)) return false
+        revisarMayuscula()
+        return true
+    }
+
     internal fun microfono() {
+        if (hablando) return // 1.5.0: un solo micrófono a la vez (las teclas están escondidas)
         // v0.2.4: no se dicta mientras se lee lo copiado; el toque solo detiene la lectura.
         if (leyendoCopiado) {
             pararLectura()
@@ -1391,29 +1550,18 @@ class TitansInputMethodService : InputMethodService() {
                 vozSinTeclas = true
             }
             turnoDictado = captura
-            val proveedor = applicationContext as? MotoresLocales
-            val idioma = if (teclas.idioma == Idioma.ES) "es" else "en"
-            // v0.2.10: Vosk solo entiende español; con el teclado en inglés se abre un motor que sí entiende inglés.
-            val base = MotorLocal.efectivo(
-                if (proveedor == null) MotorLocal.VOSK else MotorLocal.leer(this), idioma,
-                proveedor != null && MotorLocal.memoriaSuficiente(this), proveedor != null,
-                MotorEspanol.leer(this),
-            )
-            // 1.4.0 · Parakeet (descarga opcional): si está listo y encendido, va primero en español y en inglés;
-            // si no abre, se sigue con [base] (el de siempre). Con Parakeet no se usa el detector de idioma.
-            val seleccionado = MotorLocal.conParakeet(base, !parakeetFalloSesion && proveedor?.parakeetActivo() == true)
-            // 1.4.0 · «Detectar idioma al dictar»: con Canary, el primer tramo de voz decide español o inglés.
-            val detectar = DeteccionIdiomaVoz.aplica(
-                DeteccionIdiomaVoz.activa(preferencias), proveedor?.detectaIdioma() == true, seleccionado,
-                proveedor != null && MotorLocal.memoriaSuficiente(this),
-            )
-            worker.execute { capturar(captura, turno, proveedor, seleccionado, idioma, detectar, base) }
+            val motorElegido = elegirMotor()
+            worker.execute {
+                capturar(captura, turno, motorElegido.proveedor, motorElegido.seleccionado, motorElegido.idioma,
+                    motorElegido.detectar, motorElegido.base)
+            }
             if (ancla != null) observarCursor(conexion)
         }
         presentar()
     }
 
     internal fun cancelar() {
+        if (hablando) charla.cerrar() // 1.5.0: cambiar de campo, esconder el teclado o apagar la pantalla corta la charla
         respuesta.olvidar() // v0.2.7 · Responder: nada queda esperando
         tecleada.reiniciar() // v0.2.7 (corrección): cambiar de campo o insertar corta la palabra en curso
         soltarLectura()
@@ -1462,7 +1610,7 @@ class TitansInputMethodService : InputMethodService() {
             while (control.actual == OrdenDictado.CAPTURAR) {
                 if (turno.tomar()) {
                     completo = motor.capturar(control, turno::puedeContinuar, eventosDe(captura)) {
-                        abrirMotor(intento, proveedor, idioma, if (detectar) captura else null)
+                        abrirMotor(intento, proveedor, idioma, if (detectar) { d -> alDetectarIdioma(captura, d) } else null)
                             .also { prepararCorreccion(captura) }
                     }
                     break
@@ -1491,7 +1639,7 @@ class TitansInputMethodService : InputMethodService() {
      * cambia de motor: es otro aviso.
      */
     private fun abrirMotor(
-        intento: IntentoMotor, proveedor: MotoresLocales?, idioma: String, detectarPara: SesionDictado.Captura? = null,
+        intento: IntentoMotor, proveedor: MotoresLocales?, idioma: String, alDetectar: ((Idioma) -> Unit)? = null,
     ): ReconocedorPcm {
         // 1.4.0 · Parakeet primero (si está listo). La app revisa la memoria libre y el modelo antes de cargarlo;
         // si no abre, se sigue con el motor de siempre ([IntentoMotor.base]) y el aviso lo dice en una línea.
@@ -1518,9 +1666,7 @@ class TitansInputMethodService : InputMethodService() {
         val app = checkNotNull(proveedor)
         return try {
             // 1.4.0: el respaldo de Canary (si falla) abre como siempre, sin detectar.
-            if (detectarPara != null && motor == MotorLocal.CANARY) {
-                app.abrirDetectando(motor, idioma) { detectado -> alDetectarIdioma(detectarPara, detectado) }
-            } else app.abrir(motor, idioma)
+            if (alDetectar != null && motor == MotorLocal.CANARY) app.abrirDetectando(motor, idioma, alDetectar) else app.abrir(motor, idioma)
         } catch (error: Throwable) {
             val respaldo = MotorLocal.trasFallo(error, motor, idioma, pagina, guardado) ?: throw error
             canaryFalloSesion = true
@@ -1970,6 +2116,8 @@ class TitansInputMethodService : InputMethodService() {
     private fun presentar() {
         // v0.2.4: la lectura de lo copiado solo sigue si está permitida aquí y hay texto; si no, se detiene.
         if (leyendoCopiado && !ModoVoz.sigueLeyendo(true, revisionPermitida(), textoEnLectura.isNotEmpty())) soltarLectura()
+        // 1.5.0: si el campo o el Modo privado dejan de permitirla, la charla se corta ya, no en el paso siguiente.
+        if (hablando && !revisionPermitida()) charla.cerrar()
         // Sin dictado ni revisión, las teclas siempre vuelven (nunca se quedan escondidas).
         vozSinTeclas = ModoVoz.sigueSinTeclas(vozSinTeclas, sesion.estado == SesionDictado.Estado.LISTO, enRevision)
         val ventana = window?.window
@@ -1978,7 +2126,7 @@ class TitansInputMethodService : InputMethodService() {
             permitidas = CapturasPantalla.permitidas(preferencias),
             campoSensible = !politica.permiteDictado,
             privadoManual = privado,
-            enRevision = enRevision || leyendoCopiado || vista?.emojis?.mostrandoPrivado == true,
+            enRevision = enRevision || leyendoCopiado || hablando || vista?.emojis?.mostrandoPrivado == true,
             dictando = sesion.estado != SesionDictado.Estado.LISTO,
         )
         if (protegido) ventana?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)

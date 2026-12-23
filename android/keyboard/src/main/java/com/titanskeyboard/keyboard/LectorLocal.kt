@@ -27,6 +27,8 @@ class LectorLocal(
      * es falso: el panel de revisión y «Escuchar con Titans» siguen igual.
      */
     private val seguirConAvisoCorto: Boolean = false,
+    /** 1.5.0: quien quiera saber cómo suena la voz (el orbe). De fábrica nadie. */
+    private val sonido: OyenteSonido? = null,
     private val estado: (String) -> Unit,
 ) {
     private val ajustes = contexto.getSharedPreferences("titans_keyboard", Context.MODE_PRIVATE)
@@ -76,7 +78,13 @@ class LectorLocal(
                 preparado = true
                 motor.setAudioAttributes(atributos)
                 motor.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                    override fun onStart(id: String?) = Unit
+                    override fun onStart(id: String?) { sonido?.suena() }
+                    override fun onBeginSynthesis(id: String?, frecuencia: Int, codificacion: Int, canales: Int) {
+                        sonido?.empieza(frecuencia, codificacion, canales)
+                    }
+                    override fun onAudioAvailable(id: String?, audio: ByteArray?) {
+                        if (audio != null) sonido?.audio(audio)
+                    }
                     override fun onDone(id: String?) = concluir(id, false)
                     @Deprecated("Compatibilidad con motores antiguos")
                     override fun onError(id: String?) = concluir(id, true)
@@ -178,6 +186,7 @@ class LectorLocal(
         numero++
         leyendo = false
         sintetizador?.stop()
+        sonido?.calla()
         audio.abandonAudioFocusRequest(foco)
         estado(aviso)
         if (!cerrando) alConcluir(aviso)
@@ -199,6 +208,14 @@ class LectorLocal(
         posicion = 0
         partes = emptyList()
     }
+}
+
+/** 1.5.0 · El audio de la voz mientras se prepara y cuándo empieza a sonar. Se llama desde hilos del lector; no se guarda. */
+interface OyenteSonido {
+    fun empieza(frecuencia: Int, codificacion: Int, canales: Int)
+    fun audio(datos: ByteArray)
+    fun suena()
+    fun calla()
 }
 
 internal fun frasesLectura(texto: String): List<String> =

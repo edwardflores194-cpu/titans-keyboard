@@ -233,7 +233,7 @@ internal object CorrectorPalabras {
         "mexico", "peru", "panama", "canada", "haiti", "japon", "bogota", "medellin", "neuquen", "rodriguez", "gonzalez",
         "hernandez", "martinez", "perez", "garcia", "lopez", "sanchez", "ramirez", "gomez", "diaz", "fernandez", "jimenez",
         "alvarez", "gutierrez", "dominguez", "vazquez", "suarez", "mendez", "nunez", "ibanez", "benitez", "marquez",
-        "echevarria", "echeverria", "monzon", "leon", "colon", "galvan", "roman", "ruiz",
+        "echeverria", "monzon", "leon", "colon", "galvan", "roman", "ruiz",
     )
 
     /**

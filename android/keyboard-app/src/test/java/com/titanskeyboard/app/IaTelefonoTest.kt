@@ -488,12 +488,12 @@ class IaTelefonoTest {
     }
 
     @Test fun ordenDeFabricaPrimeraYQuienYaTeniaOrdenLaRecibeAlFinal() {
-        assertEquals(ProveedorNube.TELEFONO, AjustesNube(CajonMemoria()).orden.first())
+        assertEquals(listOf(ProveedorNube.CLAUDE, ProveedorNube.TELEFONO), AjustesNube(CajonMemoria()).orden.take(2)) // 1.5.0: tras Claude
         val cajon = CajonMemoria()
         cajon.guardar("orden", "GROQ,CLOUDFLARE,OPENROUTER,OLLAMA,CHATGPT,GEMINI")
         val viejo = AjustesNube(cajon).orden
-        assertEquals(ProveedorNube.TELEFONO, viejo.last())
-        assertEquals(ProveedorNube.GROQ, viejo.first())
+        assertEquals(listOf(ProveedorNube.TELEFONO, ProveedorNube.OPENAI), viejo.takeLast(2)) // 1.5.0: la OpenAI API, detrás
+        assertEquals(listOf(ProveedorNube.CLAUDE, ProveedorNube.GROQ), viejo.take(2))
     }
 
     @Test fun codigosDeMlKit() {
@@ -531,17 +531,17 @@ class IaTelefonoTest {
     @Test fun instalacionNuevaSinClavesDejaElTelefonoPrimero() {
         val ajustes = AjustesNube(CajonMemoria())
         ajustes.migrarTelefono(hayClavesOTokens = false)
-        assertEquals(ProveedorNube.TELEFONO, ajustes.orden.first())
+        assertEquals(ProveedorNube.TELEFONO, ajustes.orden[1])
         // Pegar una clave después no lo mueve: la migración ya pasó.
         ajustes.migrarTelefono(hayClavesOTokens = true)
-        assertEquals(ProveedorNube.TELEFONO, ajustes.orden.first())
+        assertEquals(ProveedorNube.TELEFONO, ajustes.orden[1])
     }
 
     @Test fun quienYaReordenoNoCambia() {
         val ajustes = AjustesNube(CajonMemoria())
         ajustes.orden = listOf(ProveedorNube.GEMINI, ProveedorNube.TELEFONO)
         ajustes.migrarTelefono(hayClavesOTokens = true)
-        assertEquals(listOf(ProveedorNube.GEMINI, ProveedorNube.TELEFONO), ajustes.orden.take(2))
+        assertEquals(listOf(ProveedorNube.CLAUDE, ProveedorNube.GEMINI, ProveedorNube.TELEFONO), ajustes.orden.take(3)) // 1.5.0: Claude entra delante
     }
 
     @Test fun unErrorCualquieraNoDejaLaIAComoNoDisponible() {

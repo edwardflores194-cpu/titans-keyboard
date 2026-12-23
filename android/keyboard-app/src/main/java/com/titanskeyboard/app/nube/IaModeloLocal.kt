@@ -82,6 +82,7 @@ object PromptLocal {
 
     /** El pedido para el modelo propio, o null si no le toca (corrector, guía) o el texto no cabe. */
     fun de(pedido: PedidoNube): PedidoTelefono? {
+        pedido.charla?.let { return PromptTelefono.charla(it, MAXIMO) }
         val base = PromptTelefono.de(pedido) ?: return null
         if (base.original.length > MAXIMO) return null
         return PedidoTelefono(

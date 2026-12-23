@@ -381,10 +381,16 @@ internal class PanelRevision(
                     mostrarTexto()
                 }
             }
+            sumarAviso(respuesta)
         })
         postDelayed({
             if (correccion.vencer(turno) && vista == generacion && activo) mensaje.text = s(R.string.tkr_ia_tiempo)
         }, CorreccionDictado.ESPERA_MS)
+    }
+
+    /** 1.5.0 · Algo que hay que saber una vez, p. ej. que se acabó el crédito de Claude (aunque haya contestado otro). */
+    private fun sumarAviso(respuesta: RespuestaNube) {
+        respuesta.aviso?.let { mensaje.text = "$it ${mensaje.text}" }
     }
 
     /** Corta la corrección pendiente. Devuelve verdadero si había una esperando. */
@@ -464,6 +470,7 @@ internal class PanelRevision(
                 val nuevo = respuesta.texto ?: asistente.local(idea)
                 mensaje.text = if (respuesta.texto == null) s(R.string.tkr_respuesta_sin_internet_fallo)
                     else s(R.string.tkr_respuesta_lista_de, respuesta.proveedor.orEmpty())
+                sumarAviso(respuesta)
                 sustituir(nuevo, if (respuesta.texto == null) idioma else origen)
                 mostrarTexto()
             }
@@ -548,6 +555,7 @@ internal class PanelRevision(
                 nuevo == documento.texto -> s(R.string.tkr_sin_cambios_de, respuesta.proveedor.orEmpty())
                 else -> s(R.string.tkr_respondio, etiqueta, respuesta.proveedor.orEmpty())
             }
+            sumarAviso(respuesta)
             sustituir(nuevo, origen)
             mostrarTexto()
         }
@@ -696,6 +704,7 @@ internal class PanelRevision(
                             s(R.string.tkr_ia_corregido, quien)
                         }
                     }
+                    sumarAviso(respuesta)
                     if (respuesta.texto != null) flujo.corregido()
                     mostrarTexto()
                 }

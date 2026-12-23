@@ -16,7 +16,7 @@
     <string name="tkn_seguro_conectar_boton">Connect</string>
     <string name="tkn_seguro_clave_gemini">You’re about to save a Gemini key.</string>
     <string name="tkn_clave_no_guardada_cancelar">Nothing was saved.</string>
-    <string name="tkn_proveedores">Providers</string>
+    <string name="tkn_proveedores">Text: keys and order</string>
     <string name="tkv_corto">%1$s · %2$s</string>
     <string name="tkv_corto_activa">Guide: on</string>
     <string name="tkv_corto_inactiva">Guide: off</string>

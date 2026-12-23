@@ -32,14 +32,10 @@ import kotlin.math.abs
 internal const val NEGRO = 0xFF14110D.toInt()
 internal const val DORADO = 0xFFD9B65E.toInt()
 internal const val BLANCO = 0xFFF9F7F2.toInt()
-private const val TECLA = 0xFF302B27.toInt()
-private const val TECLA_PULSADA = 0xFF493C29.toInt()
-/** v0.2.8: dorado un poco más oscuro mientras se pulsa una tecla dorada (Intro, mayúscula activa). */
-private const val DORADO_PULSADO = 0xFFB8963F.toInt()
 
 /**
  * v0.2.8: fila de arriba de izquierda a derecha: Ajustes, Emoji, [estilo corto], IA, Traducir, Escuchar,
- * Dictar. Pantalla grande y Privado pasaron a Ajustes (ver AjustesBarra).
+ * Hablar con la IA (1.5.0), Dictar. Pantalla grande y Privado pasaron a Ajustes (ver AjustesBarra).
  */
 internal enum class AccionTeclado(val icono: Int, val etiqueta: Int) {
     AJUSTES(R.drawable.tk_ic_ajustes, R.string.tk_ajustes),
@@ -47,6 +43,8 @@ internal enum class AccionTeclado(val icono: Int, val etiqueta: Int) {
     IA(R.drawable.tk_ic_ia, R.string.tk_ia),
     TRADUCIR(R.drawable.tk_ic_traducir, R.string.tk_traducir),
     ESCUCHAR(R.drawable.tk_ic_escuchar, R.string.tk_escuchar),
+    /** 1.5.0 · «Hablar con la IA», justo al lado del micrófono. Su dibujo lleva color propio: no se tiñe. */
+    HABLAR(R.drawable.tk_ic_hablar, R.string.tkh_boton),
     DICTAR(R.drawable.tk_ic_dictar, R.string.tk_dictar),
 }
 
@@ -57,10 +55,26 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
      * 1.3.0: estilo (Clásico, Limpio, Dividido separado o ergonómico) y tamaño ya resueltos para el ancho de hoy.
      * Se recalcula en cada dibujarTeclas (al cambiar el ajuste, plegar, desplegar o girar).
      */
+    /** 1.5.0: cuánto estiró la persona el teclado con la barrita (dp), según la postura (cerrado, abierto, apaisado). */
+    private var desplazamiento = 0
     private var geometria = calcularGeometria(resources.configuration.screenWidthDp)
     private val medidas: ProporcionesTeclado get() = geometria.medidas
-    /** 1.3.0: cuánto subió la persona el teclado (dp desde abajo), según la postura (cerrado, abierto, apaisado). */
-    private var desplazamiento = 0
+    /** 1.5.0: con uno de los estilos nuevos (A a M, 1 a 7), dónde va cada tecla; null en los de siempre. */
+    private var calculado: TableroCalculado? = null
+    private var tablero: TableroTeclas? = null
+    /** 1.5.0: colores del estilo; los de siempre si no es uno de los nuevos. */
+    private var paleta = Paleta.FABRICA
+    private var disenoPintado: DisenoTeclado? = null
+    /**
+     * 1.5.0 · Mientras se arrastra la barrita, la ventana mide ya lo máximo y lo que falta arriba queda transparente
+     * (px). Sin esto Android recorta el dedo al borde de la ventana y el teclado se quedaba a medio camino; además así
+     * la ventana no cambia de tamaño en cada movimiento. La app no lo nota: el IME descuenta esta reserva.
+     */
+    var reserva = 0
+        private set
+    private var fondoTeclado: android.graphics.drawable.Drawable = android.graphics.drawable.ColorDrawable(NEGRO)
+    /** Filas dibujadas (y si es la de números), para cambiarles el alto sin rehacer las teclas. */
+    private val filasDibujadas = mutableListOf<Pair<LinearLayout, Boolean>>()
     private var desplazamientoInicial = 0
     private var arrastreInicioY = 0f
     private val barrita = BarritaAltura(contexto,
@@ -68,27 +82,32 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
             haptica.pulsar()
             desplazamientoInicial = desplazamiento
             arrastreInicioY = y / densidad
+            reservar(true)
         },
         alMover = { y ->
             val nuevo = DesplazamientoTeclado.arrastrar(desplazamientoInicial, arrastreInicioY, y / densidad,
                 resources.configuration.screenHeightDp, altoTecladoDp())
             if (nuevo != desplazamiento) {
                 desplazamiento = nuevo
-                ponerPaddingInferior()
+                reservar(true)
+                aplicarAltura()
             }
         },
-        alTerminar = { ime.guardarDesplazamiento(postura(), desplazamiento) },
+        alTerminar = {
+            reservar(false)
+            ime.guardarDesplazamiento(postura(), desplazamiento)
+        },
         alRestablecer = {
             haptica.pulsar()
             desplazamiento = 0
-            ponerPaddingInferior()
+            aplicarAltura()
             ime.guardarDesplazamiento(postura(), 0)
         },
         alPaso = { subir ->
             desplazamiento = DesplazamientoTeclado.limitar(
                 desplazamiento + if (subir) DesplazamientoTeclado.PASO_DP else -DesplazamientoTeclado.PASO_DP,
                 resources.configuration.screenHeightDp, altoTecladoDp())
-            ponerPaddingInferior()
+            aplicarAltura()
             ime.guardarDesplazamiento(postura(), desplazamiento)
         },
     )
@@ -96,7 +115,13 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
     private val haptica = RespuestaTeclas(contexto)
     private val letras = mutableListOf<Pair<String, Button>>()
     private var menuVariantes: PopupMenu? = null
-    private val panel = LinearLayout(contexto).apply {
+    private val panel = object : LinearLayout(contexto) {
+        /** 1.5.0: mientras bajan, las teclas ya no se tocan (un segundo toque en el orbe escribiría una letra). */
+        override fun dispatchTouchEvent(evento: MotionEvent): Boolean {
+            val dedoNuevo = evento.actionMasked == MotionEvent.ACTION_DOWN || evento.actionMasked == MotionEvent.ACTION_POINTER_DOWN
+            return if (hablando && dedoNuevo) false else super.dispatchTouchEvent(evento)
+        }
+    }.apply {
         orientation = LinearLayout.VERTICAL
         isMotionEventSplittingEnabled = true
     }
@@ -226,16 +251,21 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
         if (sugerencias.visibility != visibilidad) sugerencias.visibility = visibilidad
         // 1.3.0: en los divididos IA, Emoji, Escuchar y el micrófono van al centro (no se repiten arriba) mientras
         // se ven las teclas; con los emojis o la voz en su lugar, vuelven a la barra para poder cerrarlos.
-        val centroVisible = dividido && teclas.visibility == VISIBLE && centro.isNotEmpty()
+        val centroVisible = teclas.visibility == VISIBLE && centro.isNotEmpty()
         for ((accion, vista) in herramientas) {
             val ver = if (BarraSugerencias.herramientaVisible(accion, conSugerencias) &&
-                GeometriaTeclado.herramientaArriba(accion, centroVisible)) VISIBLE else GONE
+                GeometriaTeclado.herramientaArriba(accion, centroVisible, centro.keys)) VISIBLE else GONE
             if (vista.visibility != ver) vista.visibility = ver
         }
         // v0.2.7: el botón de estilo se aparta mientras hay sugerencias, como los demás iconos.
         val verEstilo = if (conSugerencias) GONE else VISIBLE
         if (botonEstilo.visibility != verEstilo) botonEstilo.visibility = verEstilo
     }
+    /** 1.5.0 · «Hablar con la IA»: vive detrás de las teclas y se ve cuando bajan. */
+    val hablar = com.titanskeyboard.keyboard.hablar.PanelHablar(contexto, { ime.volumenVoz() },
+        { ime.tocarOrbe() }, { haptica.pulsar(); ime.cerrarHablar() }, { haptica.pulsar(); ime.insertarDeHablar() },
+        { haptica.pulsar(); ime.usarMisPalabras() }, { haptica.pulsar(); ime.mirarDeHablar() }, { haptica.pulsar(); ime.abrirFuente(it) })
+    private var hablando = false
     private val barra = LinearLayout(contexto).apply { isBaselineAligned = false }
     private val acciones = LinearLayout(contexto)
     private val teclas = LinearLayout(contexto).apply {
@@ -334,13 +364,13 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
             insetsRecibidos = insets
             // El mínimo de abajo (barra de Android + 3 dp) se pone ya, en el mismo cuadro, para que el teclado
             // no aparezca un instante más bajo y salte. Es seguro: MargenSeguro nunca da menos que esto.
-            val abajo = insets.getInsets(WindowInsets.Type.navigationBars() or WindowInsets.Type.captionBar()).bottom +
-                dp(BASE_INFERIOR_DP) + dp(desplazamiento)
+            val abajo = insets.getInsets(WindowInsets.Type.navigationBars() or WindowInsets.Type.captionBar()).bottom + dp(BASE_INFERIOR_DP)
             if (paddingBottom < abajo) setPadding(paddingLeft, paddingTop, paddingRight, abajo)
             // Las esquinas necesitan saber dónde quedó la vista: se afinan después.
             revisarMargenSeguro()
             insets
         }
+        addView(hablar, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT, Gravity.TOP or Gravity.START))
         addView(panel, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
         candidatos.forEach {
             sugerencias.addView(it, LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
@@ -371,8 +401,8 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
         panel.addView(revision)
         panel.addView(guia) // 0.2.12
         revision.alturaExterna = { if (estado.visibility == VISIBLE) estado.measuredHeight else 0 }
-        panel.addView(zonaVoz, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(ModoVoz.alturaEstimada(medidas))))
-        panel.addView(emojis, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(ModoVoz.alturaEstimada(medidas))))
+        panel.addView(zonaVoz, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, alturaEstimada()))
+        panel.addView(emojis, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, alturaEstimada()))
         panel.addView(teclas)
         refrescarHaptica()
         dibujarTeclas()
@@ -386,14 +416,16 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
         if (teclas.visibility == VISIBLE && teclas.height > 0) alturaTeclas = teclas.height
     }
 
-    private fun alturaVoz(): Int = if (alturaTeclas > 0) alturaTeclas else dp(ModoVoz.alturaEstimada(medidas))
+    private fun alturaVoz(): Int = if (alturaTeclas > 0) alturaTeclas else alturaEstimada()
+
+    private fun alturaEstimada(): Int = calculado?.let { dp(it.alto.toInt()) } ?: dp(ModoVoz.alturaEstimada(medidas))
 
     override fun onSizeChanged(ancho: Int, alto: Int, antes: Int, antesAlto: Int) {
         super.onSizeChanged(ancho, alto, antes, antesAlto)
         // v0.2.10 · Parte 2: al plegar o desplegar (o cambiar el tamaño de la ventana) se vuelve a decidir
         // si va dividido. Solo se redibujan las teclas: el texto y el estado (idioma, mayúscula) no se tocan.
         // 1.3.0: también si cambia la forma (Automático) o las medidas (ancho de las mitades, alto de las teclas).
-        if (ancho != antes && calcularGeometria(anchoDp()) != geometria) {
+        if (ancho != antes && (calcularGeometria(anchoDp()) != geometria || calcularTablero(anchoDp()) != calculado)) {
             post { dibujarTeclas() }
         }
         ajustarMargen(ancho)
@@ -402,7 +434,14 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
     fun refrescarHaptica() = haptica.refrescar()
 
     fun dibujarTeclas() {
+        leerDesplazamiento()
+        redibujar()
+    }
+
+    private fun redibujar() {
         limpiarGestos()
+        filasDibujadas.clear()
+        tablero = null
         teclas.removeAllViews()
         letras.clear()
         mayuscula = null
@@ -412,12 +451,22 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
         filaInferiorDerecha = null
         // 1.3.0: estilo escogido en Ajustes (o el Automático de antes) según el ancho de pantalla, con su tamaño.
         val nueva = calcularGeometria(anchoDp())
-        if (nueva != geometria) alturaTeclas = 0
+        val tableroNuevo = calcularTablero(anchoDp())
+        if (nueva != geometria || tableroNuevo != calculado) alturaTeclas = 0
         geometria = nueva
-        dividido = geometria.forma.dividida
+        calculado = tableroNuevo
+        dividido = tableroNuevo == null && geometria.forma.dividida
         aplicarAltoBarra()
         ajustarMargen(width)
-        aplicarDesplazamiento()
+        // 1.5.0: al cambiar de estilo cambia lo que piden las esquinas, aunque la vista mida lo mismo.
+        revisarMargenSeguro()
+        pintarEstilo(tableroNuevo?.diseno)
+        describirBarrita()
+        if (tableroNuevo != null) {
+            dibujarDiseno(tableroNuevo)
+            ordenarBarra()
+            return
+        }
         if (dividido) {
             dibujarDividido()
             ordenarBarra()
@@ -435,6 +484,7 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
             }
             fila.forEach { letra -> renglon.colocar(teclaEscritura(letra), altura = altura) }
             if (indice == 3) renglon.colocar(borrado(), 1.42f, altura)
+            filasDibujadas += renglon to (indice == 0)
             agregarFila(renglon)
         }
         val inferior = FilaProporcional(context, 1f)
@@ -448,6 +498,7 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
             teclaIntro(),
         )
         controles.zip(ProporcionesTeclado.barraInferior).forEach { (control, peso) -> inferior.colocar(control, peso) }
+        filasDibujadas += inferior to false
         agregarFila(inferior)
         filaInferiorIzquierda = inferior
         filaInferiorDerecha = inferior
@@ -455,12 +506,26 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
         ordenarBarra()
     }
 
-    private fun calcularGeometria(anchoDp: Int): GeometriaTeclado = GeometriaTeclado.calcular(
-        ime.estiloTeclado.forma(anchoDp), anchoDp, resources.configuration.screenHeightDp, ime.tamanoTeclas,
-    )
+    private fun calcularGeometria(anchoDp: Int, crecer: Int = desplazamiento): GeometriaTeclado {
+        val alto = resources.configuration.screenHeightDp
+        return when (val opcion = ime.estiloTeclado(anchoDp)) {
+            is EstiloTeclado -> GeometriaTeclado.calcular(opcion.forma(anchoDp), anchoDp, alto, ime.tamanoTeclas, crecer)
+            // Los estilos nuevos ponen sus teclas con TableroCalculado; de aquí salen la barra, el margen y las esquinas.
+            is DisenoTeclado -> GeometriaTeclado.calcular(FormaTeclado.CLASICO, anchoDp, alto, ime.tamanoTeclas).let {
+                it.copy(anchoMaximoDp = Int.MAX_VALUE / 100, medidas = it.medidas.copy(margen = MARGEN_DISENO_DP, radio = opcion.radio))
+            }
+        }
+    }
+
+    /** 1.5.0: el tablero del estilo nuevo escogido para este ancho, o null con los estilos de siempre. */
+    private fun calcularTablero(anchoDp: Int, crecer: Int = desplazamiento): TableroCalculado? {
+        val diseno = ime.estiloTeclado(anchoDp) as? DisenoTeclado ?: return null
+        return TableroCalculado.calcular(diseno, (anchoDp - 2 * MARGEN_DISENO_DP).coerceAtLeast(1).toFloat(),
+            resources.configuration.screenHeightDp, ime.tamanoTeclas, ime.teclas.filasBase(), ime.teclas.simbolos, crecer)
+    }
 
     /** 1.3.0: en Limpio la fila de editar solo sale si se pidió en Ajustes («Pantalla grande» sola no basta). */
-    fun permiteFilaEditar(): Boolean = geometria.forma != FormaTeclado.LIMPIO || ime.tamanoTeclas.limpioEdicion
+    fun permiteFilaEditar(): Boolean = calculado != null || geometria.forma != FormaTeclado.LIMPIO || ime.tamanoTeclas.limpioEdicion
 
     /** La barra de herramientas mide lo que diga el estilo (Limpio: más delgada); sus piezas no cambian. */
     private fun aplicarAltoBarra() {
@@ -473,7 +538,7 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
                 hijo.layoutParams = parametros
             }
         }
-        val estimada = dp(ModoVoz.alturaEstimada(medidas))
+        val estimada = alturaEstimada()
         for (vista in listOf<View>(zonaVoz, emojis)) {
             val parametros = vista.layoutParams ?: continue
             if (alturaTeclas == 0 && parametros.height != estimada) {
@@ -485,25 +550,193 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
 
     private fun postura() = DesplazamientoTeclado.postura(anchoDp(), resources.configuration.screenHeightDp)
 
-    /** Alto del teclado sin lo que se subió (dp): barrita, barra y teclas. Sirve para el tope al subir. */
-    private fun altoTecladoDp(): Int = ALTO_BARRITA_DP + medidas.altoBarra + geometria.altoTeclasDp + BASE_INFERIOR_DP
+    /** Alto del teclado sin lo que se estiró (dp): barrita, barra y teclas. Sirve para el tope al crecer. */
+    private fun altoTecladoDp(): Int {
+        val teclasDp = calcularTablero(anchoDp(), 0)?.alto?.toInt() ?: calcularGeometria(anchoDp(), 0).altoTeclasDp
+        return ALTO_BARRITA_DP + medidas.altoBarra + teclasDp + (paddingBottom / densidad).toInt()
+    }
 
-    /** 1.3.0: lee lo guardado para esta postura y lo aplica (con el tope de esta pantalla). */
-    fun aplicarDesplazamiento() {
+    private fun leerDesplazamiento() {
         desplazamiento = DesplazamientoTeclado.limitar(ime.desplazamiento(postura()),
             resources.configuration.screenHeightDp, altoTecladoDp())
-        ponerPaddingInferior()
+    }
+
+    /** Lee lo guardado para esta postura y lo aplica (con el tope de esta pantalla). */
+    fun aplicarDesplazamiento() {
+        leerDesplazamiento()
+        aplicarAltura()
+    }
+
+    /** Debajo de las teclas va solo el margen seguro (barra de Android, esquinas; ver MargenSeguro): la barrita ya no sube la fila de abajo. */
+    private fun ponerPaddingInferior() {
+        val abajo = maxOf(margenSeguro.inferior, dp(BASE_INFERIOR_DP))
+        if (paddingBottom != abajo) setPadding(paddingLeft, paddingTop, paddingRight, abajo)
+        ajustarMargenHablar()
     }
 
     /**
-     * Subir el teclado = más relleno abajo (del mismo negro del teclado). La ventana del teclado crece y
-     * Android le avisa a la app de abajo (insets del IME), que se acomoda arriba como con cualquier teclado.
+     * 1.5.0 · Estirar el teclado = teclas más altas; la fila de abajo se queda abajo, con el mismo margen de siempre.
+     * (Antes solo se añadía espacio vacío debajo.) La ventana crece y Android le avisa a la app, que se acomoda
+     * arriba. Al arrastrar no se rehacen las teclas: solo cambian de alto y de lugar.
      */
-    private fun ponerPaddingInferior() {
-        // 1.3.0: encima del margen seguro de abajo (barra de Android, esquinas; ver MargenSeguro) va lo que se subió.
-        val abajo = maxOf(margenSeguro.inferior, dp(BASE_INFERIOR_DP)) + dp(desplazamiento)
-        if (paddingBottom != abajo) setPadding(paddingLeft, paddingTop, paddingRight, abajo)
+    private fun aplicarAltura() {
+        describirBarrita()
+        val nueva = calcularGeometria(anchoDp())
+        val tableroNuevo = calcularTablero(anchoDp())
+        if (nueva == geometria && tableroNuevo == calculado) return
+        val vista = tablero
+        when {
+            tableroNuevo != null && vista != null && tableroNuevo.diseno == calculado?.diseno &&
+                tableroNuevo.teclas.size == vista.childCount -> {
+                geometria = nueva
+                calculado = tableroNuevo
+                ajustarLetras(vista, tableroNuevo)
+                vista.recolocar(tableroNuevo)
+            }
+            tableroNuevo == null && calculado == null && nueva.forma == geometria.forma &&
+                nueva.margenBordeDp == geometria.margenBordeDp && nueva.anchoMitadDp == geometria.anchoMitadDp &&
+                nueva.medidas.separacionVertical == geometria.medidas.separacionVertical -> {
+                geometria = nueva
+                val vertical = dp(medidas.separacionVertical) / 2
+                for ((fila, numeros) in filasDibujadas) {
+                    val alto = dp(if (numeros) medidas.alturaNumeros else medidas.altura) + 2 * vertical
+                    for (i in 0 until fila.childCount) {
+                        val tecla = fila.getChildAt(i)
+                        tecla.layoutParams = tecla.layoutParams.apply { height = alto }
+                    }
+                }
+            }
+            else -> redibujar()
+        }
+        // Con los emojis o la voz en el lugar de las teclas, ese panel crece igual.
+        if (teclas.visibility != VISIBLE) {
+            alturaTeclas = dp(calculado?.alto?.toInt() ?: geometria.altoTeclasDp)
+            for (panel in listOf<View>(zonaVoz, emojis)) if (panel.visibility == VISIBLE && panel.layoutParams.height > 0) {
+                panel.layoutParams = panel.layoutParams.apply { height = alturaTeclas }
+            }
+        }
+    }
+
+    private fun reservar(arrastrando: Boolean) {
+        val limite = DesplazamientoTeclado.limite(resources.configuration.screenHeightDp, altoTecladoDp())
+        reserva = if (arrastrando) dp((limite - desplazamiento).coerceAtLeast(0)) else 0
+        ponerFondo()
+    }
+
+    private fun ponerFondo() {
+        val (izquierda, derecha, abajo) = Triple(paddingLeft, paddingRight, paddingBottom)
+        background = if (reserva > 0) android.graphics.drawable.InsetDrawable(fondoTeclado, 0, reserva, 0, 0) else fondoTeclado
+        setPadding(izquierda, reserva, derecha, abajo)
+    }
+
+    private fun describirBarrita() {
         barrita.stateDescription = if (desplazamiento > 0) context.getString(R.string.tk_barrita_estado, desplazamiento) else null
+    }
+
+    // ---------- 1.5.0 · Estilos nuevos ----------
+
+    /** Las teclas y, con la pantalla abierta, los cuatro botones del centro, cada uno en su lugar y con su giro. */
+    private fun dibujarDiseno(nuevo: TableroCalculado) {
+        val vista = TableroTeclas(context, nuevo)
+        for (tecla in nuevo.teclas) {
+            val control = tecla.pieza?.let(::vistaDe) ?: botonCentro(tecla.herramienta ?: continue, nuevo.diseno, tecla.alto)
+            vista.addView(control)
+        }
+        ajustarLetras(vista, nuevo)
+        tablero = vista
+        teclas.addView(vista, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+    }
+
+    /** Los rótulos caben enteros aunque la letra de Android esté muy agrandada (Intro se ajusta sola). */
+    private fun ajustarLetras(vista: TableroTeclas, nuevo: TableroCalculado) {
+        nuevo.teclas.forEachIndexed { i, tecla ->
+            val boton = vista.getChildAt(i) as? Button ?: return@forEachIndexed
+            if (tecla.pieza is PiezaDividida.Intro) return@forEachIndexed
+            val rotulo = boton.text.toString()
+            // Todas las letras miden igual, estén en mayúscula o no: manda la más ancha.
+            val muestra = if (tecla.pieza is PiezaDividida.Letra) "W" else rotulo
+            val pintura = android.text.TextPaint(boton.paint).apply { textSize = 100f }
+            val pedida = (if (rotulo.length > 1) 14f else 21f) * resources.displayMetrics.scaledDensity
+            val cabe = TableroCalculado.letraMaxima(tecla.ancho, tecla.alto, pintura.measureText(muestra) / 100f) * densidad
+            boton.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, minOf(pedida, cabe))
+        }
+    }
+
+    private fun botonCentro(accion: AccionTeclado, diseno: DisenoTeclado, lado: Float) = herramienta(accion).apply {
+        stateListAnimator = null
+        isHapticFeedbackEnabled = false
+        setPadding(dp(4), dp(4), dp(4), dp(4))
+        scaleType = android.widget.ImageView.ScaleType.CENTER
+        if (accion == AccionTeclado.HABLAR) { // el orbe llena más el círculo que los demás dibujos
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            (lado * densidad * .19f).toInt().let { setPadding(it, it, it, it) }
+        }
+        if (accion == AccionTeclado.IA) setImageDrawable(LetrasIA(minOf(17 * resources.displayMetrics.scaledDensity, lado * densidad * .42f)))
+        copiarEstado(herramientas.getValue(accion), this)
+        val mic = accion == AccionTeclado.DICTAR
+        background = CirculoBoton(if (mic) paleta.acento else null, if (mic) paleta.acentoPulsado else paleta.pulsada,
+            paleta.acento.takeIf { diseno.centro.borde > 0 }, diseno.centro.borde * densidad, diseno.centro.diametro * densidad)
+        imageTintList = tinte(accion, when {
+            mic -> paleta.sobreAcento
+            diseno.centro.iconoTexto -> paleta.texto
+            else -> paleta.acento
+        })
+        centro[accion] = this
+    }
+
+    /** Colores de todo lo que no son teclas. Los paneles (Revisión, voz, emojis, texto dictado) siguen oscuros, en su tarjeta. */
+    private fun pintarEstilo(diseno: DisenoTeclado?) {
+        paleta = diseno?.paleta ?: Paleta.FABRICA
+        val p = paleta
+        // Antes de la salida rápida: al plegar, Android rehace esta vista pero conserva la ventana, y sin esto la franja
+        // de abajo se quedaba con el color del estilo de la otra pantalla.
+        ime.pintarNavegacion(p)
+        if (diseno == disenoPintado) return
+        disenoPintado = diseno
+        if (diseno != null && diseno.esquinas > 0) {
+            val r = dp(diseno.esquinas).toFloat()
+            fondoTeclado = GradientDrawable().apply {
+                setColor(p.fondo)
+                cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+            }
+        } else fondoTeclado = android.graphics.drawable.ColorDrawable(p.fondo)
+        ponerFondo()
+        barrita.acento = p.acento
+        candidatos.forEach { it.setTextColor(p.acento) }
+        chipCodigo.background = fondoTecla(p.tecla)
+        chipCodigo.setTextColor(p.acento)
+        (edicion.getChildAt(0) as LinearLayout).let { fila ->
+            for (i in 0 until fila.childCount) (fila.getChildAt(i) as Button).let {
+                it.background = fondoTecla(p.tecla)
+                it.setTextColor(p.texto)
+            }
+        }
+        val horizontal = dp(medidas.separacion) / 2
+        val vertical = dp(medidas.separacionVertical) / 2
+        for (accion in listOf(cancelar, insertar)) {
+            accion.background = android.graphics.drawable.InsetDrawable(fondoTecla(p.tecla), horizontal, vertical, horizontal, vertical)
+            accion.setPadding(horizontal, vertical, horizontal, vertical)
+            accion.setTextColor(p.texto)
+        }
+        estado.setTextColor(p.texto)
+        instalarVoz.setTextColor(p.acento)
+        botonEstilo.setTextColor(p.acento)
+        botonEstilo.background = EstiloRapido.fondo(densidad, p.acento)
+        for (panelOscuro in listOf<View>(revision, zonaVoz, emojis, visorDictado, vistaPrevia, medidor)) {
+            panelOscuro.background = if (p.fondo == NEGRO) null else GradientDrawable().apply {
+                setColor(NEGRO)
+                cornerRadius = dp(14).toFloat()
+            }
+        }
+        for ((accion, vista) in herramientas) {
+            val mic = accion == AccionTeclado.DICTAR
+            vista.background = if (mic && diseno != null) CirculoBoton(p.acento, p.acentoPulsado, null, 0f, 36 * densidad) else null
+            vista.imageTintList = tinte(accion, when {
+                !mic -> p.texto
+                diseno != null -> p.sobreAcento
+                else -> p.acento
+            })
+        }
     }
 
     /** Tecla de letra o símbolo: escribe, y con pulsación larga muestra los acentos (variantes). */
@@ -536,7 +769,7 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
 
     private fun teclaSimbolos(): Button {
         val simbolos = ime.teclas.simbolos
-        return tecla(if (simbolos) "ABC" else "!#1", if (simbolos) R.string.tk_letras else R.string.tk_simbolos) { ime.simbolos() }
+        return tecla(if (simbolos) "ABC" else if (calculado != null) "123" else "!#1", if (simbolos) R.string.tk_letras else R.string.tk_simbolos) { ime.simbolos() }.comoFuncion()
     }
 
     private fun teclaIntro(): Button = tecla("", descripcionIntro(false)) { ime.intro() }.also {
@@ -561,6 +794,7 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
         if (ancho <= 0) return
         val (izquierdo, derecho) = margenesLaterales(ancho)
         if (paddingLeft != izquierdo || paddingRight != derecho) setPadding(izquierdo, paddingTop, derecho, paddingBottom)
+        ajustarMargenHablar()
     }
 
     private fun margenesLaterales(ancho: Int): Pair<Int, Int> {
@@ -568,6 +802,54 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
         val libre = ancho - insetIzquierdo - insetDerecho
         val margen = dp(medidas.margen) + if (dividido) 0 else ((libre - maximo).coerceAtLeast(0) / 2)
         return (insetIzquierdo + margen) to (insetDerecho + margen)
+    }
+
+    /** 1.5.0: el panel de hablar cubre también los márgenes (su fondo llega a los bordes); por dentro respeta la barra. */
+    private fun ajustarMargenHablar() {
+        val parametros = hablar.layoutParams as? LayoutParams ?: return
+        if (parametros.leftMargin != -paddingLeft || parametros.rightMargin != -paddingRight || parametros.bottomMargin != -paddingBottom) {
+            parametros.setMargins(-paddingLeft, 0, -paddingRight, -paddingBottom)
+            hablar.layoutParams = parametros
+        }
+        hablar.espacio(insetIzquierdo, 0, insetDerecho, (paddingBottom - dp(BASE_INFERIOR_DP)).coerceAtLeast(0))
+    }
+
+    // ---------- 1.5.0 · Hablar con la IA ----------
+
+    /** Las teclas bajan y dejan ver el orbe (o suben y lo tapan). El teclado mide lo mismo todo el tiempo. */
+    fun mostrarHablar(ver: Boolean) {
+        if (ver == hablando) return
+        hablando = ver
+        panel.animate().cancel()
+        ime.pintarNavegacion(if (ver) Paleta.FABRICA else paleta)
+        if (ver) {
+            limpiarGestos()
+            clipToPadding = false
+            hablar.visibility = VISIBLE
+        } else panel.visibility = VISIBLE
+        // Mientras se mueven, las teclas llevan su propio fondo: el de atrás ya es el del orbe.
+        panel.background = android.graphics.drawable.ColorDrawable(paleta.fondo)
+        val abajo = (panel.height.takeIf { it > 0 } ?: alturaEstimada()) * 1.1f
+        fun fin() {
+            if (hablando != ver) return
+            panel.background = null
+            if (ver) {
+                panel.visibility = INVISIBLE // ocupa lo mismo, pero ni se ve ni se toca
+                panel.translationY = 0f
+            } else {
+                hablar.visibility = GONE
+                hablar.olvidar()
+                clipToPadding = true
+            }
+        }
+        if (ver) hablar.orbe.abrir() else hablar.orbe.cerrar()
+        if (!ValueAnimator.areAnimatorsEnabled() || !isAttachedToWindow) {
+            panel.translationY = 0f
+            return fin()
+        }
+        panel.translationY = if (ver) panel.translationY else abajo
+        panel.animate().translationY(if (ver) abajo else 0f).setDuration(if (ver) 500 else 380)
+            .setInterpolator(android.view.animation.PathInterpolator(.22f, 1f, .36f, 1f)).withEndAction(::fin).start()
     }
 
     /**
@@ -615,15 +897,18 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
         val esquinaDerecha = if (height > 0) ventana?.getRoundedCorner(android.view.RoundedCorner.POSITION_BOTTOM_RIGHT)?.let {
             MargenSeguro.esquinaDerecha(it.radius, it.center.x, it.center.y, vista)
         } else null
+        // 1.5.0: en los estilos nuevos las teclas van sueltas (no hay fila que estrechar): si la esquina molesta, se sube, y
+        // cuenta la redondez de la propia tecla.
+        val radioTecla = if (calculado != null) dp(medidas.radio) else 0
         val nuevo = MargenSeguro.calcular(
             barraInferior = maxOf(barras?.bottom ?: 0, corteInferior),
             base = dp(BASE_INFERIOR_DP),
             margenIzquierdo = margenIzquierdo,
             margenDerecho = margenDerecho,
-            esquinaIzquierda = esquinaIzquierda,
-            esquinaDerecha = esquinaDerecha,
-            holgura = dp(HOLGURA_ESQUINA_DP).toFloat(),
-            maximoLateral = dp(MAXIMO_LATERAL_DP),
+            esquinaIzquierda = esquinaIzquierda?.conTecla(radioTecla),
+            esquinaDerecha = esquinaDerecha?.conTecla(radioTecla),
+            holgura = if (calculado != null) 0f else dp(HOLGURA_ESQUINA_DP).toFloat(),
+            maximoLateral = if (calculado != null) 0 else dp(MAXIMO_LATERAL_DP),
         )
         ajustarMargen(width)
         if (nuevo != margenSeguro) {
@@ -632,7 +917,7 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
         }
         ponerPaddingInferior()
         // 1.3.0: si lo que tapa Android cambió el ancho útil, el estilo o las medidas pueden cambiar.
-        if (calcularGeometria(anchoDp()) != geometria) post { dibujarTeclas() }
+        if (calcularGeometria(anchoDp()) != geometria || calcularTablero(anchoDp()) != calculado) post { dibujarTeclas() }
     }
 
     /** Estrecha un poco, solo si una esquina lo pide, lo que queda abajo del todo en cada modo. */
@@ -689,14 +974,17 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
             gravity = Gravity.CENTER
             isMotionEventSplittingEnabled = true
         }
-        val pulsado = TECLA_PULSADA
-        for (accion in TecladoDividido.CENTRO) {
+        val pulsado = paleta.pulsada
+        // 1.5.0: con «Hablar con la IA» si las teclas (sin lo que estira la barrita) dan alto para cinco botones cómodos.
+        val altoBase = calcularGeometria(anchoDp(), 0).altoTeclasDp.toFloat()
+        val acciones = if (altoBase / 5 >= TecladoDividido.ALTO_MINIMO_BOTON_DP - 6) TecladoDividido.centro(altoBase) else TecladoDividido.CENTRO
+        for (accion in acciones) {
             val boton = herramienta(accion).apply {
                 stateListAnimator = null
                 isHapticFeedbackEnabled = false
                 background = CirculoDorado(densidad, pulsado)
                 setPadding(dp(4), dp(4), dp(4), dp(4))
-                minimumHeight = dp(TecladoDividido.ALTO_MINIMO_BOTON_DP)
+                minimumHeight = dp(if (acciones.size > TecladoDividido.CENTRO.size) 40 else TecladoDividido.ALTO_MINIMO_BOTON_DP)
             }
             copiarEstado(herramientas.getValue(accion), boton)
             centro[accion] = boton
@@ -732,6 +1020,7 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
             val renglon = FilaProporcional(context, fila.proporcion)
             val altura = if (fila.numeros) medidas.alturaNumeros else medidas.altura
             for (pieza in fila.piezas) renglon.colocar(vistaDe(pieza), pieza.peso, altura)
+            filasDibujadas += renglon to fila.numeros
             addView(renglon, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         }
     }
@@ -742,9 +1031,9 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
         is PiezaDividida.Borrar -> borrado()
         is PiezaDividida.Simbolos -> teclaSimbolos()
         is PiezaDividida.Globo -> globo()
-        is PiezaDividida.Coma -> boton(",") { ime.escribir(",") }.apply { responderEscritura() }
+        is PiezaDividida.Coma -> boton(",") { ime.escribir(",") }.comoFuncion().apply { responderEscritura() }
         is PiezaDividida.Espacio -> espacio(ime.teclas.idioma)
-        is PiezaDividida.Punto -> boton(".") { ime.escribir(".") }.apply { responderEscritura() }
+        is PiezaDividida.Punto -> boton(".") { ime.escribir(".") }.comoFuncion().apply { responderEscritura() }
         is PiezaDividida.Intro -> teclaIntro()
     }
 
@@ -787,21 +1076,23 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
             IconoIntro.PALOMITA -> dibujoOscuro(R.drawable.tk_ic_intro_listo)
         }
         if (icono == IconoIntro.PALABRA) {
-            tecla.setAutoSizeTextTypeUniformWithConfiguration(9, 14, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+            // 1.5.0: el mínimo no crece con la letra de Android; si no, «Siguiente» se cortaba.
+            tecla.setAutoSizeTextTypeUniformWithConfiguration(dp(8), maxOf((14 * resources.displayMetrics.scaledDensity).toInt(), dp(9)), 1,
+                android.util.TypedValue.COMPLEX_UNIT_PX)
         }
         tecla.text = rotulo
     }
 
-    private fun dibujoOscuro(recurso: Int) = context.getDrawable(recurso)?.mutate()?.apply { setTint(NEGRO) }
+    private fun dibujoOscuro(recurso: Int) = context.getDrawable(recurso)?.mutate()?.apply { setTint(paleta.sobreAcento) }
 
     /** v0.2.8: Intro dorada; la palabra (Buscar, Ir, Siguiente) se escribe en oscuro. */
     private fun prepararIntro(tecla: Button) {
         tecla.background = StateListDrawable().apply {
-            addState(intArrayOf(android.R.attr.state_activated), forma(DORADO_PULSADO))
-            addState(intArrayOf(android.R.attr.state_pressed), forma(DORADO_PULSADO))
-            addState(intArrayOf(), forma(DORADO))
+            addState(intArrayOf(android.R.attr.state_activated), forma(paleta.acentoPulsado, paleta.acento))
+            addState(intArrayOf(android.R.attr.state_pressed), forma(paleta.acentoPulsado, paleta.acento))
+            addState(intArrayOf(), forma(paleta.acento, paleta.acento))
         }
-        tecla.setTextColor(NEGRO)
+        tecla.setTextColor(paleta.sobreAcento)
         tecla.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         tecla.foregroundGravity = Gravity.CENTER
     }
@@ -816,11 +1107,11 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
         setPadding(0, 0, 0, 0)
         prepararTecla()
         background = StateListDrawable().apply {
-            addState(intArrayOf(android.R.attr.state_selected, android.R.attr.state_activated), forma(DORADO_PULSADO))
-            addState(intArrayOf(android.R.attr.state_selected), forma(DORADO))
-            addState(intArrayOf(android.R.attr.state_activated), forma(TECLA_PULSADA))
-            addState(intArrayOf(android.R.attr.state_pressed), forma(TECLA_PULSADA))
-            addState(intArrayOf(), forma(TECLA))
+            addState(intArrayOf(android.R.attr.state_selected, android.R.attr.state_activated), forma(paleta.acentoPulsado, paleta.acento))
+            addState(intArrayOf(android.R.attr.state_selected), forma(paleta.acento, paleta.acento))
+            addState(intArrayOf(android.R.attr.state_activated), forma(paleta.pulsada))
+            addState(intArrayOf(android.R.attr.state_pressed), forma(paleta.pulsada))
+            addState(intArrayOf(), forma(paleta.funcion))
         }
         contentDescription = context.getString(R.string.tk_mayusculas)
         setOnClickListener {
@@ -848,7 +1139,7 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
             EstadoMayuscula.UNA_VEZ -> R.drawable.tk_ic_mayuscula_activa
             EstadoMayuscula.FIJA -> R.drawable.tk_ic_mayuscula_fija
         })
-        tecla.imageTintList = ColorStateList.valueOf(if (estado == EstadoMayuscula.APAGADA) DORADO else NEGRO)
+        tecla.imageTintList = ColorStateList.valueOf(if (estado == EstadoMayuscula.APAGADA) paleta.acento else paleta.sobreAcento)
         tecla.isSelected = estado != EstadoMayuscula.APAGADA
         tecla.stateDescription = context.getString(when (estado) {
             EstadoMayuscula.APAGADA -> R.string.tk_mayuscula_apagada
@@ -924,8 +1215,9 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
         cadaHerramienta(AccionTeclado.EMOJI) {
             isEnabled = libre && !esRevision && !vozActiva && !enLectura
             alpha = if (isEnabled) 1f else .4f
-            imageTintList = ColorStateList.valueOf(if (conEmojis) DORADO else BLANCO)
         }
+        herramientas.getValue(AccionTeclado.EMOJI).imageTintList = ColorStateList.valueOf(if (conEmojis) paleta.acento else paleta.texto)
+        if (calculado == null) centro[AccionTeclado.EMOJI]?.imageTintList = ColorStateList.valueOf(if (conEmojis) DORADO else BLANCO)
         EstiloRapido.mostrar(botonEstilo, ime.estiloActivo())
         zonaVoz.visibility = if (enCaptura || enLectura) VISIBLE else GONE
         sugerenciasPermitidas = libre && !esRevision && !mostrarEdicion && !enLectura && ime.mostrarSugerencias
@@ -933,10 +1225,17 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
         autollenadoPermitido = libre && !esRevision && !enLectura && !vozActiva
         ordenarBarra()
         ordenarAcciones(ime.mano)
-        for (accion in listOf(AccionTeclado.IA, AccionTeclado.TRADUCIR, AccionTeclado.ESCUCHAR)) {
+        for (accion in listOf(AccionTeclado.IA, AccionTeclado.TRADUCIR, AccionTeclado.ESCUCHAR, AccionTeclado.HABLAR)) {
             cadaHerramienta(accion) {
                 isEnabled = avanzado && libre && !protegido && !privadoManual && !enLectura
                 alpha = if (isEnabled) 1f else .4f
+            }
+        }
+        // 1.5.0: con la Revisión abierta o el micrófono todavía cerrándose no se puede hablar (la charla no pisa el borrador).
+        cadaHerramienta(AccionTeclado.HABLAR) {
+            if (esRevision || liberando) {
+                isEnabled = false
+                alpha = .4f
             }
         }
         // 1.4.0 · En la pantalla Traducir el micrófono sigue encendido: dicta hacia el panel (ya no hay botón «Hablar»).
@@ -955,7 +1254,7 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
         // v0.2.8: el engranaje se pone dorado con el modo privado (mantenerlo pulsado lo quita o lo pone).
         herramientas.getValue(AccionTeclado.AJUSTES).apply {
             configurarIcono(R.drawable.tk_ic_ajustes, if (privadoManual) R.string.tk_ajustes_privado else R.string.tk_ajustes)
-            imageTintList = ColorStateList.valueOf(if (privadoManual) DORADO else BLANCO)
+            imageTintList = ColorStateList.valueOf(if (privadoManual) paleta.acento else paleta.texto)
         }
         val mensaje = aviso ?: when {
             protegido -> R.string.tk_privado
@@ -1035,12 +1334,15 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
         if (grabando && inicio != null) tiempoDictado.start() else tiempoDictado.stop()
     }
 
+    private fun tinte(accion: AccionTeclado, color: Int): ColorStateList? =
+        if (accion == AccionTeclado.HABLAR) null else ColorStateList.valueOf(color)
+
     private fun herramienta(accion: AccionTeclado) = ImageButton(context).apply {
         background = null
         // v0.2.8: 8 dp a los lados para que Ajustes, Emoji y Dictar quepan junto a las sugerencias.
         setPadding(dp(8), dp(8), dp(8), dp(8))
         configurarIcono(accion.icono, accion.etiqueta)
-        imageTintList = ColorStateList.valueOf(when {
+        imageTintList = tinte(accion, when {
             accion == AccionTeclado.DICTAR -> DORADO
             else -> BLANCO
         })
@@ -1049,6 +1351,7 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
                 AccionTeclado.AJUSTES -> ime.abrirAjustes()
                 AccionTeclado.EMOJI -> { ime.alternarEmojis(); haptica.pulsar() }
                 AccionTeclado.DICTAR -> ime.microfono()
+                AccionTeclado.HABLAR -> { haptica.pulsar(); ime.hablarConIA() }
                 else -> ime.revisar(accion)
             }
         }
@@ -1100,8 +1403,9 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
     private fun globo() = ImageButton(context).apply {
         setPadding(dp(5), dp(5), dp(5), dp(5))
         prepararTecla()
+        background = fondoTecla(paleta.funcion)
         configurarIcono(R.drawable.tk_ic_globo, R.string.tk_idioma)
-        imageTintList = ColorStateList.valueOf(BLANCO)
+        imageTintList = ColorStateList.valueOf(paleta.texto)
         setOnClickListener {
             ime.cambiarIdioma()
             haptica.pulsar()
@@ -1165,7 +1469,7 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
         }
     }
 
-    private fun borrado() = tecla("⌫", R.string.tk_borrar) { ime.borrar() }.apply {
+    private fun borrado() = tecla("⌫", R.string.tk_borrar) { ime.borrar() }.comoFuncion().apply {
         val pulsacion = PulsacionTecla()
         var punteroRepeticion = -1
         setOnLongClickListener {
@@ -1204,6 +1508,7 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
         val ajuste = Settings.System.getUriFor(Settings.System.HAPTIC_FEEDBACK_ENABLED)
         context.contentResolver.registerContentObserver(ajuste, false, observarHaptica)
         refrescarHaptica()
+        requestApplyInsets()
     }
 
     override fun onDetachedFromWindow() {
@@ -1224,7 +1529,7 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
         maxLines = 1
         textSize = if (compacto || rotulo.length > 1) 14f else 21f
         typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-        setTextColor(BLANCO)
+        setTextColor(paleta.texto)
         setPadding(0, 0, 0, 0)
         minWidth = 0
         minimumWidth = 0
@@ -1240,16 +1545,22 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
     private fun View.prepararTecla() {
         stateListAnimator = null
         isHapticFeedbackEnabled = false
-        background = StateListDrawable().apply {
-            addState(intArrayOf(android.R.attr.state_activated), forma(TECLA_PULSADA))
-            addState(intArrayOf(android.R.attr.state_pressed), forma(TECLA_PULSADA))
-            addState(intArrayOf(), forma(TECLA))
-        }
+        background = fondoTecla(paleta.tecla)
     }
 
-    private fun forma(color: Int) = GradientDrawable().apply {
+    /** 1.5.0: «123», globo, coma, punto y borrar van con el color de función del estilo (en los de siempre es el mismo). */
+    private fun Button.comoFuncion() = apply { background = fondoTecla(paleta.funcion) }
+
+    private fun fondoTecla(color: Int) = StateListDrawable().apply {
+        addState(intArrayOf(android.R.attr.state_activated), forma(paleta.pulsada))
+        addState(intArrayOf(android.R.attr.state_pressed), forma(paleta.pulsada))
+        addState(intArrayOf(), forma(color))
+    }
+
+    private fun forma(color: Int, borde: Int? = paleta.linea) = GradientDrawable().apply {
         cornerRadius = dp(medidas.radio).toFloat()
         setColor(color)
+        if (paleta.linea != null && borde != null) setStroke(dp(1), borde)
     }
 
     @SuppressLint("ClickableViewAccessibility") // performClick conserva el clic accesible.
@@ -1410,6 +1721,9 @@ internal class TecladoVista(contexto: Context, private val ime: TitansInputMetho
 
         /** 1.3.0: alto de la franja de la barrita para subir y bajar (la rayita mide 4 dp). */
         const val ALTO_BARRITA_DP = 14
+
+        /** 1.5.0: aire a cada lado en los estilos nuevos (el resto del margen lo pone el tablero). */
+        const val MARGEN_DISENO_DP = 6
     }
 
     @SuppressLint("ViewConstructor") // Anchos relativos medidos en la vista del IME.

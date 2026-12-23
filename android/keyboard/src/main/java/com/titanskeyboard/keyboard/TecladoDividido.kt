@@ -78,6 +78,21 @@ internal object TecladoDividido {
      */
     val CENTRO: List<AccionTeclado> = listOf(AccionTeclado.IA, AccionTeclado.EMOJI, AccionTeclado.ESCUCHAR, AccionTeclado.DICTAR)
 
+    /** 1.5.0: lado (o alto) mínimo de los botones del centro para que quepa además «Hablar con la IA». */
+    const val LADO_MINIMO_CON_HABLAR_DP = 38f
+
+    /**
+     * 1.5.0 · Los botones del centro para [alto] dp libres: los cuatro de siempre, en su orden, y «Hablar con la IA» justo
+     * encima del micrófono. Si con cinco quedarían demasiado pequeños (teléfono apaisado, teclas pequeñas), se quedan los
+     * cuatro y «Hablar con la IA» va en la barra de arriba.
+     */
+    fun centro(alto: Float): List<AccionTeclado> {
+        val con = CENTRO.dropLast(1) + AccionTeclado.HABLAR + CENTRO.last()
+        return if ((alto - (con.size - 1) * HUECO_CENTRO_DP) / con.size >= LADO_MINIMO_CON_HABLAR_DP) con else CENTRO
+    }
+
+    const val HUECO_CENTRO_DP = 6f
+
     /** ¿Se dibuja dividido? Sin ancho conocido (0), «Automático» no divide. */
     fun activo(modo: ModoDividido, anchoDp: Int): Boolean = when (modo) {
         ModoDividido.SIEMPRE -> true

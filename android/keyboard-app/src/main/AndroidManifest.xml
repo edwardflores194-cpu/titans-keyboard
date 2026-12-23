@@ -16,6 +16,7 @@
         android:allowBackup="false"
         android:usesCleartextTraffic="false"
         android:icon="@mipmap/tk_launcher"
+        android:roundIcon="@mipmap/tk_launcher_round"
         android:label="@string/tk_nombre"
         android:supportsRtl="true"
         android:theme="@style/TemaTitansKeyboard">

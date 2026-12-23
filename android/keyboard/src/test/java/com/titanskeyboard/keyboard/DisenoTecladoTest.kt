@@ -7,11 +7,11 @@ class DisenoTecladoTest {
     @Test fun barraTieneOrdenAprobadoYEtiquetasDistintas() {
         assertEquals(
             // v0.2.8: Emoji junto al engranaje; Ampliar y Privado pasaron a Ajustes (la pastilla de estilo va antes de IA).
-            listOf("AJUSTES", "EMOJI", "IA", "TRADUCIR", "ESCUCHAR", "DICTAR"),
+            listOf("AJUSTES", "EMOJI", "IA", "TRADUCIR", "ESCUCHAR", "HABLAR", "DICTAR"), // 1.5.0: Hablar con la IA
             AccionTeclado.entries.map { it.name },
         )
-        assertEquals(6, AccionTeclado.entries.map { it.etiqueta }.distinct().size)
-        assertEquals(6, AccionTeclado.entries.map { it.icono }.distinct().size)
+        assertEquals(7, AccionTeclado.entries.map { it.etiqueta }.distinct().size)
+        assertEquals(7, AccionTeclado.entries.map { it.icono }.distinct().size)
     }
 
     @Test fun filasEscalanEnFoldConNumerosMasBajosYEnieCercaDelAnchoCompleto() {

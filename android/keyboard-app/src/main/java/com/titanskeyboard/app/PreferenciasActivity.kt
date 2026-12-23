@@ -18,13 +18,17 @@ import com.titanskeyboard.keyboard.MotivoSinSugerencia
 import com.titanskeyboard.keyboard.ManoTeclado
 import com.titanskeyboard.keyboard.ModoDictado
 import com.titanskeyboard.keyboard.DesplazamientoTeclado
+import com.titanskeyboard.keyboard.DisenoTeclado
+import com.titanskeyboard.keyboard.EstiloPorPantalla
 import com.titanskeyboard.keyboard.EstiloTeclado
+import com.titanskeyboard.keyboard.OpcionEstilo
 import com.titanskeyboard.keyboard.TamanoAtajo
 import com.titanskeyboard.keyboard.TamanoTeclas
 import com.titanskeyboard.keyboard.DeteccionIdiomaVoz
 import com.titanskeyboard.keyboard.MotorEspanol
 import com.titanskeyboard.keyboard.MotorLocal
 import com.titanskeyboard.keyboard.guia.AjustesGuia
+import com.titanskeyboard.keyboard.hablar.AjustesHablar
 
 class PreferenciasActivity : PantallaTeclado() {
     private var seccionGifs: android.widget.LinearLayout? = null
@@ -59,7 +63,9 @@ class PreferenciasActivity : PantallaTeclado() {
             descripcion(R.string.tka_modo_privado_info)
         }
         // 1.3.0: el estilo (que reemplaza a «Teclado dividido») y el tamaño de las teclas, cada uno plegado.
-        seccionEstilo(ajustes, preferencias)
+        // 1.5.0: un estilo para la pantalla abierta y otro para el teléfono cerrado.
+        seccionEstilo(ajustes, preferencias, abierta = true)
+        seccionEstilo(ajustes, preferencias, abierta = false)
         seccionTamano(ajustes, preferencias)
         ajustes.seccion(R.string.tka_escritura).apply {
             descripcion(R.string.tka_escritura_info)
@@ -220,6 +226,7 @@ class PreferenciasActivity : PantallaTeclado() {
             descripcion(R.string.tkn_seccion_info)
             accion(R.string.tkn_abrir) { startActivity(Intent(this@PreferenciasActivity, InternetActivity::class.java)) }
         }
+        seccionHablar(ajustes, preferencias) // 1.5.0
         seccionGuia(ajustes)
         seccionSesionGuia(ajustes)
         // 1.2.0: el tema es un estado, va en la línea pequeña (la sección no tiene nada que abrir).
@@ -262,54 +269,68 @@ class PreferenciasActivity : PantallaTeclado() {
 
     // ---------- 1.3.0 · Estilo y tamaño del teclado ----------
 
-    private fun nombreEstilo(estilo: EstiloTeclado): Int = when (estilo) {
-        EstiloTeclado.AUTOMATICO -> R.string.tka_estilo_automatico
-        EstiloTeclado.CLASICO -> R.string.tka_estilo_clasico
-        EstiloTeclado.LIMPIO -> R.string.tka_estilo_limpio
-        EstiloTeclado.SEPARADO -> R.string.tka_estilo_separado
-        EstiloTeclado.ERGONOMICO -> R.string.tka_estilo_ergonomico
+    /** En los estilos nuevos, la letra o el número del lienzo va delante: «K · …», «2 · …». */
+    private fun nombreEstilo(estilo: OpcionEstilo): String = when (estilo) {
+        is DisenoTeclado -> getString(R.string.tka_diseno_nombre, estilo.marca, getString(nombreDiseno(estilo)))
+        is EstiloTeclado -> getString(when (estilo) {
+            EstiloTeclado.AUTOMATICO -> R.string.tka_estilo_automatico
+            EstiloTeclado.CLASICO -> R.string.tka_estilo_clasico
+            EstiloTeclado.LIMPIO -> R.string.tka_estilo_limpio
+            EstiloTeclado.SEPARADO -> R.string.tka_estilo_separado
+            EstiloTeclado.ERGONOMICO -> R.string.tka_estilo_ergonomico
+        })
+    }
+
+    private fun nombreDiseno(diseno: DisenoTeclado): Int = when (diseno) {
+        DisenoTeclado.ABIERTO_A -> R.string.tka_diseno_a
+        DisenoTeclado.ABIERTO_B -> R.string.tka_diseno_b
+        DisenoTeclado.ABIERTO_C -> R.string.tka_diseno_c
+        DisenoTeclado.ABIERTO_D -> R.string.tka_diseno_d
+        DisenoTeclado.ABIERTO_E -> R.string.tka_diseno_e
+        DisenoTeclado.ABIERTO_F -> R.string.tka_diseno_f
+        DisenoTeclado.ABIERTO_G -> R.string.tka_diseno_g
+        DisenoTeclado.ABIERTO_H -> R.string.tka_diseno_h
+        DisenoTeclado.ABIERTO_I -> R.string.tka_diseno_i
+        DisenoTeclado.ABIERTO_J -> R.string.tka_diseno_j
+        DisenoTeclado.ABIERTO_K -> R.string.tka_diseno_k
+        DisenoTeclado.ABIERTO_M -> R.string.tka_diseno_m
+        DisenoTeclado.CERRADO_1 -> R.string.tka_diseno_1
+        DisenoTeclado.CERRADO_2 -> R.string.tka_diseno_2
+        DisenoTeclado.CERRADO_3 -> R.string.tka_diseno_3
+        DisenoTeclado.CERRADO_4 -> R.string.tka_diseno_4
+        DisenoTeclado.CERRADO_5 -> R.string.tka_diseno_5
+        DisenoTeclado.CERRADO_6 -> R.string.tka_diseno_6
+        DisenoTeclado.CERRADO_7 -> R.string.tka_diseno_7
     }
 
     /**
      * Plegada, con la explicación detrás del «?». Sin «¿Seguro?»: cambiar de estilo no tiene riesgo y se
-     * vuelve atrás con un toque. Si nunca se escogió, sale marcado lo que daba el ajuste viejo «Teclado dividido».
+     * vuelve atrás con un toque. Si nunca se escogió aquí, sale marcado el estilo que ya se usaba.
      */
-    private fun seccionEstilo(ajustes: android.widget.LinearLayout, preferencias: android.content.SharedPreferences) {
-        ajustes.seccion(R.string.tka_estilo).apply {
-            descripcion(R.string.tka_estilo_info)
+    private fun seccionEstilo(ajustes: android.widget.LinearLayout, preferencias: android.content.SharedPreferences, abierta: Boolean) {
+        ajustes.seccion(if (abierta) R.string.tka_estilo_abierto else R.string.tka_estilo_cerrado).apply {
+            descripcion(if (abierta) R.string.tka_estilo_abierto_info else R.string.tka_estilo_cerrado_info)
             val cuerpo = this
-            val actual = EstiloTeclado.leer(preferencias)
+            // Con el teléfono cerrado un dividido de la 1.3.0 se dibuja como Limpio: esa es la opción que sale marcada.
+            val actual = EstiloPorPantalla.leer(preferencias, abierta).let {
+                if (it in EstiloPorPantalla.opciones(abierta)) it else EstiloTeclado.LIMPIO
+            }
             val grupo = RadioGroup(this@PreferenciasActivity)
-            for (estilo in EstiloTeclado.entries) {
+            for (estilo in EstiloPorPantalla.opciones(abierta)) {
                 val boton = RadioButton(this@PreferenciasActivity).apply {
                     id = View.generateViewId()
-                    setText(nombreEstilo(estilo))
+                    text = nombreEstilo(estilo)
                     minHeight = dp(48)
                     setOnClickListener {
-                        estilo.guardar(preferencias)
-                        cuerpo.fijarResumen(getString(nombreEstilo(estilo)))
+                        EstiloPorPantalla.guardar(preferencias, abierta, estilo)
+                        cuerpo.fijarResumen(nombreEstilo(estilo))
                     }
                 }
                 grupo.addView(boton)
                 if (estilo == actual) grupo.check(boton.id)
             }
             addView(grupo)
-            descripcion(R.string.tka_estilo_angosto_info)
-            val tamano = { TamanoTeclas.leer(preferencias) }
-            addView(CheckBox(this@PreferenciasActivity).apply {
-                setText(R.string.tka_limpio_numeros)
-                minHeight = dp(48)
-                isChecked = tamano().limpioNumeros
-                setOnCheckedChangeListener { _, valor -> tamano().copy(limpioNumeros = valor).guardar(preferencias) }
-            })
-            addView(CheckBox(this@PreferenciasActivity).apply {
-                setText(R.string.tka_limpio_edicion)
-                minHeight = dp(48)
-                isChecked = tamano().limpioEdicion
-                setOnCheckedChangeListener { _, valor -> tamano().copy(limpioEdicion = valor).guardar(preferencias) }
-            })
-            descripcion(R.string.tka_limpio_edicion_info)
-            fijarResumen(getString(nombreEstilo(actual)))
+            fijarResumen(nombreEstilo(actual))
         }
     }
 
@@ -360,7 +381,7 @@ class PreferenciasActivity : PantallaTeclado() {
                 cuerpo.fijarResumen(getString(R.string.tka_tamano_resumen, getString(nombre), valores.altura, valores.separacion))
             }
             fun guardar(nuevo: TamanoTeclas) {
-                // Se relee lo guardado para no pisar las casillas de Limpio de la otra sección.
+                // Se relee lo guardado para no pisar las casillas de las filas (abajo).
                 valores = TamanoTeclas.leer(preferencias).copy(altura = nuevo.altura, separacion = nuevo.separacion)
                 valores.guardar(preferencias)
                 pintar()
@@ -399,12 +420,45 @@ class PreferenciasActivity : PantallaTeclado() {
             addView(altura)
             addView(rotuloSeparacion)
             addView(separacion)
+            fun casilla(rotulo: Int, leer: (TamanoTeclas) -> Boolean, poner: TamanoTeclas.(Boolean) -> TamanoTeclas) =
+                addView(CheckBox(this@PreferenciasActivity).apply {
+                    setText(rotulo)
+                    minHeight = dp(48)
+                    isChecked = leer(TamanoTeclas.leer(preferencias))
+                    setOnCheckedChangeListener { _, valor -> TamanoTeclas.leer(preferencias).poner(valor).guardar(preferencias) }
+                })
+            casilla(R.string.tka_diseno_numeros, { it.disenoNumeros }) { copy(disenoNumeros = it) }
+            casilla(R.string.tka_limpio_numeros, { it.limpioNumeros }) { copy(limpioNumeros = it) }
+            casilla(R.string.tka_limpio_edicion, { it.limpioEdicion }) { copy(limpioEdicion = it) }
+            descripcion(R.string.tka_limpio_edicion_info)
             accion(R.string.tka_altura_restablecer) {
                 DesplazamientoTeclado.restablecerTodo(preferencias)
                 android.widget.Toast.makeText(this@PreferenciasActivity, R.string.tka_altura_restablecida, android.widget.Toast.LENGTH_SHORT).show()
             }
             descripcion(R.string.tka_altura_restablecer_info)
             pintar()
+        }
+    }
+
+    // ---------- 1.5.0 · Hablar con la IA ----------
+
+    /** Plegada, con la explicación detrás del «?». «Micrófono abierto» viene apagado y encenderlo pide «¿Seguro?». */
+    private fun seccionHablar(ajustes: android.widget.LinearLayout, preferencias: android.content.SharedPreferences) {
+        ajustes.seccion(R.string.tkh_seccion).apply {
+            descripcion(R.string.tkh_seccion_info)
+            val cuerpo = this
+            fun resumir() = cuerpo.fijarResumen(getString(
+                if (AjustesHablar.microfonoAbierto(preferencias)) R.string.tkh_abierto_si else R.string.tkh_abierto_no))
+            addView(CheckBox(this@PreferenciasActivity).apply {
+                setText(R.string.tkh_abierto)
+                minHeight = dp(48)
+                interruptorDelicado(InterruptorDelicado.MICROFONO_ABIERTO, AjustesHablar.microfonoAbierto(preferencias)) { valor ->
+                    AjustesHablar.guardar(preferencias, valor)
+                    resumir()
+                }
+            })
+            descripcion(R.string.tkh_abierto_info)
+            resumir()
         }
     }
 

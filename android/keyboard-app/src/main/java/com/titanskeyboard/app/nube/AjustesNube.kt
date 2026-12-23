@@ -58,6 +58,14 @@ class AjustesNube(private val cajon: Cajon) {
         set(valor) = cajon.guardar("voz_mejorada", if (valor) "1" else null)
 
     /**
+     * 1.5.0 · «Buscar en Internet» en «Hablar con la IA», para cualquiera de «Hablar y buscar». Viene apagada: casi todas la
+     * cobran y puede usar lo que se ve en la pantalla. Encenderlo pide «¿Seguro?».
+     */
+    var buscarInternet: Boolean
+        get() = cajon.leer("buscar_hablar") == "1"
+        set(valor) = cajon.guardar("buscar_hablar", if (valor) "1" else null)
+
+    /**
      * «Corregir el dictado con IA»: ENCENDIDO de fábrica, pero solo actúa con
      * «Usar Internet» encendido y algún proveedor con clave o ChatGPT conectado (sin claves no sale nada).
      * «1» encendido, «0» apagado a propósito, sin guardar = de fábrica (encendido). Lo guardado se respeta.
@@ -164,7 +172,9 @@ class AjustesNube(private val cajon: Cajon) {
             // 1.4.0: salvo el modelo propio, que va justo después de la IA del teléfono (lugar 2 de fábrica); el resto
             // del orden guardado no se toca. Si la IA del teléfono quedó al final (quien ya usaba Internet, ver
             // [migrarTelefono]), el modelo propio va justo antes de ella: los dos del teléfono, después de Internet.
-            val faltan = ProveedorNube.ORDEN_FABRICA.filterNot { it in guardado }
+            // 1.5.0: y Claude, que entra DE PRIMERO. Al mover cualquiera se guarda la lista completa, así
+            // que desde ahí se respeta el lugar que tenga.
+            val faltan = ProveedorNube.ORDEN_FABRICA.filterNot { it in guardado || it == ProveedorNube.CLAUDE || it == ProveedorNube.OPENAI }
             val lista = (guardado + faltan.filterNot { it == ProveedorNube.MODELO_LOCAL }).toMutableList()
             if (ProveedorNube.MODELO_LOCAL in faltan) {
                 val telefono = lista.indexOf(ProveedorNube.TELEFONO)
@@ -175,19 +185,45 @@ class AjustesNube(private val cajon: Cajon) {
                 }
                 lista.add(lugar, ProveedorNube.MODELO_LOCAL)
             }
+            if (ProveedorNube.CLAUDE !in lista) lista.add(0, ProveedorNube.CLAUDE)
+            if (ProveedorNube.OPENAI !in lista) lista.add(ProveedorNube.OPENAI) // 1.5.0: siempre al final
             return lista
         }
         set(valor) = cajon.guardar("orden", valor.distinct().joinToString(",") { it.name })
 
     fun mover(proveedor: ProveedorNube, paso: Int) {
+        orden = movido(orden, proveedor, paso) ?: return
+    }
+
+    private fun movido(orden: List<ProveedorNube>, proveedor: ProveedorNube, paso: Int): List<ProveedorNube>? {
         val lista = orden.toMutableList()
         val desde = lista.indexOf(proveedor)
         val hasta = (desde + paso).coerceIn(0, lista.lastIndex)
-        if (desde < 0 || desde == hasta) return
+        if (desde < 0 || desde == hasta) return null
         lista.removeAt(desde)
         lista.add(hasta, proveedor)
-        orden = lista
+        return lista
     }
+
+    /**
+     * 1.5.0 · El orden de «Hablar y buscar»: aparte de [orden] y solo con las que pueden buscar. El modelo y el interruptor de
+     * cada una son los mismos de su tarjeta; la clave también, salvo que tenga su «Clave solo para buscar» (1.5.0).
+     */
+    var ordenHablar: List<ProveedorNube>
+        get() {
+            val guardado = cajon.leer("orden_hablar")?.split(',')
+                ?.mapNotNull { nombre -> ProveedorNube.BUSCADORES.find { it.name == nombre } }?.distinct().orEmpty()
+            return guardado + (ProveedorNube.BUSCADORES - guardado.toSet())
+        }
+        private set(valor) = cajon.guardar("orden_hablar", valor.joinToString(",") { it.name })
+
+    fun moverHablar(proveedor: ProveedorNube, paso: Int) {
+        ordenHablar = movido(ordenHablar, proveedor, paso) ?: return
+    }
+
+    /** «Hablar y buscar», sin leer claves: ¿está encendido y con la clave que le toca ahí (o ChatGPT conectado)? */
+    fun listoHablar(proveedor: ProveedorNube, claves: AlmacenClaves, planConectado: Boolean): Boolean =
+        activo(proveedor) && if (proveedor == ProveedorNube.CHATGPT) planConectado else claves.hay(proveedor, claves.usoHablar(proveedor))
 
     /**
      * Interruptor propio de cada proveedor (encendido de fábrica; sin clave no se usa igual).
@@ -253,11 +289,63 @@ class AjustesNube(private val cajon: Cajon) {
             ConfigProveedor(proveedor, clave, modelo(proveedor), cuenta)
         }
 
+    /**
+     * «Hablar con la IA»: primero las de «Hablar y buscar», en su orden y con la clave que les toca; después, las de «Texto» en
+     * el suyo. 1.5.0: un proveedor con dos claves sale dos veces, la segunda con la de su tarjeta (si es la misma clave, no).
+     */
+    fun listosCharla(
+        claves: AlmacenClaves, planConectado: Boolean = false, telefono: Boolean = false, local: Boolean = false,
+    ): List<ConfigProveedor> {
+        val hablar = ordenHablar.filter(::activo).mapNotNull { proveedor ->
+            if (proveedor == ProveedorNube.CHATGPT) {
+                return@mapNotNull if (planConectado) ConfigProveedor(proveedor, "", modelo(proveedor)) else null
+            }
+            val uso = claves.usoHablar(proveedor)
+            claves.leer(proveedor, uso)?.let { ConfigProveedor(proveedor, it, modelo(proveedor), uso = uso) }
+        }
+        return hablar + listos(claves, planConectado, telefono, local)
+            .filterNot { texto -> hablar.any { it.proveedor == texto.proveedor && it.clave == texto.clave } }
+    }
+
     /** Sin leer claves: ¿hay algún proveedor encendido con clave guardada (o ChatGPT conectado)? */
     fun hayListos(claves: AlmacenClaves, planConectado: Boolean = false): Boolean = orden.any { proveedor ->
         // 1.4.0: solo los de Internet (la IA del teléfono tiene su propia cuenta en NubeTeclado).
         proveedor.porInternet && activo(proveedor) && if (proveedor == ProveedorNube.CHATGPT) planConectado else claves.hay(proveedor) &&
             proveedor.direccion(if (proveedor == ProveedorNube.CLOUDFLARE) cuentaCloudflare else null) != null
+    }
+
+    /**
+     * 1.5.0 · Claude no contestó por dinero ([Motivo.SALDO] o [Motivo.TOPE_GASTO]); null si la última vez contestó. La tarjeta
+     * lo dice mientras siga así, y el teclado lo avisa una sola vez.
+     */
+    var claudeSinSaldo: Motivo?
+        get() = listOf(Motivo.SALDO, Motivo.TOPE_GASTO).find { it.name == cajon.leer("claude_sin_saldo") }
+        set(valor) = cajon.guardar("claude_sin_saldo", valor?.name)
+
+    /** 1.5.0 · Lo mismo para la API de OpenAI. */
+    private var openAiSinSaldo: Motivo?
+        get() = listOf(Motivo.OPENAI_SALDO, Motivo.OPENAI_TOPE).find { it.name == cajon.leer("openai_sin_saldo") }
+        set(valor) = cajon.guardar("openai_sin_saldo", valor?.name)
+
+    /** 1.5.0: de la de buscar se anota cualquier fallo de la clave, en las cuatro. Cada clave lleva su cuenta; que una se quede sin crédito no toca a la otra. */
+    fun sinSaldo(proveedor: ProveedorNube, uso: UsoClave = UsoClave.TEXTO): Motivo? = when {
+        uso == UsoClave.BUSCAR -> Motivo.ANOTA_BUSCAR.find { it.name == cajon.leer(saldoBuscar(proveedor)) }
+        proveedor == ProveedorNube.CLAUDE -> claudeSinSaldo
+        proveedor == ProveedorNube.OPENAI -> openAiSinSaldo
+        else -> null
+    }
+
+    private fun saldoBuscar(proveedor: ProveedorNube) = proveedor.name.lowercase() + "_sin_saldo_buscar"
+
+    /** Anota [motivo] solo si habla de dinero (de la clave de buscar: [Motivo.ANOTA_BUSCAR]); null dice que ya contestó. */
+    fun anotarSaldo(proveedor: ProveedorNube, motivo: Motivo?, uso: UsoClave = UsoClave.TEXTO) {
+        if (uso == UsoClave.BUSCAR) {
+            if (motivo == null || motivo in Motivo.ANOTA_BUSCAR) cajon.guardar(saldoBuscar(proveedor), motivo?.name)
+            return
+        }
+        if (motivo != null && motivo !in DE_DINERO) return
+        if (proveedor == ProveedorNube.CLAUDE) claudeSinSaldo = motivo
+        if (proveedor == ProveedorNube.OPENAI) openAiSinSaldo = motivo
     }
 
     /** v0.2.6 · ChatGPT: respuestas en las últimas 5 horas (contador propio) y cuándo llegó al límite. */
@@ -274,6 +362,8 @@ class AjustesNube(private val cajon: Cajon) {
         set(valor) = cajon.guardar("chatgpt_reconectar", if (valor) "1" else null)
 
     companion object {
+        /** Se acabó el dinero o llegó a su tope: se avisa una vez y su tarjeta lo sigue diciendo. */
+        val DE_DINERO = setOf(Motivo.SALDO, Motivo.TOPE_GASTO, Motivo.OPENAI_SALDO, Motivo.OPENAI_TOPE)
         /**
          * v1.0.3 · Valor de fábrica de «Mejorar el corrector con IA»: ENCENDIDO (decisión de producto, 18 dic. 2026). Sin Internet o sin
          * clave no sale nada. Quien ya tenía claves o vio el aviso empieza apagado con el aviso único ([migrarPalabras]).

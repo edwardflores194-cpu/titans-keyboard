@@ -55,6 +55,19 @@ enum class ProveedorNube(
         "gemini-3.5-flash-lite", "aistudio.google.com/apikey", null,
     ),
     /**
+     * 1.5.0 · «Claude (API de Anthropic)»: de pago, con la clave de la persona. NO usa el formato de OpenAI sino la Messages
+     * API ([FormatoClaude]). Comprobado el 22 dic. 2026 en platform.claude.com/docs (modelos, novedades de Haiku 5.5, effort,
+     * errores y créditos de Max).
+     */
+    CLAUDE(
+        "Claude (API de Anthropic)", "https://api.anthropic.com/v1", "claude-haiku-5-5", "platform.claude.com → API keys", "max_tokens",
+    ),
+    /**
+     * 1.5.0 · «OpenAI API»: de pago, con la clave de la persona (no es el plan de ChatGPT). Usa la Responses API
+     * ([FormatoOpenAi]). `gpt-6-luna` era el modelo de texto más barato el 22 dic. 2026 (developers.openai.com/api/docs/pricing).
+     */
+    OPENAI("OpenAI API", "https://api.openai.com/v1", "gpt-6-luna", "platform.openai.com/api-keys", "max_output_tokens"),
+    /**
      * 1.4.0 · «IA del teléfono»: Gemini Nano por ML Kit GenAI (AICore). Sin red, sin clave y con su propio
      * interruptor, independiente de «Usar Internet» (ver [IaTelefono]). No tiene dirección ni modelo que escoger.
      */
@@ -70,6 +83,7 @@ enum class ProveedorNube(
     val visible: String
         get() = when (this) {
             CHATGPT -> Interfaz.t(nombre, "ChatGPT (your Plus or Pro plan)")
+            CLAUDE -> Interfaz.t(nombre, "Claude (Anthropic API)")
             TELEFONO -> Interfaz.t(nombre, "Phone AI")
             MODELO_LOCAL -> Interfaz.t(nombre, "On-device model")
             else -> nombre
@@ -80,7 +94,8 @@ enum class ProveedorNube(
 
     /** La dirección completa del chat, o null si falta la cuenta de Cloudflare o no es válida. */
     fun direccion(cuenta: String?): String? {
-        if (this == CHATGPT) return "$base/responses"
+        if (this == CHATGPT || this == OPENAI) return "$base/responses"
+        if (this == CLAUDE) return "$base/messages"
         if (this == TELEFONO || this == MODELO_LOCAL) return null
         val raiz = if (this == CLOUDFLARE) {
             val limpia = cuenta?.trim()?.lowercase().orEmpty()
@@ -97,8 +112,15 @@ enum class ProveedorNube(
          * 1.4.0: la IA del teléfono va PRIMERA en una instalación nueva (privada y gratis), pero viene APAGADA; a quien ya tenía un
          * orden guardado no se le cambia nada: aparece al final (ver [AjustesNube.orden]).
          * 1.4.0: el modelo propio va justo después de la IA del teléfono (también en un orden ya guardado).
+         * 1.5.0: Claude va DE PRIMERO, también en un orden ya guardado (ver [AjustesNube.orden]). Sin
+         * clave se salta.
+         * 1.5.0: la OpenAI API va al final, también en un orden ya guardado.
          */
-        val ORDEN_FABRICA = listOf(TELEFONO, MODELO_LOCAL, GROQ, CLOUDFLARE, OPENROUTER, OLLAMA, CHATGPT, GEMINI)
+        val ORDEN_FABRICA = listOf(CLAUDE, TELEFONO, MODELO_LOCAL, GROQ, CLOUDFLARE, OPENROUTER, OLLAMA, CHATGPT, GEMINI, OPENAI)
+        /** 1.5.0 · «Hablar y buscar»: solo las que pueden buscar en Internet, en su orden de fábrica. */
+        val BUSCADORES = listOf(CHATGPT, CLAUDE, OPENAI, OLLAMA, OPENROUTER)
+        /** 1.5.0 · Las que pueden llevar una «Clave solo para buscar» (ChatGPT va con el plan, sin clave). */
+        val CON_CLAVE_BUSCAR = BUSCADORES - CHATGPT
         val CUENTA_CF = Regex("^[0-9a-f]{32}$")
         /** El nombre de un modelo: letras, cifras y . _ : / @ - (nada de espacios ni comillas). */
         val MODELO = Regex("^[A-Za-z0-9._:/@-]{1,120}$")
@@ -111,6 +133,8 @@ class ConfigProveedor(
     val clave: String,
     val modelo: String,
     val cuenta: String? = null,
+    /** 1.5.0: cuál de sus claves es [clave]. */
+    val uso: UsoClave = UsoClave.TEXTO,
 ) {
     // Nunca muestra la clave (por si alguien imprime el objeto).
     override fun toString() = "ConfigProveedor(${proveedor.name}, modelo=$modelo)"
@@ -122,20 +146,43 @@ class PeticionHttp(
     val cuerpo: String,
     /** v0.2.6: «GET» solo para el plan de ChatGPT (discovery, llaves y modelos). */
     val metodo: String = "POST",
+    /** 1.5.0: tope de lo que se lee de la respuesta, en bytes (0: el de siempre). Los resultados de una búsqueda pesan más. */
+    val maximoRespuesta: Int = 0,
 ) {
     override fun toString() = "PeticionHttp($metodo, ${url.substringBefore('?')})"
 }
 
 class RespuestaHttp(val codigo: Int, val cuerpo: String)
 
-data class Mensajes(val sistema: String, val usuario: String)
+/** [plazoMs]: cuánto se espera a cada proveedor de Internet. */
+data class Mensajes(
+    val sistema: String, val usuario: String, val plazoMs: Int = FormatoChat.PLAZO_MS,
+    /** 1.5.0 · Lo que se espera a Claude: va de primero y es de pago, así que en IA y Traducir se le da más tiempo. */
+    val plazoClaudeMs: Int = plazoMs,
+)
 
 /** Por qué un proveedor no sirvió. Nunca lleva el texto de la persona ni la clave. */
 enum class Motivo(private val es: String, private val en: String) {
     SIN_CLAVE("Falta la clave", "Missing key"),
     SIN_CUENTA("Falta el Account ID de Cloudflare", "Missing Cloudflare Account ID"),
+    /** 1.5.0 · Claude: se acabó el crédito, o llegó al tope de gasto que la persona puso en su cuenta. */
+    SALDO("Se acabó el crédito de la API de Claude", "The Claude API credit ran out"),
+    TOPE_GASTO("Claude llegó a su tope de gasto", "Claude reached its spending limit"),
+    /** 1.5.0 · Claude: la búsqueda web está apagada en la cuenta de Anthropic, falló, o contestó sin buscar. */
+    BUSQUEDA_CUENTA("La búsqueda web está apagada en tu cuenta de Anthropic", "Web search is turned off in your Anthropic account"),
+    BUSQUEDA_FALLO("La búsqueda falló", "The search failed"),
+    SIN_BUSCAR("La IA contestó sin buscar", "The AI answered without searching"),
+    /** 1.5.0 · El plan de ChatGPT rechazó la búsqueda (depende del modelo y de la política de la cuenta). No es un problema de conexión. */
+    BUSQUEDA_PLAN("Tu plan de ChatGPT no dejó buscar", "Your ChatGPT plan didn’t allow searching"),
+    /** 1.5.0 · La API de OpenAI, igual que Claude: sin crédito o en el tope de gasto de la cuenta. */
+    OPENAI_SALDO("Se acabó el crédito de la API de OpenAI", "The OpenAI API credit ran out"),
+    OPENAI_TOPE("La API de OpenAI llegó a su tope de gasto", "The OpenAI API reached its spending limit"),
+    /** 1.5.0 · 402: el proveedor dice que no hay saldo (p. ej. OpenRouter, que cobra la búsqueda aunque el modelo sea gratis). */
+    SIN_CREDITO("No queda crédito en esa cuenta", "No credit left in that account"),
+    /** 1.5.0 · OpenRouter: la clave llegó al tope que la persona le puso (responde 403, igual que una clave mala). */
+    TOPE_CLAVE("Llegó a su tope de gasto", "It reached its spending limit"),
     RED("Sin conexión a Internet", "No internet connection"),
-    TIEMPO("No respondió a tiempo (8 s)", "Didn’t respond in time (8 s)"),
+    TIEMPO("No respondió a tiempo", "Didn’t respond in time"),
     CLAVE("La clave no sirve o no tiene permiso", "The key doesn’t work or lacks permission"),
     LIMITE("Llegó a su límite por ahora", "Hit its limit for now"),
     SERVIDOR("Falla del proveedor", "Provider error"),
@@ -184,12 +231,33 @@ enum class Motivo(private val es: String, private val en: String) {
     val aviso: String get() = Interfaz.t(es, en)
 
     companion object {
+        /**
+         * 1.5.0 · Fallos de esa clave y no del proveedor: con otra clave del mismo proveedor sí puede funcionar. RECHAZO no: suele
+         * ser el nombre del modelo, que es el mismo para las dos.
+         */
+        val DE_LA_CLAVE = setOf(CLAVE, SALDO, TOPE_GASTO, OPENAI_SALDO, OPENAI_TOPE, SIN_CREDITO, TOPE_CLAVE, LIMITE)
+        /** 1.5.0 · Lo que se anota de una «Clave solo para buscar» y su fila sigue diciendo hasta que vuelva a contestar. */
+        val ANOTA_BUSCAR = DE_LA_CLAVE + RECHAZO
+
         fun deCodigo(codigo: Int): Motivo = when (codigo) {
             401, 403 -> CLAVE
+            402 -> SIN_CREDITO
             429 -> LIMITE
             in 500..599 -> SERVIDOR
             else -> RECHAZO
         }
+
+        /** 1.5.0 · Igual, y distingue el tope de gasto de OpenRouter de una clave mala (openrouter.ai/docs, errores, nov. 2026). */
+        fun de(proveedor: ProveedorNube, r: RespuestaHttp): Motivo {
+            if (proveedor == ProveedorNube.OPENROUTER && (r.codigo == 402 || r.codigo == 403)) {
+                val raiz = try { Json.leer(r.cuerpo) as? Map<*, *> } catch (_: RuntimeException) { null }
+                val datos = (raiz?.get("error") as? Map<*, *>)?.get("metadata") as? Map<*, *>
+                if (datos?.get("limit_source") in TOPES_OPENROUTER) return TOPE_CLAVE
+            }
+            return deCodigo(r.codigo)
+        }
+
+        private val TOPES_OPENROUTER = setOf("openrouter_key_limit", "openrouter_guardrail_budget", "openrouter_workspace_budget")
 
         /**
          * 1.4.0 · El código de `GenAiException.ErrorCode` de ML Kit (genai-common 1.0.0, comprobado con javap):
@@ -218,9 +286,14 @@ object FormatoChat {
     /** Tope de largo de la respuesta (tokens), para que un modelo no se alargue ni gaste de más. */
     const val TOPE_RESPUESTA = 2_000
 
-    fun peticion(config: ConfigProveedor, mensajes: Mensajes): PeticionHttp? {
+    /** [extra]: campos de más, ya en JSON y con su coma delante (la búsqueda de OpenRouter). */
+    fun peticion(
+        config: ConfigProveedor, mensajes: Mensajes, extra: String = "", tope: Int = TOPE_RESPUESTA, maximoRespuesta: Int = 0,
+    ): PeticionHttp? {
         // ChatGPT no usa clave ni este formato: va por [PlanChatGpt].
         if (config.proveedor == ProveedorNube.CHATGPT) return null
+        if (config.proveedor == ProveedorNube.CLAUDE) return FormatoClaude.peticion(config, mensajes)
+        if (config.proveedor == ProveedorNube.OPENAI) return FormatoOpenAi.peticion(config, mensajes)
         val url = config.proveedor.direccion(config.cuenta) ?: return null
         check(url.startsWith("https://")) { "Solo HTTPS" }
         val cabeceras = linkedMapOf(
@@ -235,10 +308,11 @@ object FormatoChat {
             append("{\"role\":\"system\",\"content\":").append(Json.texto(mensajes.sistema)).append("},")
             append("{\"role\":\"user\",\"content\":").append(Json.texto(mensajes.usuario)).append("}")
             append("],\"temperature\":0.2,\"stream\":false")
-            config.proveedor.campoTope?.let { append(",").append(Json.texto(it)).append(":").append(TOPE_RESPUESTA) }
+            config.proveedor.campoTope?.let { append(",").append(Json.texto(it)).append(":").append(tope) }
+            append(extra)
             append("}")
         }
-        return PeticionHttp(url, cabeceras, cuerpo)
+        return PeticionHttp(url, cabeceras, cuerpo, maximoRespuesta = maximoRespuesta)
     }
 
     private val pensamiento = Regex("(?is)<think>.*?</think>")

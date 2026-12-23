@@ -37,11 +37,11 @@ internal class TraductorConNube(
             if (traducido != null && respuesta.proveedor != null) {
                 val aviso = if (TraductorLocal.conservaDatos(texto, traducido)) avisoNube(respuesta.proveedor)
                     else avisoCifras(respuesta.proveedor)
-                alTerminar(ResultadoTraduccion(traducido, aviso))
+                alTerminar(ResultadoTraduccion(traducido, listOfNotNull(respuesta.aviso, aviso).joinToString(" ")))
             } else {
                 // Fallaron todos: la traducción local de siempre, con el aviso de que no hubo respuesta.
                 local.traducir(texto, origen, false) { resultado ->
-                    if (mio == turno) alTerminar(resultado.copy(aviso = sinRespuesta(nube.internetListo()) + resultado.aviso))
+                    if (mio == turno) alTerminar(resultado.copy(aviso = respuesta.aviso?.let { "$it " }.orEmpty() + sinRespuesta(nube.internetListo()) + resultado.aviso))
                 }
             }
         }

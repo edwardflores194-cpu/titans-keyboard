@@ -1,5 +1,6 @@
 <resources>
     <color name="tka_fondo">#14110D</color>
+    <color name="tka_icono_fondo">#0B0C0A</color>
     <color name="tka_panel">#211C16</color>
     <color name="tka_dorado">#D9B65E</color>
     <color name="tka_texto">#F9F7F2</color>

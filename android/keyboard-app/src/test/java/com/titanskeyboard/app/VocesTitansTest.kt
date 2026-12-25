@@ -254,4 +254,10 @@ class VocesTitansTest {
             .toList()
         assertEquals(emptyList<File>(), privados)
     }
+
+    /** 1.6.0 (revisión): los modelos de NeuTTS llevan partes de Qwen3-TTS (Apache 2.0) y AVISOS.md no lo dice. */
+    @Test fun vaLaAtribucionDeQwen3Tts() {
+        val aviso = File("licencias-neutts/qwen3-tts.txt").readText()
+        assertTrue("Copyright 2026 Alibaba Cloud" in aviso && "Apache License" in aviso && "END OF TERMS AND CONDITIONS" in aviso)
+    }
 }

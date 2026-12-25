@@ -15,7 +15,7 @@ This is a **beta**. Read "Not tested" below.
 - They are not under the MIT license and may not be extracted or reused. The engine is NeuTTS, whose license limits commercial use. See [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md#titans-voices-160).
 
 **Dictation**
-- Canary is the only engine that comes in the app and there is nothing to choose. On phones with little memory (less than about 6 GB) or if Canary does not open, the keyboard uses Whisper on its own and tries Canary again after 10 minutes. If you had chosen Canary on a phone with little memory, that is kept. *Parakeet* is still an optional download.
+- Canary is the only engine that comes in the app and there is nothing to choose. On phones with little memory (less than about 6 GB) or if Canary does not open, the keyboard uses Whisper on its own and tries Canary again after 10 minutes. That includes the case where loading Canary closed the keyboard: the next dictation uses Whisper instead of closing it again. If you had chosen Canary on a phone with little memory, that is kept. *Parakeet* is still an optional download.
 
 **Talk to the AI**
 - Waits 1.5 seconds of silence instead of 2 before answering, asks ChatGPT to think less so it answers sooner, and shows in small print how long each part took.

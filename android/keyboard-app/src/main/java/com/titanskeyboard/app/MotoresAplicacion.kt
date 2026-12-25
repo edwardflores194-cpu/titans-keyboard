@@ -285,6 +285,9 @@ class MotoresAplicacion : Application(), MotoresLocales, AyudaNube, ConVocesTita
         }
     }
 
+    /** 1.6.0 (revisión): existe solo mientras Canary se está cargando; ver [abrirMarcado]. */
+    private val marcaCanary by lazy { com.titanskeyboard.app.nube.MarcaEnArchivo(java.io.File(noBackupFilesDir, "canary-abriendo")) }
+
     private fun abrirCon(
         motor: MotorLocal, idioma: String, envolver: ((CanarySegmentos) -> MotorSegmentos)?,
     ): ReconocedorPcm {
@@ -306,7 +309,7 @@ class MotoresAplicacion : Application(), MotoresLocales, AyudaNube, ConVocesTita
             try {
                 val motorSegmentos = when (motor) {
                     MotorLocal.WHISPER -> WhisperSegmentos(assets, idioma)
-                    MotorLocal.CANARY -> CanarySegmentos(assets, idioma).let { canary ->
+                    MotorLocal.CANARY -> abrirMarcado(marcaCanary) { CanarySegmentos(assets, idioma) }.let { canary ->
                         if (envolver == null) canary else try { envolver(canary) } catch (error: Throwable) {
                             canary.close()
                             throw error
@@ -324,6 +327,20 @@ class MotoresAplicacion : Application(), MotoresLocales, AyudaNube, ConVocesTita
             throw error
         }
     }
+}
+
+/**
+ * 1.6.0 (revisión) · Si a la biblioteca nativa le falta memoria, puede cerrar el teclado entero en vez de avisar con un error.
+ * Ya no hay otro motor que escoger, así que sin esto pasaría en cada dictado. La marca queda en el disco: la próxima vez
+ * cuenta como «Canary no abrió» (entra Whisper) y se borra, para volver a probar después del descanso de siempre.
+ */
+internal fun <T> abrirMarcado(marca: com.titanskeyboard.app.nube.MarcaApertura, abrir: () -> T): T {
+    if (marca.existe()) {
+        marca.quitar()
+        throw IllegalStateException("Canary cerró la app al cargar")
+    }
+    marca.poner()
+    return try { abrir() } finally { marca.quitar() }
 }
 
 internal interface MotorSegmentos : AutoCloseable {

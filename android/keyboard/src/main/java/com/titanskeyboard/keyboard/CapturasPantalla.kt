@@ -8,7 +8,7 @@ import android.view.WindowManager
 /**
  * v0.2.2 · Punto 5: «Permitir capturas de pantalla» (activado de fábrica).
  *
- * Activado: las pantallas propias (Memoria, Laboratorio, Probar teclado) y el teclado mientras dicta
+ * Activado: las pantallas propias (Memoria, Probar teclado) y el teclado mientras dicta
  * o revisa dejan tomar capturas. Desactivado: vuelven a protegerse como en la v0.2.1.
  *
  * Nunca cambia con este ajuste: en campos de contraseña o sensibles y en el modo privado manual, el

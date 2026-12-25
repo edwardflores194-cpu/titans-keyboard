@@ -80,16 +80,4 @@ object VozInstalada {
             if (idiomaSinVoz((vista as TextView).text) != null) abrirInstalar(vista.context)
         }
     }
-
-    /** Una voz instalada en el teléfono, sin lo de Android (para filtrar y probar sin teléfono). */
-    data class Opcion(val nombre: String, val lengua: String, val pais: String, val pideRed: Boolean, val sinInstalar: Boolean)
-
-    /** Solo voces locales e instaladas del idioma, ordenadas por nombre (igual que LectorLocal.voces). */
-    fun locales(voces: Collection<Opcion>, idioma: Idioma): List<Opcion> {
-        val codigo = idioma.name.lowercase()
-        return voces.filter { it.lengua == codigo && !it.pideRed && !it.sinInstalar }.sortedBy { it.nombre }
-    }
-
-    /** La clave con que LectorLocal guarda la voz elegida para [idioma] (en «titans_keyboard»). */
-    fun clave(idioma: Idioma): String = "voz_" + idioma.name
 }

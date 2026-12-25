@@ -31,7 +31,8 @@ internal class OidoHablar(
     private val motor: (alDetectar: (Idioma) -> Unit) -> () -> ReconocedorPcm,
     private val corregir: (String, Idioma) -> String,
     private val alNivel: (Float) -> Unit,
-    private val alCallar: () -> Unit,
+    /** Dejó de oír por la pausa; cuánto duró esa pausa. */
+    private val alCallar: (pausaMs: Long) -> Unit,
 ) : OidoCharla {
     private val principal = Handler(Looper.getMainLooper())
     private var control: ControlDictado? = null
@@ -39,6 +40,7 @@ internal class OidoHablar(
 
     override fun empezar(pip: Boolean, oyente: OidoCharla.Oyente) {
         cancelar()
+        com.titanskeyboard.keyboard.ReglasVozTitans.alEscuchar(app, soltar = false) // 1.6.0
         val orden = ControlDictado()
         control = orden
         var idioma = idiomaTeclas()
@@ -49,10 +51,11 @@ internal class OidoHablar(
         val revisar = object : Runnable {
             override fun run() {
                 if (!vale() || orden.actual != OrdenDictado.CAPTURAR) return
-                when (fin?.revisar(SystemClock.elapsedRealtime())) {
+                val ahora = SystemClock.elapsedRealtime()
+                when (fin?.revisar(ahora)) {
                     FinDeHabla.Accion.TERMINAR, FinDeHabla.Accion.SIN_VOZ -> {
                         orden.finalizar()
-                        alCallar()
+                        alCallar(fin?.callada(ahora) ?: 0)
                     }
                     else -> principal.postDelayed(this, 150)
                 }

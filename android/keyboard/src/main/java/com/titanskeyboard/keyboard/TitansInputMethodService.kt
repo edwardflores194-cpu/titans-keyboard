@@ -35,8 +35,6 @@ class TitansInputMethodService : InputMethodService() {
     private var pantallaGrande = false
     /** v0.2.8: Pantalla grande y Modo privado se cambian en Ajustes; el teclado los sigue al momento. */
     private val cambiosAjustes = android.content.SharedPreferences.OnSharedPreferenceChangeListener { prefs, clave ->
-        // v0.2.10/1.3.0 (revisión): escoger motor en Ajustes vuelve a darle una oportunidad a Canary.
-        if (MotorLocal.reintentaCanary(clave)) canaryFalloSesion = false
         // 1.4.0: encender Parakeet o volver a descargarlo le da otra oportunidad si falló al cargar.
         if (MotorLocal.reintentaParakeet(clave)) parakeetFalloSesion = false
         when (clave) {
@@ -140,10 +138,10 @@ class TitansInputMethodService : InputMethodService() {
         private set
     internal var textoEnLectura = ""
         private set
-    /** v0.2.6: qué voz suena en la lectura de lo copiado («Voz mejorada» o «Voz del teléfono»). */
+    /** v0.2.6: qué voz suena en la lectura de lo copiado, si hay algo que decir de ella. */
     internal var vozEnLectura: VozLectura? = null
         private set
-    private var lectorCopiado: LectorCopiado? = null
+    private var lectorCopiado: LectorLocal? = null
 
     /** Empieza a leer lo copiado: esconde las teclas y muestra el texto en grande con «Parar». */
     private fun leerCopiado(texto: String, idioma: Idioma) {
@@ -160,30 +158,16 @@ class TitansInputMethodService : InputMethodService() {
         lector.abrir(texto, idioma)
     }
 
-    /**
-     * v0.2.6: la voz del teléfono de siempre y, si la app la tiene encendida y con clave, la «Voz
-     * mejorada». Cualquier fallo de la voz mejorada cae a la del teléfono sin perder la lectura.
-     */
-    private fun crearLectorCopiado(): LectorCopiado {
-        val permitido = { leyendoCopiado && revisionPermitida() }
-        val telefono = LectorLocal(this, permitido, ::lecturaConcluida, seguirConAvisoCorto = true) { }
-        return LectorCopiado(
-            voz = { ReglasVozMejorada.de(this) },
-            telefono = object : LectorDeTexto {
-                override fun abrir(texto: String, idioma: Idioma) = telefono.abrir(texto, idioma)
-                override fun cerrar() = telefono.cerrar()
-            },
-            reproductor = ReproductorPcm(this),
-            permitido = permitido,
-            alConcluir = ::lecturaConcluida,
-            alVoz = { cual ->
-                if (leyendoCopiado) {
-                    vozEnLectura = cual
-                    presentar()
-                }
-            },
-        )
-    }
+    /** La voz Titans escogida; si no puede, sigue la del teléfono sin perder la lectura. */
+    private fun crearLectorCopiado() = LectorLocal(
+        this, { leyendoCopiado && revisionPermitida() }, ::lecturaConcluida, seguirConAvisoCorto = true, evitarCorte = true,
+        alVozTitans = { cual ->
+            if (leyendoCopiado && vozEnLectura != cual) {
+                vozEnLectura = cual
+                presentar()
+            }
+        },
+    ) { }
 
     /** Botón «Parar»: se calla, borra el texto y vuelven las teclas. */
     internal fun pararLectura() {
@@ -1366,12 +1350,7 @@ class TitansInputMethodService : InputMethodService() {
     private fun elegirMotor(): EleccionMotor {
         val proveedor = applicationContext as? MotoresLocales
         val idioma = if (teclas.idioma == Idioma.ES) "es" else "en"
-        // v0.2.10: Vosk solo entiende español; con el teclado en inglés se abre un motor que sí entiende inglés.
-        val base = MotorLocal.efectivo(
-            if (proveedor == null) MotorLocal.VOSK else MotorLocal.leer(this), idioma,
-            proveedor != null && MotorLocal.memoriaSuficiente(this), proveedor != null,
-            MotorEspanol.leer(this),
-        )
+        val base = MotorLocal.leer(this) // 1.6.0: Canary, o Whisper si el teléfono tiene poca memoria
         // 1.4.0 · Parakeet (descarga opcional): si está listo y encendido, va primero en español y en inglés;
         // si no abre, se sigue con [base] (el de siempre). Con Parakeet no se usa el detector de idioma.
         val seleccionado = MotorLocal.conParakeet(base, !parakeetFalloSesion && proveedor?.parakeetActivo() == true)
@@ -1385,7 +1364,10 @@ class TitansInputMethodService : InputMethodService() {
 
     // ---------- 1.5.0 · Hablar con la IA ----------
 
-    private val sobreVoz = com.titanskeyboard.keyboard.hablar.SobreVoz(SystemClock::elapsedRealtime)
+    private val sobreVoz = com.titanskeyboard.keyboard.hablar.SobreVoz(
+        alSonar = { principal.post { if (hablando) charla.empezoASonar() } }, // 1.6.0
+        reloj = SystemClock::elapsedRealtime,
+    )
     /** El hilo que lee la pantalla para la charla (son llamadas a Android; nunca en el principal). */
     private val lecturaCharla = Executors.newSingleThreadExecutor()
     private var charlaCreada = false
@@ -1408,7 +1390,7 @@ class TitansInputMethodService : InputMethodService() {
             },
             corregir = { texto, idioma -> if (permiteSugerencias) memoria.corregirDictado(texto, idioma.name.lowercase()) else texto },
             alNivel = { vista?.hablar?.orbe?.nivel(it) },
-            alCallar = { nueva.dejoDeHablar() },
+            alCallar = { nueva.dejoDeHablar(it) },
         )
         nueva = com.titanskeyboard.keyboard.hablar.ConversacionHablar(
             oido = oido,
@@ -1540,6 +1522,7 @@ class TitansInputMethodService : InputMethodService() {
         val modo = if (ancla != null) ModoDictado.DIRECTO else ModoDictado.REVISION
         val captura = sesion.iniciar(permitido = true, modo = modo, ancla = ancla) ?: return
         aviso = if (pedido != modo) R.string.tk_dictado_revision_campo else null
+        ReglasVozTitans.alEscuchar(this, soltar = true) // 1.6.0: que el micrófono no grabe la voz
         val turno = CoordinadorAudio.compartido.reservar(CoordinadorAudio.Uso.TECLADO)
         if (turno == null) {
             sesion.invalidar()
@@ -1634,9 +1617,8 @@ class TitansInputMethodService : InputMethodService() {
     }
 
     /**
-     * v0.2.10: abre el motor; si Canary no abre (memoria, biblioteca…), prueba su respaldo (Vosk, o Whisper
-     * en inglés y en teléfonos de 16 KiB) para que el dictado no se quede sin funcionar. «Motor ocupado» no
-     * cambia de motor: es otro aviso.
+     * v0.2.10: abre el motor; si Canary no abre (memoria, biblioteca…), prueba su respaldo (Whisper) para que el
+     * dictado no se quede sin funcionar. «Motor ocupado» no cambia de motor: es otro aviso.
      */
     private fun abrirMotor(
         intento: IntentoMotor, proveedor: MotoresLocales?, idioma: String, alDetectar: ((Idioma) -> Unit)? = null,
@@ -1655,24 +1637,20 @@ class TitansInputMethodService : InputMethodService() {
             }
         }
         val elegido = if (intento.elegido == MotorLocal.PARAKEET) intento.base else intento.elegido
-        val pagina = MotorLocal.pagina()
-        // v0.2.10 (revisión): si Canary ya falló en esta sesión del teclado, se va directo a su respaldo.
-        // 1.3.0: el motor guardado en «Motor local» es el respaldo de Canary en español (p. ej. Whisper).
-        val guardado = if (proveedor == null) null else MotorLocal.leer(applicationContext)
-        val motor = MotorLocal.aAbrir(elegido, canaryFalloSesion, idioma, pagina, guardado)
+        // v0.2.10 (revisión): si Canary falló hace poco, se va directo a su respaldo.
+        val motor = MotorLocal.aAbrir(elegido, MotorLocal.canaryDescansa(canaryFallo, SystemClock.elapsedRealtime()))
         if (motor != elegido) intento.canaryFallo = true
         intento.probado = motor
-        if (motor == MotorLocal.VOSK) return VoskDictado.abrir(applicationContext)
         val app = checkNotNull(proveedor)
         return try {
             // 1.4.0: el respaldo de Canary (si falla) abre como siempre, sin detectar.
             if (alDetectar != null && motor == MotorLocal.CANARY) app.abrirDetectando(motor, idioma, alDetectar) else app.abrir(motor, idioma)
         } catch (error: Throwable) {
-            val respaldo = MotorLocal.trasFallo(error, motor, idioma, pagina, guardado) ?: throw error
-            canaryFalloSesion = true
+            val respaldo = MotorLocal.trasFallo(error, motor) ?: throw error
+            canaryFallo = SystemClock.elapsedRealtime()
             intento.canaryFallo = true
             intento.probado = respaldo
-            if (respaldo == MotorLocal.VOSK) VoskDictado.abrir(applicationContext) else app.abrir(respaldo, idioma)
+            app.abrir(respaldo, idioma)
         }
     }
 
@@ -1696,8 +1674,8 @@ class TitansInputMethodService : InputMethodService() {
         mainExecutor.execute { if (sesion.esActual(captura)) idiomaCaptura = detectado }
     }
 
-    /** v0.2.10 (revisión): Canary no abrió en esta sesión del teclado (se olvida al reiniciar o al escoger motor). */
-    @Volatile private var canaryFalloSesion = false
+    /** v0.2.10 (revisión): cuándo no abrió Canary por última vez (se olvida al reiniciar el teclado; 1.6.0: y a los 10 minutos). */
+    @Volatile private var canaryFallo: Long? = null
 
     /** 1.4.0: Parakeet no cargó en esta sesión del teclado (se olvida al reiniciar o al tocar Parakeet en Ajustes). */
     @Volatile private var parakeetFalloSesion = false
@@ -1707,7 +1685,7 @@ class TitansInputMethodService : InputMethodService() {
         captura: SesionDictado.Captura, ocupado: Boolean, completo: Boolean, fallo: Throwable?, intento: IntentoMotor,
     ) {
         val control = captura.control
-        val causa = FalloDictado.de(fallo, intento.culpable, MotorLocal.pagina())
+        val causa = FalloDictado.de(fallo)
         val avisoMotor = AvisoMotor.de(causa, intento.culpable, intento.canaryYRespaldo)
         // 1.4.0: Parakeet no abrió y se dictó con otro motor (una línea corta; lo dictado sigue en la Revisión).
         val avisoParakeet = FalloParakeet.aviso(intento.parakeetFallo, intento.culpable)

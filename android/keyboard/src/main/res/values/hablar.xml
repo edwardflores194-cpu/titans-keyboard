@@ -30,4 +30,9 @@
     <string name="tkh_fuentes">Fuentes</string>
     <string name="tkh_abrir_fuente">Abrir %1$s, en %2$s</string>
     <string name="tkh_sin_navegador">No hay navegador para abrirla</string>
+    <!-- 1.6.0 · Segundos de la última vuelta -->
+    <string name="tkh_t_pausa">Pausa %1$.1f s</string>
+    <string name="tkh_t_entender">Entenderte %1$.1f s</string>
+    <string name="tkh_t_contestar">Contestar %1$.1f s</string>
+    <string name="tkh_t_sonar">Sonar %1$.1f s</string>
 </resources>

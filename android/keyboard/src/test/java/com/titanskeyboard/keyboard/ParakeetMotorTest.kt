@@ -13,7 +13,7 @@ class ParakeetMotorTest {
         assertEquals(MotorLocal.CANARY, MotorLocal.conParakeet(MotorLocal.CANARY, false))
         assertEquals(MotorLocal.WHISPER, MotorLocal.conParakeet(MotorLocal.WHISPER, false))
         // En inglés también: Parakeet entiende los dos idiomas.
-        val enIngles = MotorLocal.efectivo(MotorLocal.VOSK, "en", true, true)
+        val enIngles = MotorLocal.efectivo(null, memoriaSuficiente = true)
         assertEquals(MotorLocal.PARAKEET, MotorLocal.conParakeet(enIngles, true))
     }
 
@@ -41,7 +41,7 @@ class ParakeetMotorTest {
         assertEquals(R.string.tk_parakeet_memoria_canary, FalloParakeet.aviso(FalloParakeet.MEMORIA, MotorLocal.CANARY))
         assertEquals(R.string.tk_parakeet_memoria_otro, FalloParakeet.aviso(FalloParakeet.MEMORIA, MotorLocal.WHISPER))
         assertEquals(R.string.tk_parakeet_fallo_canary, FalloParakeet.aviso(FalloParakeet.MODELO, MotorLocal.CANARY))
-        assertEquals(R.string.tk_parakeet_fallo_otro, FalloParakeet.aviso(FalloParakeet.MODELO, MotorLocal.VOSK))
+        assertEquals(R.string.tk_parakeet_fallo_otro, FalloParakeet.aviso(FalloParakeet.MODELO, MotorLocal.WHISPER))
     }
 
     @Test fun intentoConParakeetGuardaSuRespaldo() {

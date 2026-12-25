@@ -175,7 +175,6 @@ class NubeTest {
         // v0.2.6: encendido si nunca se tocó; sin claves no hay ningún proveedor listo.
         assertTrue(ajustes.usarInternet)
         assertFalse(ajustes.avisoVisto)
-        assertFalse(ajustes.vozMejorada)
         assertEquals(
             listOf(
                 // 1.4.0: la IA del teléfono va primera en una instalación nueva.
@@ -677,7 +676,7 @@ class NubeTest {
         // v1.0.3 (revisión): con «Mejorar el corrector con IA» sale la oración en curso; el aviso lo dice.
         assertTrue("El audio de tu micrófono nunca sale" in aviso)
         assertTrue("sale la oración en curso (máximo 200 caracteres)" in aviso)
-        assertTrue("Lo que copias solo sale si enciendes «Voz mejorada»" in aviso)
+        assertTrue("Lo que copias para escucharlo tampoco sale" in aviso)
         assertTrue("«free»" in aviso && "escribe a mano" in aviso)
     }
 

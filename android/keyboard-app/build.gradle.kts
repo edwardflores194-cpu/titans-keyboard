@@ -6,36 +6,11 @@ plugins {
 }
 
 // Modelos de voz: NO van al repositorio (pesan cientos de MB). `scripts/descargar-motores.sh` los baja de sus
-// fuentes oficiales a `android/models/`. Se pueden poner en otro lugar con -PtitansVoskModel=<carpeta> y
-// -PtitansAsrInputs=<carpeta>. Gradle comprueba la huella SHA-256 de cada archivo antes de empaquetarlo.
-val modeloVosk = providers.gradleProperty("titansVoskModel")
-    .map { rootProject.layout.projectDirectory.dir(it) }
-    .orElse(rootProject.layout.projectDirectory.dir("models/vosk-es")).get()
-val assetsDictado = layout.buildDirectory.dir("generated/keyboard-dictation-assets")
+// fuentes oficiales a `android/models/`. Se pueden poner en otro lugar con -PtitansAsrInputs=<carpeta>. Gradle
+// comprueba la huella SHA-256 de cada archivo antes de empaquetarlo.
 val audioCompartido = rootProject.layout.projectDirectory.dir(
     "core/src/main/kotlin/com/titanskeyboard/core/audio",
 )
-val verificarModeloVosk by tasks.registering {
-    inputs.dir(modeloVosk)
-    doLast {
-        val archivos = listOf(
-            "am/final.mdl", "conf/mfcc.conf", "conf/model.conf", "graph/Gr.fst",
-            "graph/HCLr.fst", "graph/disambig_tid.int", "graph/phones/word_boundary.int",
-            "ivector/final.dubm", "ivector/final.ie", "ivector/final.mat",
-            "ivector/global_cmvn.stats", "ivector/online_cmvn.conf", "ivector/splice.conf",
-        )
-        archivos.forEach { ruta ->
-            val archivo = modeloVosk.file(ruta).asFile
-            check(archivo.isFile && archivo.length() > 0) { "Falta el recurso del modelo Vosk español: $ruta" }
-        }
-    }
-}
-val prepararModeloVosk by tasks.registering(Sync::class) {
-    dependsOn(verificarModeloVosk)
-    from(modeloVosk) { into("vosk-es") }
-    into(assetsDictado)
-}
-
 val insumosAsr = providers.gradleProperty("titansAsrInputs")
     .map { file(it) }
     .orElse(provider { rootProject.file("models/asr-inputs") })
@@ -90,6 +65,66 @@ val prepararMotoresLocales by tasks.registering(Sync::class) {
     into(assetsMotoresLocales)
 }
 
+// 1.6.0 · Voces Titans (NeuTTS): no van en el repositorio ni con su licencia (ver THIRD_PARTY_LICENSES.md). Salen de una
+// carpeta aparte (`-PtitansVocesInputs=…`), con sus huellas fijadas. Sin ella, la APK lee con la voz del teléfono.
+val voces = providers.gradleProperty("titansVocesInputs").map { file(it) }
+    .orElse(layout.buildDirectory.dir("voces-inputs").map { it.asFile }).get()
+val hayVoces = voces.resolve("assets/neutts/voces.json").isFile
+if (!hayVoces) logger.warn("Voces Titans: no está $voces; la APK sale sin ellas.")
+// 1.6.0: sin `neutts-data/zh_g2p.bin` (14 MB). NeuTTS 2.0.0 solo lo abre con el idioma «zh» y aquí siempre se pide «es».
+val hashesVoces = mapOf(
+    "assets/neutts/AVISOS.md" to "5f637d49118c29023051691e8f3d1371b03b1ae600cda0f1241d945cb1d09b99",
+    "assets/neutts/LICENSE.txt" to "c3308963748766e2617138a754a0f6915564aae7a4cc31c7d60dc30abf326224",
+    "assets/neutts/aria.mtv" to "0331a22be96029eb894d339b165dd5ddc87b2fd4d376b22ada1fa88197fdc92b",
+    "assets/neutts/atlas.mtv" to "e33d3149d7737d9e7f0e2a44c0da150d559d255502b3ada965db3c1ef02ccb03",
+    "assets/neutts/destinny.mtv" to "2e24f317132ed51b53c806ea8ef1d382b642540e81e4bb80f37452d00f2ba089",
+    "assets/neutts/modelo/neutts-backbone-q8_0.gguf" to "03385d49ed39ff33cb560cb996b4d687c2bd504d9f9cc4bc1e829ee6deb7c119",
+    "assets/neutts/modelo/neutts-decoder-q8_0.gguf" to "3d08dd4dc9ba827b15aa14dc6e3f84bf5fee78d72f4e70ceb204090025bdc72d",
+    "assets/neutts/neutts-data/base/acronyms.txt" to "9e653d0477290c36e0570901d3f6dbf35f369e06aa551dc23770bb700e154555",
+    "assets/neutts/neutts-data/english/acronyms.txt" to "8e4a9a8337bda4ae2a708e32fba44eb5ac858e1200830604634dedad0e613251",
+    "assets/neutts/neutts-data/french/acronyms.txt" to "2da5437f5870ee8d32b98f4af14c9a76a5f4decee87497c16611d4a43a7ba33c",
+    "assets/neutts/neutts-data/german/acronyms.txt" to "9d1e2f5bc7c544f5348f96241828e64300cd8ca53f122023d736a7879e025678",
+    "assets/neutts/neutts-data/korean/acronyms.txt" to "6b31155fc7cf4154190f8391f64dd917f2729164979dfb228982a09b4203ec71",
+    "assets/neutts/neutts-data/portuguese/acronyms.txt" to "e3c7292c00a8ddc6f11789fceac7a6383c5810e729da96206b1cd1db9a47ba1a",
+    "assets/neutts/neutts-data/spanish/acronyms.txt" to "794cea3e618ce1e161112667bd16ba4a1deffaff3eb6f555b2bb46139caf45bc",
+    "assets/neutts/prometeo.mtv" to "f3bb72907acf39c58ae1d8e8b6f675cc13d0e8b17e1c99862d4cb1f020ec2e8b",
+    "assets/neutts/voces.json" to "4f1695073eb3b55e0261cfe02873c1e1fa75dfbb53e7f57f49756526ec476416",
+    "jniLibs/arm64-v8a/libneutts.so" to "07b3a745608a64791d80f99b32e002638c39779e5e2f65086ac3b40ca75c6a10",
+    "jniLibs/arm64-v8a/libtitansneutts.so" to "5a72adf45a9bae3d81b362e644d6aa525feb823569ce699dfaf0d98971eafa2c",
+)
+val verificarVoces by tasks.registering {
+    inputs.files(hashesVoces.keys.map(voces::resolve))
+    doLast {
+        // libneutts_telemetry.so (los informes de uso) nunca va.
+        val nativas = voces.resolve("jniLibs").walkTopDown().filter { it.isFile }.map { it.name }.toSet()
+        check(nativas == setOf("libneutts.so", "libtitansneutts.so")) { "Inventario de bibliotecas de voz inesperado" }
+        for ((ruta, esperado) in hashesVoces) {
+            val archivo = voces.resolve(ruta)
+            check(archivo.isFile) { "Falta el insumo de voz: $ruta" }
+            val digest = MessageDigest.getInstance("SHA-256")
+            archivo.inputStream().use { entrada ->
+                val bloque = ByteArray(64 * 1024)
+                while (true) { val n = entrada.read(bloque); if (n < 0) break; digest.update(bloque, 0, n) }
+            }
+            check(digest.digest().joinToString("") { "%02x".format(it) } == esperado) { "SHA-256 incorrecto para $ruta" }
+        }
+    }
+}
+val assetsVoces = layout.buildDirectory.dir("generated/voces-titans")
+val prepararVoces by tasks.registering(Sync::class) {
+    dependsOn(verificarVoces)
+    inputs.property("huellas", hashesVoces)
+    from(voces.resolve("assets")) { include(hashesVoces.keys.filter { it.startsWith("assets/") }.map { it.removePrefix("assets/") }) }
+    from(layout.projectDirectory.dir("licencias-neutts")) { into("neutts/licenses") }
+    into(assetsVoces)
+    // Cambia solo si cambian las voces: así el teléfono no vuelve a copiarlas en cada actualización de la app.
+    doLast {
+        val junto = hashesVoces.toSortedMap().entries.joinToString("\n") { it.key + " " + it.value }
+        val sello = MessageDigest.getInstance("SHA-256").digest(junto.toByteArray()).joinToString("") { "%02x".format(it) }
+        assetsVoces.get().file("neutts/sello.txt").asFile.writeText(sello)
+    }
+}
+
 android {
     namespace = "com.titanskeyboard.app"
     compileSdk = 35
@@ -99,9 +134,10 @@ android {
         applicationId = "com.titanskeyboard.app"
         minSdk = 31
         targetSdk = 35
-        versionCode = 9
-        versionName = "1.5.0-beta"
+        versionCode = 10
+        versionName = "1.6.0-beta"
         ndk { abiFilters += "arm64-v8a" }
+        proguardFiles("reglas-voces.pro")
     }
     // Firma de lanzamiento: SOLO desde variables de entorno (la llave nunca va al repositorio).
     // Sin las cuatro variables, `assembleRelease` falla con un mensaje claro; nunca usa una llave de depuración.
@@ -126,11 +162,14 @@ android {
         }
     }
     sourceSets.named("main") {
-        assets.srcDir(assetsDictado)
         assets.srcDir(assetsMotoresLocales)
         jniLibs.srcDir(asr.resolve("jni"))
+        if (hayVoces) {
+            assets.srcDir(assetsVoces)
+            jniLibs.srcDir(voces.resolve("jniLibs"))
+        }
     }
-    androidResources { noCompress += listOf("onnx", "bin") }
+    androidResources { noCompress += listOf("onnx", "bin", "gguf", "mtv") }
     // La API Kotlin carga la JNI y ONNX Runtime, no las API públicas C/C++.
     packaging.jniLibs.excludes += setOf(
         "**/libsherpa-onnx-c-api.so", "**/libsherpa-onnx-cxx-api.so",
@@ -147,7 +186,8 @@ kotlin.sourceSets.named("main") {
     kotlin.srcDir(audioCompartido)
 }
 
-tasks.named("preBuild") { dependsOn(prepararModeloVosk, prepararMotoresLocales) }
+tasks.named("preBuild") { dependsOn(prepararMotoresLocales) }
+if (hayVoces) tasks.named("preBuild") { dependsOn(prepararVoces) }
 
 val comprobarFirmaLanzamiento by tasks.registering {
     val faltan = listOf("TITANS_KEYSTORE", "TITANS_KEYSTORE_PASS", "TITANS_KEY_ALIAS", "TITANS_KEY_PASS")
@@ -162,14 +202,7 @@ val comprobarFirmaLanzamiento by tasks.registering {
 }
 tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(comprobarFirmaLanzamiento) }
 
-// Prueba optativa con el paquete ya descargado, sin red ni distribución de los pesos.
-providers.gradleProperty("titansPruebaNemotron").orNull?.let { paquete ->
-    tasks.withType<Test>().configureEach {
-        inputs.file(paquete)
-        systemProperty("titansPruebaNemotron", paquete)
-    }
-}
-// 1.4.0: lo mismo con el paquete de Parakeet ya descargado (comprueba las huellas fijadas de punta a punta).
+// 1.4.0: prueba optativa con el paquete de Parakeet ya descargado, sin red (comprueba las huellas fijadas de punta a punta).
 providers.gradleProperty("titansPruebaParakeet").orNull?.let { paquete ->
     tasks.withType<Test>().configureEach {
         inputs.file(paquete)

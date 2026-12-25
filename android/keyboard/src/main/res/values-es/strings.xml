@@ -37,19 +37,13 @@
     <string name="tk_accion_ir">Ir</string>
     <string name="tk_accion_siguiente">Siguiente</string>
     <string name="tk_accion_rechazada">La aplicación no aceptó la acción del campo.</string>
-    <string name="tk_fallo_memoria_vosk">No hay memoria suficiente para Vosk. Cierra otras apps o elige otro motor en Ajustes → Motor local.</string>
-    <string name="tk_fallo_memoria_whisper">No hay memoria suficiente para Whisper. Cierra otras apps o elige otro motor en Ajustes → Motor local.</string>
-    <string name="tk_fallo_memoria_canary">No hay memoria suficiente para Canary. Cierra otras apps o elige un motor más liviano (Vosk o Whisper) en Ajustes → Motor local.</string>
-    <string name="tk_fallo_memoria_nemotron">No hay memoria suficiente para Nemotron. Cierra otras apps o elige un motor más liviano en Ajustes → Motor local.</string>
-    <string name="tk_fallo_motor_vosk">Vosk no funciona en este teléfono. Elige otro motor en Ajustes → Motor local.</string>
-    <string name="tk_fallo_motor_whisper">Whisper no funciona en este teléfono. Elige otro motor en Ajustes → Motor local.</string>
-    <string name="tk_fallo_motor_canary">Canary no funciona en este teléfono. Elige otro motor en Ajustes → Motor local.</string>
-    <string name="tk_fallo_motor_nemotron">Nemotron no funciona en este teléfono. Elige otro motor en Ajustes → Motor local.</string>
-    <string name="tk_fallo_canary_y_vosk">Canary no pudo abrir y el respaldo, Vosk, tampoco. Cierra otras apps o elige Whisper en Ajustes → Motor local.</string>
-    <string name="tk_fallo_canary_y_whisper">Canary no pudo abrir y el respaldo, Whisper, tampoco. Cierra otras apps o elige otro motor en Ajustes → Motor local.</string>
-    <string name="tk_fallo_vosk_pagina">Vosk no funciona en este teléfono porque usa memoria de 16 KiB. Elige Whisper en Ajustes → Motor local.</string>
+    <string name="tk_fallo_memoria_whisper">No hay memoria suficiente para dictar. Cierra otras apps y vuelve a probar.</string>
+    <string name="tk_fallo_memoria_canary">No hay memoria suficiente para Canary. Cierra otras apps y vuelve a probar.</string>
+    <string name="tk_fallo_motor_whisper">El motor de dictado no funciona en este teléfono.</string>
+    <string name="tk_fallo_motor_canary">Canary no funciona en este teléfono.</string>
+    <string name="tk_fallo_canary_y_whisper">No abrió Canary ni el motor de respaldo. Cierra otras apps y vuelve a dictar.</string>
     <string name="tk_fallo_motor_ocupado">El motor anterior todavía se está cerrando. Espera unos segundos y vuelve a dictar.</string>
-    <string name="tk_fallo_motor_tarda">El motor de dictado tardó demasiado en cargar. Vuelve a dictar o escoge otro motor en Ajustes.</string>
+    <string name="tk_fallo_motor_tarda">El motor de dictado tardó demasiado en cargar. Vuelve a dictar.</string>
     <string name="tk_idioma">Cambiar idioma</string>
     <string name="tk_cursor_atras">Mover cursor a la izquierda</string>
     <string name="tk_cursor_adelante">Mover cursor a la derecha</string>
@@ -78,11 +72,6 @@
     <string name="tk_escuchar_copia_sensible">Lo copiado está marcado como privado (por ejemplo, una contraseña). No se lee en voz alta.</string>
     <string name="tk_escuchar_copia_larga">Lo copiado es muy largo. Copia hasta 12.000 caracteres.</string>
     <string name="tk_lectura_titulo">Leyendo lo copiado</string>
-    <string name="tk_lectura_voz_preparando">Preparando la voz mejorada…</string>
-    <string name="tk_lectura_voz_mejorada">Voz mejorada</string>
-    <string name="tk_lectura_voz_larga">Voz del teléfono (más de 1.500 caracteres: no se envió nada)</string>
-    <string name="tk_lectura_voz_fallo">Voz del teléfono (la voz mejorada no respondió)</string>
-    <string name="tk_lectura_voz_clave">Voz del teléfono (parece una clave o contraseña: no se envió)</string>
     <string name="tk_lectura_parar">Parar</string>
     <string name="tk_lectura_parar_desc">Parar la lectura y volver al teclado</string>
     <string name="tk_voz_leyendo">Leyendo en voz alta lo copiado</string>
@@ -149,4 +138,7 @@
     <!-- 1.4.0 · Traducir e IA del teléfono -->
     <string name="tk_trad_privado">Parece un dato privado: se tradujo en el teléfono, sin IA</string>
     <string name="tk_ia_revision_telefono">Revisión · IA del teléfono</string>
+    <string name="tk_lectura_titans_preparando">Preparando la voz…</string>
+    <string name="tk_lectura_titans">Voz Titans, sin Internet</string>
+    <string name="tk_lectura_titans_fallo">Voz del teléfono (la voz Titans no pudo)</string>
 </resources>

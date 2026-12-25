@@ -12,7 +12,6 @@ import javax.net.ssl.HttpsURLConnection
 /**
  * v0.2.5 · El único lugar del teclado que abre una conexión. Solo HTTPS, sin seguir redirecciones,
  * sin caché y con un vigía que corta a los 8 s aunque el servidor vaya mandando datos poco a poco
- * (v0.2.6: la voz mejorada usa el mismo camino con su propio tope, ver [audio]).
  * No escribe nada en registros: ni la dirección, ni la clave, ni el texto, ni la respuesta.
  */
 internal object TransporteHttps : Transporte {
@@ -22,18 +21,8 @@ internal object TransporteHttps : Transporte {
     }
 
     override fun enviar(peticion: PeticionHttp, plazoMs: Int, corte: Corte): RespuestaHttp {
-        val (codigo, _, cuerpo) = conectar(peticion, plazoMs, plazoMs, peticion.maximoRespuesta.takeIf { it > 0 } ?: MAXIMO_RESPUESTA, corte)
+        val (codigo, cuerpo) = conectar(peticion, plazoMs, plazoMs, peticion.maximoRespuesta.takeIf { it > 0 } ?: MAXIMO_RESPUESTA, corte)
         return RespuestaHttp(codigo, cuerpo.toString(Charsets.UTF_8))
-    }
-
-    /**
-     * v0.2.6 · La «Voz mejorada»: mismo camino (solo HTTPS, sin redirecciones, sin caché, sin registros),
-     * con respuesta en bytes de hasta 8 MB. [plazoMs] es «sin respuesta» (conectar, esperar la respuesta y
-     * entre trozo y trozo); el vigía corta a los [FormatoVoz.PLAZO_TOTAL_MS] aunque lleguen datos.
-     */
-    val audio = TransporteAudio { peticion, plazoMs, corte ->
-        val (codigo, tipo, cuerpo) = conectar(peticion, plazoMs, FormatoVoz.PLAZO_TOTAL_MS, FormatoVoz.MAXIMO_AUDIO, corte)
-        RespuestaAudio(codigo, tipo, cuerpo)
     }
 
     /**
@@ -59,7 +48,7 @@ internal object TransporteHttps : Transporte {
         peticion: PeticionHttp, corte: Corte, plazoMs: Int = FormatoChat.PLAZO_MS, totalMs: Int = PLAZO_PLAN_TOTAL_MS, maximo: Int = MAXIMO_PLAN,
     ): RespuestaHttp {
         if (!FlujoPlan.hostPermitido(peticion.url)) throw IOException("Dirección no permitida")
-        val (codigo, _, cuerpo) = conectar(peticion, plazoMs, totalMs, maximo, corte)
+        val (codigo, cuerpo) = conectar(peticion, plazoMs, totalMs, maximo, corte)
         return RespuestaHttp(codigo, cuerpo.toString(Charsets.UTF_8))
     }
 
@@ -69,7 +58,7 @@ internal object TransporteHttps : Transporte {
         plazoTotalMs: Int,
         maximo: Int,
         corte: Corte,
-    ): Triple<Int, String?, ByteArray> {
+    ): Pair<Int, ByteArray> {
         val url = URL(peticion.url)
         if (url.protocol != "https") throw IOException("Solo HTTPS")
         if (corte.activo) throw InterruptedIOException("Cancelado")
@@ -103,7 +92,7 @@ internal object TransporteHttps : Transporte {
                 (codigo == 429 || codigo == 400 || codigo == 402) && peticion.url.startsWith(FormatoClaude.HOST) -> leerError(conexion)
                 else -> ByteArray(0)
             }
-            return Triple(codigo, conexion.contentType, cuerpo)
+            return Pair(codigo, cuerpo)
         } catch (error: IOException) {
             if (corte.activo) throw InterruptedIOException("Cancelado")
             if (vencido.get()) throw InterruptedIOException("Plazo vencido")

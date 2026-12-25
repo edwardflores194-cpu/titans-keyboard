@@ -78,7 +78,7 @@ object CorreccionDictado {
      * mezclados. Una fecha («15 de marzo de 2024») o «tres cosas» no llegan a 6 seguidas.
      */
     fun pareceDatoPrivado(texto: String): Boolean {
-        if (ReglasVozMejorada.pareceClave(texto) || DatosPrivados.contiene(texto)) return true
+        if (ReglasClave.pareceClave(texto) || DatosPrivados.contiene(texto)) return true
         return cifrasPrivadas(texto)
     }
 

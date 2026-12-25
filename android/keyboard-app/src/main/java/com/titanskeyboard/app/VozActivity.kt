@@ -1,169 +1,169 @@
 package com.titanskeyboard.app
 
+import android.app.AlertDialog
+import android.content.SharedPreferences
 import android.os.Bundle
-import android.speech.tts.TextToSpeech
-import android.speech.tts.Voice
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.TextView
+import com.titanskeyboard.core.audio.CoordinadorAudio
 import com.titanskeyboard.keyboard.Idioma
-import com.titanskeyboard.keyboard.VozInstalada
-import java.util.Locale
+import com.titanskeyboard.keyboard.LectorLocal
+import com.titanskeyboard.keyboard.ReglasVozTitans
+import com.titanskeyboard.keyboard.VozLectura
+import com.titanskeyboard.keyboard.VozTitans
+import com.titanskeyboard.app.voz.FalloVoz
+import java.io.IOException
 
 /**
- * 1.4.0 · «Voz para Escuchar»: escoger la voz local del teléfono con que lee «Escuchar» (por idioma), con
- * «Escuchar muestra» e «Instalar voz». Guarda la elegida donde la lee LectorLocal («titans_keyboard», `voz_ES`
- * y `voz_EN`); «La del sistema» borra la elección. Solo voces instaladas sin Internet; no usa la red.
- * Plegada: cada idioma es una sección cerrada y la explicación va detrás del «?». Sin riesgo: no pide «¿Seguro?».
+ * 1.4.0 · «Voz para Escuchar». 1.6.0: solo las cuatro voces Titans (Aria de fábrica), su velocidad, una muestra y las
+ * licencias. La voz del teléfono ya no se escoge: entra sola si la Titans no puede. No usa la red.
  */
 class VozActivity : PantallaTeclado() {
-    private var lector: TextToSpeech? = null
-    private var listo = false
     private val preferencias by lazy { getSharedPreferences("titans_keyboard", MODE_PRIVATE) }
-    private val pintores = mutableListOf<() -> Unit>()
+    private var lectorTitans: LectorLocal? = null
+    private val titans get() = (application as? MotoresAplicacion)?.clienteVoz?.takeIf { it.disponibles() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // El lector se crea antes de dibujar; avisa por el hilo principal, después de onCreate.
-        lector = TextToSpeech(applicationContext) { codigo ->
-            mainExecutor.execute {
-                if (isFinishing || isDestroyed) return@execute
-                listo = codigo == TextToSpeech.SUCCESS
-                if (!listo) {
-                    lector?.shutdown()
-                    lector = null
-                }
-                pintores.forEach { it() }
-            }
-        }
-        val raiz = montar(R.string.tk_voz_titulo)
-        // 1.4.0: sin párrafo fijo arriba; la sección de Ajustes y el «?» de cada idioma ya lo explican.
-        for (idioma in listOf(Idioma.ES, Idioma.EN)) seccionIdioma(raiz, idioma)
-        raiz.seccion(com.titanskeyboard.keyboard.R.string.tk_voz_instalar).apply {
-            accion(com.titanskeyboard.keyboard.R.string.tk_voz_instalar, principal = true) { instalar(this) }
-        }
+        voces(montar(R.string.tk_voz_titulo))
     }
 
-    override fun onResume() {
-        super.onResume()
-        // Al volver de instalar una voz, la lista se vuelve a leer.
-        if (listo) pintores.forEach { it() }
+    override fun onStart() {
+        super.onStart()
+        preferencias.registerOnSharedPreferenceChangeListener(alCambiarAjustes)
+        pintarTardanza()
     }
 
-    override fun onDestroy() {
-        lector?.stop()
-        lector?.shutdown()
-        lector = null
-        super.onDestroy()
+    override fun onStop() {
+        preferencias.unregisterOnSharedPreferenceChangeListener(alCambiarAjustes)
+        lectorTitans?.cerrar()
+        super.onStop()
     }
 
-    private fun seccionIdioma(raiz: LinearLayout, idioma: Idioma) {
-        val titulo = getString(if (idioma == Idioma.ES) R.string.tk_voz_espanol else R.string.tk_voz_ingles)
-        val grupo = raiz.seccion(titulo, "voz:" + idioma.name)
-        grupo.descripcion(R.string.tk_voz_voces_info)
+    private fun voces(raiz: LinearLayout) {
+        val grupo = raiz.seccion(R.string.tk_titans_titulo)
+        // Una APK armada sin las voces (no van en el repositorio) lo dice en vez de quedarse en blanco.
+        val guardada = ReglasVozTitans.elegida(this) ?: return grupo.fijarResumen(getString(R.string.tk_titans_sin_voces))
+        grupo.descripcion(R.string.tk_titans_info)
         val opciones = RadioGroup(this)
         grupo.addView(opciones)
-        val estado = texto("", 14f, getColor(R.color.tka_dorado))
-        grupo.accion(R.string.tk_voz_muestra) { muestra(idioma, estado) }
-        grupo.accion(com.titanskeyboard.keyboard.R.string.tk_voz_instalar) { instalar(grupo) }
-        grupo.addView(estado)
-        fun pintar() {
-            opciones.removeAllViews()
-            if (!listo) {
-                estado.text = if (lector == null) getString(R.string.tk_voz_sin_lector) else getString(R.string.tk_voz_buscando)
-                grupo.fijarResumen(estado.text)
-                return
-            }
-            val voces = vocesLocales(idioma)
-            val guardada = preferencias.getString(VozInstalada.clave(idioma), null)?.takeIf { n -> voces.any { it.name == n } }
-            val sistema = RadioButton(this).apply {
+        val estado = texto("", 14f, getColor(R.color.tka_dorado)).apply {
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+        fun rotulo(voz: VozTitans): String =
+            getString(if (voz.mujer) R.string.tk_titans_mujer else R.string.tk_titans_hombre, voz.nombre)
+        for (voz in VozTitans.entries) {
+            val boton = RadioButton(this).apply {
                 id = View.generateViewId()
-                setText(R.string.tk_voz_sistema)
+                text = rotulo(voz)
                 minHeight = dp(48)
-                setOnClickListener { elegir(idioma, null, estado, grupo) }
-            }
-            opciones.addView(sistema)
-            if (guardada == null) opciones.check(sistema.id)
-            for (voz in voces) {
-                val boton = RadioButton(this).apply {
-                    id = View.generateViewId()
-                    text = nombreVoz(voz)
-                    minHeight = dp(48)
-                    setOnClickListener { elegir(idioma, voz.name, estado, grupo) }
+                setOnClickListener {
+                    ReglasVozTitans.guardar(this@VozActivity, voz)
+                    grupo.fijarResumen(rotulo(voz))
+                    muestraTitans(estado)
                 }
-                opciones.addView(boton)
-                if (voz.name == guardada) opciones.check(boton.id)
             }
-            estado.text = if (voces.isEmpty()) getString(R.string.tk_voz_ninguna) else ""
-            grupo.fijarResumen(
-                when {
-                    voces.isEmpty() -> getString(R.string.tk_voz_ninguna)
-                    guardada == null -> getString(R.string.tk_voz_sistema)
-                    else -> nombreVoz(voces.first { it.name == guardada })
-                },
-            )
+            opciones.addView(boton)
+            if (voz == guardada) opciones.check(boton.id)
         }
-        pintores += ::pintar
-        pintar()
+        grupo.fijarResumen(rotulo(guardada))
+        grupo.addView(ritmoTitans(estado))
+        grupo.accion(R.string.tk_voz_muestra) { muestraTitans(estado) }
+        grupo.addView(estado)
+        grupo.addView(estadoCorto().also { tardanza = it })
+        pintarTardanza()
+        grupo.accion(R.string.tk_titans_licencias) { licencias() }
+        abrirSeccion(grupo) // es lo único de la pantalla
     }
 
-    /** Las voces locales e instaladas del idioma (mismo filtro que LectorLocal). */
-    private fun vocesLocales(idioma: Idioma): List<Voice> {
-        val todas = try { lector?.voices.orEmpty() } catch (_: RuntimeException) { emptySet() }
-        val opciones = todas.associateBy {
-            VozInstalada.Opcion(
-                it.name, it.locale.language, it.locale.country, it.isNetworkConnectionRequired,
-                TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED in it.features.orEmpty(),
-            )
-        }
-        return VozInstalada.locales(opciones.keys, idioma).mapNotNull { opciones[it] }
-    }
-
-    /** «Español (Estados Unidos) · es-us-x-esd-local»: el país en palabras y el nombre técnico para distinguirlas. */
-    private fun nombreVoz(voz: Voice): String {
-        val pais = voz.locale.getDisplayName(Locale.getDefault()).replaceFirstChar { it.titlecase(Locale.getDefault()) }
-        return "$pais · ${voz.name}"
-    }
-
-    private fun elegir(idioma: Idioma, nombre: String?, estado: TextView, grupo: LinearLayout) {
-        preferencias.edit().apply {
-            if (nombre == null) remove(VozInstalada.clave(idioma)) else putString(VozInstalada.clave(idioma), nombre)
-        }.apply()
-        pintores.forEach { it() }
-        estado.text = getString(R.string.tk_voz_guardada)
-        muestra(idioma, estado)
-    }
-
-    /** Lee una frase fija con la voz guardada (o la del sistema). Nunca lee texto de la persona. */
-    private fun muestra(idioma: Idioma, estado: TextView) {
-        val motor = lector
-        if (motor == null || !listo) {
-            estado.text = getString(R.string.tk_voz_sin_lector)
-            return
-        }
-        val voces = vocesLocales(idioma)
-        if (voces.isEmpty()) {
-            estado.text = getString(R.string.tk_voz_ninguna)
-            return
-        }
-        val guardada = preferencias.getString(VozInstalada.clave(idioma), null)
-        val voz = voces.find { it.name == guardada }
-        try {
-            if (voz != null) motor.voice = voz else motor.language = Locale(idioma.name.lowercase())
-            motor.speak(
-                getString(if (idioma == Idioma.ES) R.string.tk_voz_muestra_es else R.string.tk_voz_muestra_en),
-                TextToSpeech.QUEUE_FLUSH, null, "muestra",
-            )
-        } catch (_: RuntimeException) {
-            estado.text = getString(R.string.tk_voz_sin_lector)
+    /** 1.6.0 · «Normal» o «Rápido»: solo para las voces Titans, y se suma a la velocidad de lectura. */
+    private fun ritmoTitans(estado: TextView): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(0, dp(8), 0, 0)
+        addView(texto(getString(R.string.tk_titans_ritmo), 14f))
+        val opciones = RadioGroup(this@VozActivity).apply { orientation = RadioGroup.HORIZONTAL }
+        addView(opciones)
+        descripcion(R.string.tk_titans_ritmo_info)
+        for (rapido in listOf(false, true)) {
+            val boton = RadioButton(this@VozActivity).apply {
+                id = View.generateViewId()
+                setText(if (rapido) R.string.tk_titans_rapido else R.string.tk_titans_normal)
+                minHeight = dp(48)
+                setPadding(paddingLeft, 0, dp(20), 0)
+                setOnClickListener {
+                    preferencias.edit().putBoolean(VozTitans.CLAVE_RAPIDO, rapido).apply()
+                    muestraTitans(estado)
+                }
+            }
+            opciones.addView(boton)
+            if (rapido == preferencias.getBoolean(VozTitans.CLAVE_RAPIDO, false)) opciones.check(boton.id)
         }
     }
 
-    private fun instalar(grupo: LinearLayout) {
-        if (!VozInstalada.abrirInstalar(this)) {
-            grupo.addView(texto(getString(R.string.tk_voz_no_abrio), 14f, getColor(R.color.tka_dorado)))
+    /** 1.6.0 · Cuánto tardó en empezar la última lectura (también las de «Escuchar» y «Hablar con la IA»). */
+    private var tardanza: TextView? = null
+    private val alCambiarAjustes = SharedPreferences.OnSharedPreferenceChangeListener { _, clave ->
+        if (clave == VozTitans.CLAVE_TARDO || clave == VozTitans.CLAVE_PAUSA) pintarTardanza()
+    }
+
+    private fun pintarTardanza() {
+        val ms = preferencias.getLong(VozTitans.CLAVE_TARDO, -1)
+        tardanza?.apply {
+            visibility = if (ms < 0) View.GONE else View.VISIBLE
+            // 1.6.0 · Con la pausa entre el primer trozo y el segundo, si hubo dos.
+            val pausa = preferencias.getLong(VozTitans.CLAVE_PAUSA, -1)
+            text = if (pausa < 0) getString(R.string.tk_titans_tardo, ms / 1000f)
+            else getString(R.string.tk_titans_tardo_pausa, ms / 1000f, pausa / 1000f)
         }
+    }
+
+    /** Lee una frase fija con la misma ruta que «Escuchar»: lo que se oye aquí es lo que se oirá. */
+    private fun muestraTitans(estado: TextView) {
+        lectorTitans?.cerrar()
+        titans?.olvidarFallos()
+        val este = LectorLocal(
+            this, { !isFinishing && !CoordinadorAudio.compartido.ocupado() },
+            evitarCorte = true,
+            alConcluir = { ultimo -> if (!LectorLocal.termino(ultimo)) estado.text = ultimo },
+            alVozTitans = { cual ->
+                estado.text = when (cual) {
+                    VozLectura.TITANS_PREPARANDO -> getString(R.string.tk_titans_preparando)
+                    VozLectura.TITANS_FALLO -> motivoFallo()
+                    else -> ""
+                }
+            },
+        ) { }
+        lectorTitans = este
+        estado.text = ""
+        este.abrir(getString(R.string.tk_titans_muestra_texto), Idioma.ES)
+        // Sin memoria, ni se intenta: hay que decirlo.
+        if (este.vozTitans == null) estado.setText(R.string.tk_titans_sin_memoria)
+    }
+
+    private fun motivoFallo() = getString(
+        when (titans?.ultimoFallo) {
+            FalloVoz.ESPACIO -> R.string.tk_titans_sin_espacio
+            FalloVoz.MEMORIA -> R.string.tk_titans_sin_memoria
+            else -> R.string.tk_titans_fallo
+        },
+    )
+
+    private fun licencias() {
+        val base = "neutts"
+        val rutas = listOf("$base/LICENSE.txt", "$base/AVISOS.md") +
+            assets.list("$base/licenses").orEmpty().sorted().map { "$base/licenses/$it" }
+        val nombres = rutas.map { it.substringAfterLast('/').substringBeforeLast('.') }.toTypedArray()
+        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle(R.string.tk_titans_licencias)
+            .setItems(nombres) { _, i ->
+                val contenido = try { assets.open(rutas[i]).bufferedReader().use { it.readText() } } catch (_: IOException) { return@setItems }
+                AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                    .setTitle(nombres[i]).setMessage(contenido).setPositiveButton(R.string.tk_titans_cerrar, null).show()
+            }
+            .setNegativeButton(R.string.tk_titans_cerrar, null)
+            .show()
     }
 }

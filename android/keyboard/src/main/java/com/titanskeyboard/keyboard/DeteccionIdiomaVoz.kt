@@ -39,7 +39,7 @@ object DeteccionIdiomaVoz {
 
     /**
      * ¿Se detecta en este dictado? Solo si está encendido, la app trae el detector y el motor que se va a abrir es
-     * Canary (Canary entiende los dos idiomas; Vosk solo español y Whisper ya tiene su propio modo).
+     * Canary (Canary entiende los dos idiomas; Whisper ya tiene su propio modo).
      */
     fun aplica(encendida: Boolean, hayDetector: Boolean, motor: MotorLocal, memoriaSuficiente: Boolean): Boolean =
         // 1.4.0: Whisper se abre junto a Canary, así que también hace falta memoria de sobra.

@@ -98,7 +98,7 @@ data class PedidoNube(
 data class RespuestaNube(
     val texto: String?,
     val proveedor: String?,
-    /** 1.5.0: falso si contestó una IA del teléfono (entonces la respuesta tampoco sale a la «Voz mejorada»). */
+    /** 1.5.0: falso si contestó una IA del teléfono. */
     val porInternet: Boolean = true,
     /** 1.5.0: algo que la persona debe saber una vez (se acabó el crédito de Claude…), aunque haya contestado otro. */
     val aviso: String? = null,

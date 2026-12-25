@@ -51,6 +51,10 @@ internal object FormatoOpenAi {
     private const val TOPE_BUSQUEDA = 8_192
     private val conEsfuerzo = Regex("""^gpt-([5-9]|\d{2})([.-].*)?$""")
 
+    /** Los que admiten `reasoning`. */
+    fun piensa(modelo: String) = conEsfuerzo.matches(modelo)
+    const val POCO = ",\"reasoning\":{\"effort\":\"low\"}"
+
     const val HERRAMIENTA = "{\"type\":\"web_search\",\"search_context_size\":\"low\"}"
 
     fun peticion(config: ConfigProveedor, mensajes: Mensajes, buscar: Boolean = false): PeticionHttp {
@@ -59,7 +63,7 @@ internal object FormatoOpenAi {
             append(",\"instructions\":").append(Json.texto(mensajes.sistema))
             append(",\"input\":[{\"role\":\"user\",\"content\":").append(Json.texto(mensajes.usuario)).append("}]")
             append(",\"max_output_tokens\":").append(if (buscar) TOPE_BUSQUEDA else TOPE)
-            if (conEsfuerzo.matches(config.modelo)) append(",\"reasoning\":{\"effort\":\"low\"}")
+            if (piensa(config.modelo)) append(POCO)
             if (buscar) append(",\"tools\":[").append(HERRAMIENTA).append("],\"max_tool_calls\":").append(MAXIMO_BUSQUEDAS)
             append(",\"store\":false}")
         }

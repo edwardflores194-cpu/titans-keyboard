@@ -27,7 +27,6 @@
     <string name="tkr_ritmo">Speed</string>
     <string name="tkr_anterior">Previous</string>
     <string name="tkr_siguiente">Next</string>
-    <string name="tkr_falta_voz">No on-device voice for %1$s</string>
     <string name="tkr_escribe_aqui">Type here and choose an action</string>
     <string name="tkr_revisa">Review before inserting</string>
     <string name="tkr_copia_primero">First copy the message you want to reply to</string>
@@ -70,4 +69,6 @@
     <string name="tkr_ia_privado">Looks like private data · Not sent to the AI · Review before inserting</string>
     <string name="tkr_ia_deshacer">Undo AI</string>
     <string name="tkr_ia_deshecho">Back to the text before the AI</string>
+    <string name="tkr_voz_ingles">In English, the phone voice reads. The Titans voices read in Spanish.</string>
+    <string name="tkr_sin_titans">This version doesn’t include the Titans voices: the phone voice reads.</string>
 </resources>

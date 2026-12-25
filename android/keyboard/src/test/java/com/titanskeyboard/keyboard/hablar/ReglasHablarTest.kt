@@ -113,6 +113,16 @@ class ReglasHablarTest {
         assertEquals(FinDeHabla.Accion.TERMINAR, f.revisar(t))
     }
 
+    @Test fun esperaSegundoYMedioYCuentaElSilencioPorElVolumen() {
+        assertEquals(1_500L, FinDeHabla.PAUSA_MS)
+        val f = FinDeHabla(0)
+        for (t in 90L..900L step 90) f.nivel(.4f, t)
+        f.texto("hola", 1_500) // el texto llega más tarde y también alarga la espera
+        assertEquals(FinDeHabla.Accion.SEGUIR, f.revisar(2_500))
+        assertEquals(FinDeHabla.Accion.TERMINAR, f.revisar(3_000))
+        assertEquals(2_100L, f.callada(3_000))
+    }
+
     @Test fun conRuidoParejoTambienTerminaYElSilencioCierra() {
         val f = FinDeHabla(0)
         var t = 0L

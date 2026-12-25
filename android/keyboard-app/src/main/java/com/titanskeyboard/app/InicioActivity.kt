@@ -32,7 +32,6 @@ class InicioActivity : PantallaTeclado() {
         inicio.accion(R.string.tka_memoria) {
             startActivity(Intent(this, com.titanskeyboard.keyboard.MemoriaActivity::class.java))
         }
-        inicio.accion(R.string.tka_laboratorio) { startActivity(Intent(this, LaboratorioActivity::class.java)) }
 
         // 1.2.0: los estados van en la línea pequeña bajo cada título (se ven sin abrir nada).
         teclado = texto("")

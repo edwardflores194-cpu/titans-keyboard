@@ -6,7 +6,7 @@ package com.titanskeyboard.app.nube
  * ChatGPT conectado (sin claves no sale nada: no hay proveedor listo y se usan las reglas locales). Quien
  * ya tenía claves o tokens guardados de antes y nunca lo encendió queda APAGADO ([migrar], por
  * seguridad). Quien lo apagó a propósito sigue apagado.
- * «Voz mejorada» viene apagada. Se guardan en un archivo privado aparte («titans_nube»), excluido de las
+ * Se guardan en un archivo privado aparte («titans_nube»), excluido de las
  * copias de seguridad como el resto de la app.
  */
 class AjustesNube(private val cajon: Cajon) {
@@ -48,14 +48,6 @@ class AjustesNube(private val cajon: Cajon) {
     var avisoVisto: Boolean
         get() = cajon.leer("aviso_visto") == "1" || cajon.leer("aviso_aceptado") == "1"
         set(valor) = cajon.guardar("aviso_visto", if (valor) "1" else null)
-
-    /**
-     * v0.2.6 · «Voz mejorada» para «Escuchar lo copiado»: apagada de fábrica (lo copiado puede ser
-     * sensible). Solo se usa con «Usar Internet» encendido y clave de OpenRouter guardada.
-     */
-    var vozMejorada: Boolean
-        get() = cajon.leer("voz_mejorada") == "1"
-        set(valor) = cajon.guardar("voz_mejorada", if (valor) "1" else null)
 
     /**
      * 1.5.0 · «Buscar en Internet» en «Hablar con la IA», para cualquiera de «Hablar y buscar». Viene apagada: casi todas la
@@ -131,24 +123,6 @@ class AjustesNube(private val cajon: Cajon) {
     var avisoCorregirPendiente: Boolean
         get() = cajon.leer("aviso_corregir") == "1"
         set(valor) = cajon.guardar("aviso_corregir", if (valor) "1" else null)
-
-    /** Modelo de voz de OpenRouter (vacío = el de fábrica). */
-    var modeloVoz: String
-        get() = cajon.leer("voz_modelo")?.takeIf { ProveedorNube.MODELO.matches(it) } ?: FormatoVoz.MODELO_FABRICA
-        set(valor) {
-            val limpio = valor.trim()
-            if (limpio.isNotEmpty() && !ProveedorNube.MODELO.matches(limpio)) return // no válido: se queda el anterior
-            cajon.guardar("voz_modelo", limpio.takeIf { it.isNotEmpty() && it != FormatoVoz.MODELO_FABRICA })
-        }
-
-    /** Nombre de la voz (vacío = la de fábrica). */
-    var nombreVoz: String
-        get() = cajon.leer("voz_nombre")?.takeIf { FormatoVoz.NOMBRE_VOZ.matches(it) } ?: FormatoVoz.VOZ_FABRICA
-        set(valor) {
-            val limpio = valor.trim()
-            if (limpio.isNotEmpty() && !FormatoVoz.NOMBRE_VOZ.matches(limpio)) return // no válido: se queda el anterior
-            cajon.guardar("voz_nombre", limpio.takeIf { it.isNotEmpty() && it != FormatoVoz.VOZ_FABRICA })
-        }
 
     /**
      * 1.4.0, una sola vez: quien ya tenía claves o ChatGPT conectado y nunca reordenó la lista no

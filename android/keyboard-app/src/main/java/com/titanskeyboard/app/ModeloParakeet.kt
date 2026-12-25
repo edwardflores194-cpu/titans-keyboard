@@ -16,7 +16,7 @@ import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
  * nunca va dentro de la APK.
  *
  * De dónde: el paquete `.tar.bz2` de las «releases» de sherpa-onnx en GitHub.
- * Todas las huellas de la edición actual se calcularon con el paquete bajado de ahí. El teléfono ya sabe abrir `.tar.bz2` con commons-compress (Nemotron, desde la 0.2.x).
+ * Todas las huellas de la edición actual se calcularon con el paquete bajado de ahí. El teléfono ya sabe abrir `.tar.bz2` con commons-compress.
  *
  * Ojo: sherpa-onnx volvió a subir este paquete el 13 dic. 2026 con otro `encoder` (cambió tamaño y huella). Por
  * eso hay una lista de [EDICIONES] conocidas: el tamaño total que manda el servidor dice cuál es, y todo se

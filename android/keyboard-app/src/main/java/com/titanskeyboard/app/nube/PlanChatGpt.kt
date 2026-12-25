@@ -241,13 +241,26 @@ object FlujoPlan {
      * texto del panel aparte, como mensaje del usuario. `store:false` (OpenAI no lo guarda) y stream.
      * 1.5.0 · [buscar]: con la búsqueda web, que el plan admite según el modelo y la cuenta. El plan no acepta `max_tool_calls`
      * (developers.openai.com/siwc, preview limitations, 22 dic. 2026): el tope de búsquedas va solo en las instrucciones.
+     * 1.6.0 · [poco]: `reasoning` en «low» (sin decirlo, gpt-6-luna piensa «medium»). Los límites publicados del plan no dicen si
+     * lo admite: ver [PlanChatGpt.enviar].
      */
-    fun cuerpoRespuesta(modelo: String, mensajes: Mensajes, buscar: Boolean = false): String = buildString {
+    fun cuerpoRespuesta(modelo: String, mensajes: Mensajes, buscar: Boolean = false, poco: Boolean = false): String = buildString {
         append("{\"model\":").append(Json.texto(modelo))
         append(",\"instructions\":").append(Json.texto(mensajes.sistema))
         append(",\"input\":[{\"role\":\"user\",\"content\":").append(Json.texto(mensajes.usuario)).append("}]")
         if (buscar) append(",\"tools\":[").append(FormatoOpenAi.HERRAMIENTA).append("]")
+        if (poco) append(FormatoOpenAi.POCO)
         append(",\"store\":false,\"stream\":true}")
+    }
+
+    /**
+     * 1.6.0 · ¿Este 400 puede ser por `reasoning`? Verdadero: señala ese campo. Falso: señala otro. null: no dice cuál (que la
+     * palabra salga en el mensaje no basta: el error puede repetir lo que se envió). El cuerpo solo se mira aquí.
+     */
+    fun rechazaPensar(codigo: Int, cuerpo: String): Boolean? {
+        if (codigo != 400) return false
+        val error = try { (Json.leer(cuerpo) as? Map<*, *>)?.get("error") as? Map<*, *> } catch (_: RuntimeException) { null }
+        return (error?.get("param") as? String)?.startsWith("reasoning")
     }
 
     /** Junta los `response.output_text.delta` del stream SSE hasta `response.completed`. */
@@ -499,12 +512,30 @@ class PlanChatGpt(
 
     /** Llama a /v1/responses (stream). Lanza [PlanError] si hay que volver a conectar, o IOException sin red. */
     fun responder(modelo: String, mensajes: Mensajes, corte: Corte): RespuestaHttp =
-        http.post("${PlanOpenAi.RESOURCE}/responses", cabeceras(token(corte)), FlujoPlan.cuerpoRespuesta(modelo, mensajes), corte)
+        enviar(modelo, mensajes, buscar = false) { cuerpo -> http.post("${PlanOpenAi.RESOURCE}/responses", cabeceras(token(corte)), cuerpo, corte) }
 
     /** 1.5.0 · Lo mismo con la búsqueda web. */
-    fun buscar(modelo: String, mensajes: Mensajes, plazoMs: Int, corte: Corte): RespuestaHttp = http.postLargo(
-        "${PlanOpenAi.RESOURCE}/responses", cabeceras(token(corte)), FlujoPlan.cuerpoRespuesta(modelo, mensajes, buscar = true), plazoMs, corte,
-    )
+    fun buscar(modelo: String, mensajes: Mensajes, plazoMs: Int, corte: Corte): RespuestaHttp {
+        val inicio = System.nanoTime()
+        return enviar(modelo, mensajes, buscar = true) { cuerpo ->
+            val queda = plazoMs - ((System.nanoTime() - inicio) / 1_000_000).toInt() // el plazo es para los dos intentos juntos
+            http.postLargo("${PlanOpenAi.RESOURCE}/responses", cabeceras(token(corte)), cuerpo, queda.coerceAtLeast(1_000), corte)
+        }
+    }
+
+    /** 1.6.0 · Modelos a los que el plan no les aceptó `reasoning`. Dura lo que la app abierta: si OpenAI lo admite después, se usa. */
+    private val sinPensar: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /** 1.6.0 · Si el plan rechaza el pedido por `reasoning`, se repite una sola vez sin él y ese modelo ya no lo vuelve a llevar. */
+    private fun enviar(modelo: String, mensajes: Mensajes, buscar: Boolean, mandar: (cuerpo: String) -> RespuestaHttp): RespuestaHttp {
+        val poco = mensajes.pensarPoco && modelo !in sinPensar && FormatoOpenAi.piensa(modelo)
+        val r = mandar(FlujoPlan.cuerpoRespuesta(modelo, mensajes, buscar, poco))
+        val culpable = if (poco) FlujoPlan.rechazaPensar(r.codigo, r.cuerpo) else false
+        if (culpable == false) return r
+        if (culpable == true) sinPensar += modelo
+        // Si no decía por qué, solo se sabe que era por eso cuando sin él pasa.
+        return mandar(FlujoPlan.cuerpoRespuesta(modelo, mensajes, buscar)).also { if (it.codigo in 200..299) sinPensar += modelo }
+    }
 
     private fun cabeceras(token: String) =
         mapOf("Authorization" to "Bearer $token", "Content-Type" to "application/json", "Accept" to "text/event-stream")

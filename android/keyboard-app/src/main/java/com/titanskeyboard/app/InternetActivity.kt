@@ -15,7 +15,6 @@ import com.titanskeyboard.app.nube.IaTelefono
 import com.titanskeyboard.app.nube.IaModeloLocal
 import com.titanskeyboard.app.nube.LecturaTelefono
 import com.titanskeyboard.app.nube.OyenteDescarga
-import com.titanskeyboard.app.nube.FormatoVoz
 import com.titanskeyboard.app.nube.Motivo
 import com.titanskeyboard.app.nube.ProveedorNube
 import com.titanskeyboard.app.nube.UsoClave
@@ -25,8 +24,7 @@ import com.titanskeyboard.app.nube.UsoClave
  * interruptor, su clave (campo de contraseña; nunca se vuelve a mostrar completa), el modelo, el Account
  * ID de Cloudflare, «Probar» y el orden.
  * v0.2.6: «Usar Internet» viene encendido si nunca se tocó (sin claves no sale nada); el aviso sale al
- * entrar aquí la primera vez o al pegar la primera clave, sin bloquear nada; y la «Voz mejorada» para
- * Escuchar lo copiado (apagada de fábrica, con su propio aviso al encenderla).
+ * entrar aquí la primera vez o al pegar la primera clave, sin bloquear nada.
  * La pantalla se protege de capturas porque aquí se pegan claves.
  */
 class InternetActivity : PantallaTeclado() {
@@ -86,7 +84,6 @@ class InternetActivity : PantallaTeclado() {
         }
         raiz.addView(palabras)
         raiz.descripcion(R.string.tkn_corregir_palabras_info)
-        vozMejorada(raiz)
         hablarYBuscar(raiz)
         // 1.2.0: un subtítulo para que la explicación del orden tenga dónde poner su «?».
         raiz.addView(texto(getString(R.string.tkn_proveedores), 17f, getColor(R.color.tka_texto), titulo = true).apply {
@@ -390,7 +387,7 @@ class InternetActivity : PantallaTeclado() {
             }
         }
         grupo.accion(R.string.tkn_guardar) {
-            resultado.text = getString(if (ajustes.fijarModelo(proveedor, modelo.text.toString())) R.string.tkn_voz_guardado else R.string.tkn_modelo_malo)
+            resultado.text = getString(if (ajustes.fijarModelo(proveedor, modelo.text.toString())) R.string.tkn_modelo_guardado else R.string.tkn_modelo_malo)
             enUso.text = getString(R.string.tkn_modelo_en_uso, ajustes.modelo(proveedor))
         }
         grupo.accion(R.string.tkn_probar) {
@@ -445,7 +442,7 @@ class InternetActivity : PantallaTeclado() {
                     .setTitle(R.string.tkn_ver_modelos)
                     .setItems(nombres.toTypedArray()) { _, i ->
                         val ok = ajustes.fijarModelo(proveedor, modelos[i].slug)
-                        resultado.text = getString(if (ok) R.string.tkn_voz_guardado else R.string.tkn_modelo_malo)
+                        resultado.text = getString(if (ok) R.string.tkn_modelo_guardado else R.string.tkn_modelo_malo)
                         val ahora = ajustes.modelo(proveedor)
                         enUso.text = getString(R.string.tkn_modelo_en_uso, ahora)
                         campoModelo.setText(if (ahora != proveedor.modeloFabrica) ahora else "")
@@ -594,65 +591,10 @@ class InternetActivity : PantallaTeclado() {
             .show()
     }
 
-    /** v0.2.6 · «Voz mejorada» (apagada de fábrica): encenderla pide confirmar después de leer el aviso. */
-    private fun vozMejorada(raiz: LinearLayout) {
-        val ajustes = app.ajustesNube
-        val grupo = raiz.seccion(getString(R.string.tkn_voz_titulo), "voz")
-        grupo.descripcion(R.string.tkn_voz_info)
-        val estado = texto("", 14f, getColor(R.color.tka_dorado))
-        fun mostrarEstado() {
-            estado.text = getString(
-                when {
-                    !ajustes.vozMejorada -> R.string.tkn_voz_estado_apagada
-                    !ajustes.usarInternet -> R.string.tkn_voz_estado_sin_internet
-                    !ajustes.activo(ProveedorNube.OPENROUTER) -> R.string.tkn_voz_estado_sin_openrouter
-                    !app.clavesNube.hay(ProveedorNube.OPENROUTER) -> R.string.tkn_voz_estado_sin_clave
-                    else -> R.string.tkn_voz_estado_lista
-                },
-            )
-            grupo.fijarResumen(estado.text)
-        }
-        vozInterruptor = CheckBox(this).apply {
-            setText(R.string.tkn_voz_usar)
-            textSize = 17f
-            minHeight = dp(52)
-            // 1.2.0: la ventana de siempre («¿Seguro?», con tkn_voz_aviso) ahora sale con el ayudante común.
-            interruptorDelicado(InterruptorDelicado.VOZ_MEJORADA, ajustes.vozMejorada) { valor ->
-                ajustes.vozMejorada = valor
-                mostrarEstado()
-            }
-        }
-        grupo.addView(vozInterruptor)
-        // 1.2.0: el estado de la voz va en la línea pequeña bajo el título.
-        mostrarEstado()
-        val modelo = campo(getString(R.string.tkn_voz_modelo, FormatoVoz.MODELO_FABRICA)).apply {
-            if (ajustes.modeloVoz != FormatoVoz.MODELO_FABRICA) setText(ajustes.modeloVoz)
-        }
-        grupo.addView(modelo)
-        val nombre = campo(getString(R.string.tkn_voz_nombre, FormatoVoz.VOZ_FABRICA)).apply {
-            if (ajustes.nombreVoz != FormatoVoz.VOZ_FABRICA) setText(ajustes.nombreVoz)
-        }
-        grupo.addView(nombre)
-        val resultado = texto("", 14f, getColor(R.color.tka_dorado))
-        grupo.accion(R.string.tkn_guardar) {
-            val avisos = mutableListOf<String>()
-            val m = modelo.text.toString().trim()
-            if (m.isEmpty() || ProveedorNube.MODELO.matches(m)) ajustes.modeloVoz = m else avisos += getString(R.string.tkn_modelo_malo)
-            val v = nombre.text.toString().trim()
-            if (v.isEmpty() || FormatoVoz.NOMBRE_VOZ.matches(v)) ajustes.nombreVoz = v else avisos += getString(R.string.tkn_voz_nombre_malo)
-            resultado.text = avisos.ifEmpty { listOf(getString(R.string.tkn_voz_guardado)) }.joinToString("\n")
-        }
-        grupo.addView(resultado)
-        refrescarVoz = ::mostrarEstado
-    }
-
-    private var vozInterruptor: CheckBox? = null
-    private var refrescarVoz: (() -> Unit)? = null
     private var refrescarHablar: (() -> Unit)? = null
     private val refrescarTarjetas = mutableListOf<() -> Unit>()
 
     private fun refrescarEstados() {
-        refrescarVoz?.invoke()
         refrescarHablar?.invoke()
         refrescarTarjetas.forEach { it() }
     }

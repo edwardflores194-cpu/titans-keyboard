@@ -1,7 +1,7 @@
 package com.titanskeyboard.keyboard.guia
 
 import com.titanskeyboard.keyboard.Interfaz
-import com.titanskeyboard.keyboard.ReglasVozMejorada
+import com.titanskeyboard.keyboard.ReglasClave
 
 /**
  * 0.2.12 · Guía de pantalla: tapa lo privado de un texto ANTES de mandarlo a la IA o de decirlo en voz alta.
@@ -14,7 +14,7 @@ object OcultarDatos {
     val CLAVE get() = Interfaz.t("[clave oculta]", "[hidden key]")
     val FECHA get() = Interfaz.t("[fecha oculta]", "[hidden date]")
 
-    /** Prefijos conocidos de claves (los mismos que mira ReglasVozMejorada.pareceClave). */
+    /** Prefijos conocidos de claves (los mismos que mira ReglasClave.pareceClave). */
     private val prefijoClave = Regex(
         """(?<![A-Za-z0-9])(sk-|sk_|rk_|pk_|gsk_|xai-|AIza|ghp_|gho_|ghu_|ghs_|github_pat_|xox[abposr]-|AKIA|ASIA|hf_|glpat-|eyJ[A-Za-z0-9_-]{8,}\.)[A-Za-z0-9_\-.]{4,}""",
     )
@@ -35,7 +35,7 @@ object OcultarDatos {
 
     /** ¿El texto trae una clave o ficha? Entonces el elemento entero se tapa. */
     fun pareceClave(texto: String): Boolean =
-        ReglasVozMejorada.pareceClave(texto) || prefijoClave.containsMatchIn(texto)
+        ReglasClave.pareceClave(texto) || prefijoClave.containsMatchIn(texto)
 
     /**
      * Tapa lo privado de [texto]. [nacimiento]: el elemento (o su vecino) habla de la fecha de nacimiento, así que

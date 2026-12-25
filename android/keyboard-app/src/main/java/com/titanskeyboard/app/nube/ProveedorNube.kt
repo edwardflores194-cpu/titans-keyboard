@@ -159,6 +159,8 @@ data class Mensajes(
     val sistema: String, val usuario: String, val plazoMs: Int = FormatoChat.PLAZO_MS,
     /** 1.5.0 · Lo que se espera a Claude: va de primero y es de pago, así que en IA y Traducir se le da más tiempo. */
     val plazoClaudeMs: Int = plazoMs,
+    /** 1.6.0 · «Hablar con la IA»: el plan de ChatGPT piensa poco para contestar antes. IA, Traducir y el dictado, como siempre. */
+    val pensarPoco: Boolean = false,
 )
 
 /** Por qué un proveedor no sirvió. Nunca lleva el texto de la persona ni la clave. */

@@ -123,7 +123,7 @@ internal class AsistenteRespuesta(private val reloj: () -> Long = { System.nanoT
      * Una idea que parece una clave, una ficha, un código o un dato privado (tarjeta, cuenta, Seguro
      * Social, código de verificación) no sale del teléfono.
      */
-    fun puedeEnviar(idea: String): Boolean = !ReglasVozMejorada.pareceClave(idea) && !DatosPrivados.contiene(idea)
+    fun puedeEnviar(idea: String): Boolean = !ReglasClave.pareceClave(idea) && !DatosPrivados.contiene(idea)
 
     companion object {
         /** Hasta este largo se lee el mensaje completo; más largo, su resumen. */

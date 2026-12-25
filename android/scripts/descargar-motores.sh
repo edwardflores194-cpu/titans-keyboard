@@ -9,7 +9,6 @@
 #   models/asr-inputs/asr/silero_vad.onnx              (Silero VAD, MIT)
 #   models/asr-inputs/asr/canary/{encoder.int8.onnx,decoder.int8.onnx,tokens.txt}
 #                                                      (NVIDIA Canary 180M Flash, CC-BY-4.0, ONNX by sherpa-onnx)
-#   models/vosk-es/                                    (run scripts/modelo-vosk.sh)
 # The Whisper JNI library (jni/arm64-v8a/libtitans_whisper.so + whisper-jni.sha256) must be compiled:
 # see scripts/compilar-whisper.sh.
 set -euo pipefail
@@ -60,4 +59,3 @@ if [ "$falta" = 1 ]; then
 fi
 echo "ASR inputs ready in $insumos"
 [ -f "$insumos/jni/arm64-v8a/libtitans_whisper.so" ] || echo "Still missing: the Whisper JNI library. Run scripts/compilar-whisper.sh."
-[ -f "$raiz/vosk-es/am/final.mdl" ] || echo "Still missing: the Vosk model. Run scripts/modelo-vosk.sh."

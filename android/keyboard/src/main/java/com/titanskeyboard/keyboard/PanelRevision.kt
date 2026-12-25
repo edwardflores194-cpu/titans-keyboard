@@ -53,7 +53,7 @@ internal class PanelRevision(
         setPadding(dp(8), 0, dp(4), 0)
         accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
     }
-    private val lector = LectorLocal(contexto, { activo && ime.revisionPermitida() }) {
+    private val lector = LectorLocal(contexto, { activo && ime.revisionPermitida() }, evitarCorte = true) {
         mensaje.text = it
         VozInstalada.ofrecer(mensaje, it) // 1.4.0: «No hay voz en … instalada · Toca aquí para instalarla»
     }
@@ -275,9 +275,14 @@ internal class PanelRevision(
         audio.accion(s(R.string.tkr_pausa)) { lector.alternar() }
         audio.accion(s(R.string.tkr_parar)) { detener() }
         audio.accion(s(R.string.tkr_voz)) { boton ->
-            val voces = lector.voces()
-            if (voces.isEmpty()) mensaje.text = s(R.string.tkr_falta_voz, idioma.visible)
-            else elegir(boton, voces.map { it.name }) { lector.elegir(voces[it]) }
+            // 1.6.0: solo las voces Titans, que leen en español. Lo demás lo lee la del teléfono, sin escoger.
+            if (ReglasVozTitans.elegida(context) == null) mensaje.text = s(R.string.tkr_sin_titans)
+            else if (idioma != Idioma.ES) mensaje.text = s(R.string.tkr_voz_ingles)
+            else elegir(boton, VozTitans.entries.map { it.nombre }) { cual ->
+                ReglasVozTitans.guardar(context, VozTitans.entries[cual])
+                mensaje.text = s(R.string.tkr_voz) + " · " + VozTitans.entries[cual].nombre
+                lector.repetir()
+            }
         }
         audio.accion(s(R.string.tkr_ritmo)) { lector.cambiarRitmo() }
         audio.accion(s(R.string.tkr_anterior)) { lector.saltar(-1) }

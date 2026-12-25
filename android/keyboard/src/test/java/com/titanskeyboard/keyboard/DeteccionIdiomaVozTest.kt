@@ -51,7 +51,6 @@ class DeteccionIdiomaVozTest {
         assertTrue(DeteccionIdiomaVoz.aplica(true, true, MotorLocal.CANARY, true))
         assertFalse(DeteccionIdiomaVoz.aplica(false, true, MotorLocal.CANARY, true))
         assertFalse(DeteccionIdiomaVoz.aplica(true, false, MotorLocal.CANARY, true))
-        assertFalse(DeteccionIdiomaVoz.aplica(true, true, MotorLocal.VOSK, true))
         assertFalse(DeteccionIdiomaVoz.aplica(true, true, MotorLocal.WHISPER, true))
         // sin memoria de sobra no se abre Whisper junto a Canary.
         assertFalse(DeteccionIdiomaVoz.aplica(true, true, MotorLocal.CANARY, false))

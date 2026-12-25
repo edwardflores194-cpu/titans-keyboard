@@ -261,7 +261,7 @@ abstract class PantallaTeclado : Activity() {
     /** 1.4.0 · La tarjeta completa (borde incluido) de una sección, p. ej. para volver a ella tras recrear la pantalla. */
     protected fun LinearLayout.tarjetaDeSeccion(): View = secciones[this]?.grupo ?: this
 
-    /** Abre la sección de ese cuerpo (p. ej. en el Laboratorio, para que se vea el progreso de lo que corre). */
+    /** Abre la sección de ese cuerpo. */
     protected fun abrirSeccion(cuerpo: LinearLayout) {
         val seccion = secciones[cuerpo] ?: return
         if (plegado.abierta(seccion.clave)) return

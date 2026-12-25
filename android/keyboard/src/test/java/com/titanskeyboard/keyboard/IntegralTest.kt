@@ -89,8 +89,4 @@ class IntegralTest {
         assertTrue(sesion.texto.isEmpty())
     }
 
-    @Test fun elPredeterminadoConsideraElTamanoDePagina() {
-        assertEquals(MotorLocal.VOSK, MotorLocal.predeterminado(4096))
-        assertEquals(MotorLocal.WHISPER, MotorLocal.predeterminado(16384))
-    }
 }

@@ -223,7 +223,7 @@ class CapturaEnParaleloTest {
         assertTrue(visto is MotorTardaException)
         assertEquals(5_100, microfono.entregadas.size) // 5.000 guardadas y el bloque que ya no cupo
         assertTrue(microfono.cerrado.get())
-        assertEquals(R.string.tk_fallo_motor_tarda, AvisoMotor.de(FalloDictado.de(visto, MotorLocal.CANARY, 4096L), MotorLocal.CANARY, false))
+        assertEquals(R.string.tk_fallo_motor_tarda, AvisoMotor.de(FalloDictado.de(visto), MotorLocal.CANARY, false))
         soltar.countDown()
         esperar(motor.cerrado) // y así se suelta la reserva de los motores
         assertTrue(motor.recibidas.isEmpty())
@@ -318,7 +318,7 @@ class CapturaEnParaleloTest {
         try { cola.agregar(origen, 1) } catch (e: Throwable) { visto.set(e) }
         assertTrue(visto.get() is MotorTardaException)
         assertEquals(10, cola.muestras)
-        assertNull(FalloDictado.de(null, MotorLocal.VOSK, 4096L))
+        assertNull(FalloDictado.de(null))
     }
 
     private companion object { const val ADELANTO = 20_000 }

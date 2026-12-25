@@ -8,7 +8,7 @@ import kotlin.math.sqrt
  * 1.5.0 · El volumen de la voz que está sonando, para que el orbe se mueva con ella. Solo guarda un número cada 40 ms (nunca
  * el audio). Llega de los hilos del lector y se mira desde el dibujo.
  */
-internal class SobreVoz(private val reloj: () -> Long) : OyenteSonido {
+internal class SobreVoz(private val alSonar: () -> Unit = {}, private val reloj: () -> Long) : OyenteSonido {
     private var niveles = FloatArray(256)
     private var cuantos = 0
     private var porTramo = 0
@@ -57,7 +57,10 @@ internal class SobreVoz(private val reloj: () -> Long) : OyenteSonido {
         enTramo = 0
     }
 
-    @Synchronized override fun suena() { desde = reloj() }
+    override fun suena() {
+        synchronized(this) { desde = reloj() }
+        alSonar()
+    }
 
     @Synchronized override fun calla() {
         desde = -1L

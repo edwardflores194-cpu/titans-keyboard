@@ -6,8 +6,7 @@ package com.titanskeyboard.keyboard
  * Regla simple: si hay texto seleccionado en el campo, Escuchar lee lo seleccionado (como antes).
  * Si no hay nada seleccionado, lee lo último que copiaste. El portapapeles solo se mira en ese
  * momento, al tocar Escuchar; nunca en segundo plano, nunca se guarda y no se escribe en registros.
- * Solo sale del teléfono si la persona encendió la «Voz mejorada» (v0.2.6, ver [LectorCopiado]); un clip
- * marcado como privado (contraseñas) no se lee ni se envía.
+ * No sale del teléfono; un clip marcado como privado (contraseñas) no se lee.
  */
 internal object LecturaCopiada {
     const val MAXIMO = 12_000

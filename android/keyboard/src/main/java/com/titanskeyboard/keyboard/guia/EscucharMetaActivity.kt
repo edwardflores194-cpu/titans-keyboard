@@ -28,7 +28,7 @@ import java.util.concurrent.Executors
 /**
  * 1.2.0 · «Guíame» desde el menú dorado, sin el teclado abierto: una ventanita transparente (visible, así Android deja usar
  * el micrófono) con un aviso dorado «Escuchando…». Usa el MISMO dictado sin Internet del teclado: [CapturaDictado]
- * con el motor que el usuario escogió (Vosk de fábrica; Canary o Whisper si los escogió en la app), el mismo
+ * con el motor de siempre (Canary; Whisper si no abre), el mismo
  * turno de micrófono ([CoordinadorAudio], así nunca choca con el dictado del teclado) y los mismos controles
  * (pantalla bloqueada, llamada, permiso). Nada de reconocimiento de Google ni de Internet; no guarda audio.
  *
@@ -144,6 +144,7 @@ class EscucharMetaActivity : Activity() {
         val nuevo = ControlDictado()
         control = nuevo
         escucha = EscuchaMeta(SystemClock.elapsedRealtime())
+        com.titanskeyboard.keyboard.ReglasVozTitans.alEscuchar(this, soltar = false) // 1.6.0
         val turno = CoordinadorAudio.compartido.reservar(CoordinadorAudio.Uso.TECLADO)
         if (turno == null) {
             cerrarConAviso(Interfaz.t("El micrófono está ocupado. Prueba otra vez en un momento.",

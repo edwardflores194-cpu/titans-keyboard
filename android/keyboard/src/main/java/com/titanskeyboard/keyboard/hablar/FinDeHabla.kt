@@ -14,6 +14,7 @@ internal class FinDeHabla(private val inicio: Long) {
     private var ultimoTexto = ""
     private var ultimaVoz = inicio
     private var primeraVoz: Long? = null
+    private var ultimoFuerte: Long? = null
 
     fun nivel(valor: Float, ahora: Long) {
         piso = when {
@@ -29,7 +30,11 @@ internal class FinDeHabla(private val inicio: Long) {
         if (++fuertes < MEDIDAS && primeraVoz == null) return
         if (primeraVoz == null) primeraVoz = ahora
         ultimaVoz = ahora
+        ultimoFuerte = ahora
     }
+
+    /** 1.6.0 · Cuánto lleva callada la persona, por el volumen (el texto llega más tarde y también alarga la espera). */
+    fun callada(ahora: Long): Long = ahora - (ultimoFuerte ?: ultimaVoz)
 
     fun texto(valor: String, ahora: Long) {
         if (valor.isBlank() || valor == ultimoTexto) return
@@ -46,8 +51,8 @@ internal class FinDeHabla(private val inicio: Long) {
     companion object {
         /** Silencio con el micrófono abierto y sin haber dicho nada: se cierra. */
         const val SIN_VOZ_MS = 8_000L
-        /** Pausa tras hablar que da por terminada la pregunta. */
-        const val PAUSA_MS = 2_000L
+        /** Pausa tras hablar que da por terminada la pregunta. 1.6.0: 1,5 s (antes 2). Solo la usa «Hablar con la IA». */
+        const val PAUSA_MS = 1_500L
         const val MAXIMO_MS = 90_000L
         private const val MINIMO = .06f
         private const val PISO_INICIAL = .1f

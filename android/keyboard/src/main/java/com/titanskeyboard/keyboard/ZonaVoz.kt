@@ -204,14 +204,12 @@ internal class ZonaVoz(
         if (fila.visibility != GONE) fila.visibility = GONE
         if (filaLectura.visibility != VISIBLE) filaLectura.visibility = VISIBLE
         animacion.fijar(EstadoVoz.LEYENDO)
-        // v0.2.6: con la «Voz mejorada» en juego, el rótulo dice cuál voz suena; sin ella, igual que la v0.2.4.
+        // 1.6.0: el rótulo dice si la voz Titans se prepara, suena o no pudo.
         val cual = when (voz) {
-            VozLectura.PREPARANDO -> R.string.tk_lectura_voz_preparando
-            VozLectura.MEJORADA -> R.string.tk_lectura_voz_mejorada
-            VozLectura.TELEFONO_LARGO -> R.string.tk_lectura_voz_larga
-            VozLectura.TELEFONO_FALLO -> R.string.tk_lectura_voz_fallo
-            VozLectura.TELEFONO_CLAVE -> R.string.tk_lectura_voz_clave
-            VozLectura.TELEFONO, null -> null
+            VozLectura.TITANS_PREPARANDO -> R.string.tk_lectura_titans_preparando
+            VozLectura.TITANS -> R.string.tk_lectura_titans
+            VozLectura.TITANS_FALLO -> R.string.tk_lectura_titans_fallo
+            null -> null
         }
         val rotulo = context.getString(R.string.tk_lectura_titulo) + (cual?.let { " · " + context.getString(it) } ?: "")
         if (etiqueta.text.toString() != rotulo) etiqueta.text = rotulo

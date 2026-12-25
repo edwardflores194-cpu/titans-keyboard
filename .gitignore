@@ -26,3 +26,8 @@ keystore/
 # Speech models (downloaded by android/scripts, see docs/building.md)
 android/models/
 models/
+
+# Titans voices and the NeuTTS engine: never in the repository (see THIRD_PARTY_LICENSES.md)
+*.mtv
+*.gguf
+voces.json

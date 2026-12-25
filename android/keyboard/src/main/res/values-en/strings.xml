@@ -38,19 +38,13 @@
     <string name="tk_accion_siguiente">Next</string>
     <string name="tk_accion_rechazada">The app didn’t accept the field’s action.</string>
     <!-- v0.2.10 (revisión): el aviso nombra el motor que falló. -->
-    <string name="tk_fallo_memoria_vosk">There isn’t enough memory for Vosk. Close other apps or choose another engine in Settings → On-device engine.</string>
-    <string name="tk_fallo_memoria_whisper">There isn’t enough memory for Whisper. Close other apps or choose another engine in Settings → On-device engine.</string>
-    <string name="tk_fallo_memoria_canary">There isn’t enough memory for Canary. Close other apps or choose a lighter engine (Vosk or Whisper) in Settings → On-device engine.</string>
-    <string name="tk_fallo_memoria_nemotron">There isn’t enough memory for Nemotron. Close other apps or choose a lighter engine in Settings → On-device engine.</string>
-    <string name="tk_fallo_motor_vosk">Vosk doesn’t work on this phone. Choose another engine in Settings → On-device engine.</string>
-    <string name="tk_fallo_motor_whisper">Whisper doesn’t work on this phone. Choose another engine in Settings → On-device engine.</string>
-    <string name="tk_fallo_motor_canary">Canary doesn’t work on this phone. Choose another engine in Settings → On-device engine.</string>
-    <string name="tk_fallo_motor_nemotron">Nemotron doesn’t work on this phone. Choose another engine in Settings → On-device engine.</string>
-    <string name="tk_fallo_canary_y_vosk">Canary couldn’t open and its backup, Vosk, couldn’t either. Close other apps or choose Whisper in Settings → On-device engine.</string>
-    <string name="tk_fallo_canary_y_whisper">Canary couldn’t open and its backup, Whisper, couldn’t either. Close other apps or choose another engine in Settings → On-device engine.</string>
-    <string name="tk_fallo_vosk_pagina">Vosk doesn’t work on this phone because it uses 16 KiB memory pages. Choose Whisper in Settings → On-device engine.</string>
+    <string name="tk_fallo_memoria_whisper">There isn’t enough memory to dictate. Close other apps and try again.</string>
+    <string name="tk_fallo_memoria_canary">There isn’t enough memory for Canary. Close other apps and try again.</string>
+    <string name="tk_fallo_motor_whisper">The dictation engine doesn’t work on this phone.</string>
+    <string name="tk_fallo_motor_canary">Canary doesn’t work on this phone.</string>
+    <string name="tk_fallo_canary_y_whisper">Neither Canary nor the backup engine opened. Close other apps and dictate again.</string>
     <string name="tk_fallo_motor_ocupado">The previous engine is still closing. Wait a few seconds and dictate again.</string>
-    <string name="tk_fallo_motor_tarda">The dictation engine took too long to load. Dictate again or choose another engine in Settings.</string>
+    <string name="tk_fallo_motor_tarda">The dictation engine took too long to load. Dictate again.</string>
     <string name="tk_idioma">Change language</string>
     <string name="tk_cursor_atras">Move cursor left</string>
     <string name="tk_cursor_adelante">Move cursor right</string>
@@ -79,11 +73,6 @@
     <string name="tk_escuchar_copia_sensible">The copied text is marked private (for example, a password). It won’t be read aloud.</string>
     <string name="tk_escuchar_copia_larga">The copied text is too long. Copy up to 12,000 characters.</string>
     <string name="tk_lectura_titulo">Reading the copied text</string>
-    <string name="tk_lectura_voz_preparando">Getting the enhanced voice ready…</string>
-    <string name="tk_lectura_voz_mejorada">Enhanced voice</string>
-    <string name="tk_lectura_voz_larga">Phone voice (over 1,500 characters: nothing was sent)</string>
-    <string name="tk_lectura_voz_fallo">Phone voice (the enhanced voice didn’t respond)</string>
-    <string name="tk_lectura_voz_clave">Phone voice (it looks like a key or password: not sent)</string>
     <string name="tk_lectura_parar">Stop</string>
     <string name="tk_lectura_parar_desc">Stop reading and go back to the keyboard</string>
     <string name="tk_voz_leyendo">Reading the copied text aloud</string>
@@ -151,4 +140,7 @@
     <!-- 1.4.0 · Traducir e IA del teléfono -->
     <string name="tk_trad_privado">Looks like private data: translated on the phone, without AI</string>
     <string name="tk_ia_revision_telefono">Review · Phone AI</string>
+    <string name="tk_lectura_titans_preparando">Getting the voice ready…</string>
+    <string name="tk_lectura_titans">Titans voice, no internet</string>
+    <string name="tk_lectura_titans_fallo">Phone voice (the Titans voice couldn’t read this)</string>
 </resources>

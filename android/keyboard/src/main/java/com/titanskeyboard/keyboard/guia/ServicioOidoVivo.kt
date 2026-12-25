@@ -22,35 +22,26 @@ import com.titanskeyboard.keyboard.ControlDictado
 import com.titanskeyboard.keyboard.EventosDictado
 import com.titanskeyboard.keyboard.Interfaz
 import com.titanskeyboard.keyboard.MotorLocal
-import com.titanskeyboard.keyboard.MotorOcupadoException
 import com.titanskeyboard.keyboard.MotoresLocales
 import com.titanskeyboard.keyboard.OrdenDictado
 import com.titanskeyboard.keyboard.R
 import com.titanskeyboard.keyboard.ReconocedorPcm
 import com.titanskeyboard.keyboard.SegmentoDictado
-import com.titanskeyboard.keyboard.VoskDictado
 import java.util.concurrent.Executors
 
 /**
- * 1.3.0 · El motor de voz de la guía: el MISMO del dictado del teclado (Vosk, o Canary / Whisper / «Motor para
- * español» si la persona los escogió, con su respaldo y el mismo criterio de memoria). Sin Internet; no guarda audio.
+ * 1.3.0 · El motor de voz de la guía: el MISMO del dictado del teclado (Canary, con Whisper de respaldo y el mismo criterio
+ * de memoria). Sin Internet; no guarda audio.
  */
 internal object MotorDeGuia {
     fun abrir(contexto: Context): ReconocedorPcm {
-        val app = contexto.applicationContext
-        val proveedor = app as? MotoresLocales
+        val proveedor = checkNotNull(contexto.applicationContext as? MotoresLocales)
         val idioma = if (Interfaz.ingles) "en" else "es"
-        val elegido = MotorLocal.efectivo(
-            if (proveedor == null) MotorLocal.VOSK else MotorLocal.leer(contexto), idioma,
-            proveedor != null && MotorLocal.memoriaSuficiente(contexto), proveedor != null,
-        )
-        if (elegido == MotorLocal.VOSK || proveedor == null) return VoskDictado.abrir(app)
+        val elegido = MotorLocal.leer(contexto)
         return try {
             proveedor.abrir(elegido, idioma)
         } catch (error: Throwable) {
-            val respaldo = MotorLocal.respaldo(elegido, idioma, MotorLocal.pagina())
-            if (error is MotorOcupadoException || respaldo == null) throw error
-            if (respaldo == MotorLocal.VOSK) VoskDictado.abrir(app) else proveedor.abrir(respaldo, idioma)
+            proveedor.abrir(MotorLocal.trasFallo(error, elegido) ?: throw error, idioma)
         }
     }
 }
@@ -209,6 +200,7 @@ class ServicioOidoVivo : Service() {
     }
 
     private fun capturar(esta: Int, guia: ControlGuia) {
+        com.titanskeyboard.keyboard.ReglasVozTitans.alEscuchar(this, soltar = false) // 1.6.0
         val turno = CoordinadorAudio.compartido.reservar(CoordinadorAudio.Uso.TECLADO)
         if (turno == null) {
             // El dictado del teclado tiene el micrófono: se vuelve a mirar en la siguiente vuelta, sin pip.

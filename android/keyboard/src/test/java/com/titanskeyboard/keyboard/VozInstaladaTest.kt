@@ -34,19 +34,6 @@ class VozInstaladaTest {
         )
     }
 
-    @Test fun soloVocesLocalesEInstaladasDelIdioma() {
-        val voces = listOf(
-            VozInstalada.Opcion("es-us-x-b", "es", "US", pideRed = false, sinInstalar = false),
-            VozInstalada.Opcion("es-es-x-a", "es", "ES", pideRed = false, sinInstalar = false),
-            VozInstalada.Opcion("es-us-x-red", "es", "US", pideRed = true, sinInstalar = false),
-            VozInstalada.Opcion("es-mx-x-falta", "es", "MX", pideRed = false, sinInstalar = true),
-            VozInstalada.Opcion("en-us-x-a", "en", "US", pideRed = false, sinInstalar = false),
-        )
-        assertEquals(listOf("es-es-x-a", "es-us-x-b"), VozInstalada.locales(voces, Idioma.ES).map { it.nombre })
-        assertEquals(listOf("en-us-x-a"), VozInstalada.locales(voces, Idioma.EN).map { it.nombre })
-        assertEquals("voz_ES", VozInstalada.clave(Idioma.ES))
-    }
-
     @Test fun lasCadenasExistenEnLosTresIdiomas() {
         for (carpeta in listOf("values", "values-es", "values-en")) {
             val texto = File("src/main/res/$carpeta/strings.xml").readText()

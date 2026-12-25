@@ -25,7 +25,6 @@
     <string name="tkr_ritmo">Ritmo</string>
     <string name="tkr_anterior">Anterior</string>
     <string name="tkr_siguiente">Siguiente</string>
-    <string name="tkr_falta_voz">Falta una voz local para %1$s</string>
     <string name="tkr_escribe_aqui">Escribe aquí y elige una acción</string>
     <string name="tkr_revisa">Revisa antes de insertar</string>
     <string name="tkr_copia_primero">Copia primero el mensaje que quieres contestar</string>
@@ -68,4 +67,6 @@
     <string name="tkr_ia_privado">Parece un dato privado · No se envió a la IA · Revisa antes de insertar</string>
     <string name="tkr_ia_deshacer">Deshacer IA</string>
     <string name="tkr_ia_deshecho">Volviste al texto anterior a la IA</string>
+    <string name="tkr_voz_ingles">En inglés lee la voz del teléfono. Las voces Titans leen en español.</string>
+    <string name="tkr_sin_titans">Esta versión no trae las voces Titans: lee la voz del teléfono.</string>
 </resources>

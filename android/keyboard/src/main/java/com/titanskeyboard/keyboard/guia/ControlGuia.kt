@@ -7,12 +7,8 @@ import com.titanskeyboard.keyboard.CancelarNube
 import com.titanskeyboard.keyboard.DetectorIdioma
 import com.titanskeyboard.keyboard.Idioma
 import com.titanskeyboard.keyboard.Interfaz
-import com.titanskeyboard.keyboard.LectorCopiado
-import com.titanskeyboard.keyboard.LectorDeTexto
 import com.titanskeyboard.keyboard.LectorLocal
 import com.titanskeyboard.keyboard.ReglasNube
-import com.titanskeyboard.keyboard.ReglasVozMejorada
-import com.titanskeyboard.keyboard.ReproductorPcm
 import com.titanskeyboard.keyboard.TraductorConNube
 import com.titanskeyboard.keyboard.TraductorLocal
 import java.util.concurrent.Executors
@@ -225,24 +221,13 @@ class ControlGuia private constructor(contexto: Context) {
 
     // ---------------- Voz ----------------
 
-    /** Lo que dice la guía (frases cortas de la IA, ya tapadas): la voz de «Escuchar» (mejorada si está encendida). */
+    /** Lo que dice la guía (frases cortas de la IA, ya tapadas): la voz de «Escuchar». */
     private var hablando = false
-    private val telefonoGuia = LectorLocal(app, { hablando }, { hablando = false }, seguirConAvisoCorto = true) { }
-    private val vozGuia = LectorCopiado(
-        voz = { ReglasVozMejorada.de(app) },
-        telefono = object : LectorDeTexto {
-            override fun abrir(texto: String, idioma: Idioma) = telefonoGuia.abrir(texto, idioma)
-            override fun cerrar() = telefonoGuia.cerrar()
-        },
-        reproductor = ReproductorPcm(app),
-        permitido = { hablando },
-        alConcluir = { hablando = false },
-        alVoz = { },
-    )
+    private val vozGuia = LectorLocal(app, { hablando }, { hablando = false }, seguirConAvisoCorto = true) { }
 
-    /** Lo que sale de la pantalla («Lee mi pantalla», «Tradúcelo»): solo la voz del teléfono, nada a la nube. */
+    /** Lo que sale de la pantalla («Lee mi pantalla», «Tradúcelo»): la misma voz, aparte. */
     private var leyendo = false
-    private val telefonoPantalla = LectorLocal(app, { leyendo }, { leyendo = false }, seguirConAvisoCorto = true) { }
+    private val vozPantalla = LectorLocal(app, { leyendo }, { leyendo = false }, seguirConAvisoCorto = true) { }
 
     private fun decir(fraseGuia: String, idioma: Idioma, deLaGuia: Boolean = false) {
         callar()
@@ -258,14 +243,14 @@ class ControlGuia private constructor(contexto: Context) {
     private fun leerEnVoz(texto: String, idioma: Idioma) {
         callar()
         leyendo = true
-        telefonoPantalla.abrir(texto, idioma)
+        vozPantalla.abrir(texto, idioma)
     }
 
     fun callar() {
         hablando = false
         leyendo = false
         vozGuia.cerrar()
-        telefonoPantalla.cerrar()
+        vozPantalla.cerrar()
     }
 
     /** Un aviso solo en el panel, sin voz (p. ej. no se pudo abrir el micrófono para la meta). */

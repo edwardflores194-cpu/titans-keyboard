@@ -55,7 +55,7 @@ class EscucharActivity : Activity() {
 
     private fun leer() {
         lector?.cerrar()
-        lector = LectorLocal(this, { !isFinishing && !CoordinadorAudio.compartido.ocupado() }) { estado.text = it }
+        lector = LectorLocal(this, { !isFinishing && !CoordinadorAudio.compartido.ocupado() }, evitarCorte = true) { estado.text = it }
             .also { it.abrir(texto, idioma) }
     }
 

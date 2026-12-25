@@ -110,7 +110,7 @@ class PlegadoTest {
     @Test fun laTablaDeInterruptoresDelicados() {
         val esperados = setOf(
             "GUIA", "MODO_ABIERTO", "BURBUJA", "AUTOLLENADO", "CAPTURAS",
-            "USAR_INTERNET", "CORREGIR_DICTADO", "CORREGIR_PALABRAS", "PROVEEDOR", "VOZ_MEJORADA",
+            "USAR_INTERNET", "CORREGIR_DICTADO", "CORREGIR_PALABRAS", "PROVEEDOR",
             "ESCUCHA_VIVA", // 1.3.0
             "MICROFONO_ABIERTO", // 1.5.0
             "BUSCAR_INTERNET", // 1.5.0
@@ -125,7 +125,6 @@ class PlegadoTest {
         val riesgos = InterruptorDelicado.entries.associate { it.name to it.riesgos.map(::nombre) }
         assertEquals(listOf("tkv_aviso"), riesgos["GUIA"])
         assertEquals(listOf("tka_capturas_info"), riesgos["CAPTURAS"])
-        assertEquals(listOf("tkn_voz_aviso"), riesgos["VOZ_MEJORADA"])
         assertEquals(listOf("tkn_aviso", "tkn_gratis_aviso", "tkn_gasto_aviso"), riesgos["USAR_INTERNET"])
         assertEquals(listOf("tka_autollenado_info", "tka_autollenado_portapapeles"), riesgos["AUTOLLENADO"])
         assertEquals(listOf("tkv_burbuja_info"), riesgos["BURBUJA"])
@@ -173,11 +172,11 @@ class PlegadoTest {
         assertTrue("la guía pregunta cada vez", "InterruptorDelicado.GUIA" in preferencias)
         assertFalse("ya no se salta el aviso de la guía", "if (ajustesGuia.avisoGuiaVisto) return" in preferencias)
         val internet = File(base + "InternetActivity.kt").readText()
-        for (t in listOf("USAR_INTERNET", "CORREGIR_DICTADO", "CORREGIR_PALABRAS", "VOZ_MEJORADA", "BUSCAR_INTERNET")) {
+        for (t in listOf("USAR_INTERNET", "CORREGIR_DICTADO", "CORREGIR_PALABRAS", "BUSCAR_INTERNET")) {
             assertTrue(t, "interruptorDelicado(InterruptorDelicado.$t" in internet)
         }
         assertTrue("InterruptorDelicado.PROVEEDOR" in internet)
         // Ningún interruptor que envía datos se cambia en código sin pasar por la ventana (salvo tras otro aviso aceptado).
-        assertFalse(Regex("""(usar|corregir|palabras|vozInterruptor)\?\.isChecked = true""").containsMatchIn(internet))
+        assertFalse(Regex("""(usar|corregir|palabras)\?\.isChecked = true""").containsMatchIn(internet))
     }
 }

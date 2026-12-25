@@ -27,13 +27,11 @@ class ConversacionHablarTest {
 
     private class Voz : VozCharla {
         var partes = emptyList<Pair<String, Idioma>>()
-        var soloTelefono = false
         var alFin: ((String?) -> Unit)? = null
         var veces = 0
         var callada = 0
-        override fun decir(partes: List<Pair<String, Idioma>>, soloTelefono: Boolean, alFin: (String?) -> Unit) {
+        override fun decir(partes: List<Pair<String, Idioma>>, alFin: (String?) -> Unit) {
             this.partes = partes
-            this.soloTelefono = soloTelefono
             this.alFin = alFin
             veces++
         }
@@ -99,6 +97,33 @@ class ConversacionHablarTest {
             ia.responder(respuesta)
             voz.alFin!!(null)
         }
+    }
+
+    @Test fun midePorSeparadoCadaPasoDeLaVuelta() {
+        val b = Banco()
+        b.charla.abrir()
+        b.oido.oyente!!.abierto()
+        b.ahora = 10_000; b.charla.dejoDeHablar(1_600)
+        b.ahora = 12_000; b.oido.oyente!!.termino("¿Qué es un eclipse?", Idioma.ES)
+        assertNull(b.charla.vista.tiempos)
+        b.charla.empezoASonar() // nada que contar todavía
+        b.ahora = 16_500; b.ia.responder("La Luna tapa el Sol.")
+        assertEquals(TiemposCharla(1_600, 2_000, 4_500, null), b.charla.vista.tiempos)
+        b.ahora = 18_000; b.charla.empezoASonar()
+        b.ahora = 25_000; b.charla.empezoASonar() // los trozos siguientes no cuentan
+        assertEquals(TiemposCharla(1_600, 2_000, 4_500, 1_500), b.charla.vista.tiempos)
+        b.voz.alFin!!(null)
+        // Otra vuelta, terminando con un toque: sin pausa. Lo de antes se ve hasta que haya algo nuevo.
+        b.charla.tocarOrbe()
+        assertEquals(1_500L, b.charla.vista.tiempos!!.sonar)
+        b.oido.oyente!!.abierto()
+        b.ahora = 30_000; b.charla.tocarOrbe()
+        b.ahora = 31_000; b.oido.oyente!!.termino("escribe nos vemos mañana", Idioma.ES)
+        assertEquals(TiemposCharla(null, 1_000, null, null), b.charla.vista.tiempos) // sin IA no hay «contestar»
+        b.charla.cerrar()
+        assertNull(b.charla.vista.tiempos)
+        b.charla.empezoASonar()
+        assertNull(b.charla.vista.tiempos)
     }
 
     @Test fun abrirEscuchaPreguntaContestaYCierraElMicrofono() {
@@ -281,7 +306,6 @@ class ConversacionHablarTest {
         b.vuelta("¿Qué dice este mensaje?", "Ana pregunta si vienes a las cinco.")
         assertEquals(1, b.lecturas)
         assertEquals("Ana: ¿Vienes a las 5?", b.ia.pedidos.last().charla!!.pantalla)
-        assertTrue("lo de la pantalla nunca va a la voz de Internet", b.voz.soloTelefono)
         b.charla.tocarOrbe()
         b.vuelta("¿Y a qué hora?", "A las cinco.")
         assertEquals("no vuelve a leer", 1, b.lecturas)
@@ -290,11 +314,6 @@ class ConversacionHablarTest {
         b.charla.tocarOrbe()
         b.vuelta("cuéntame un chiste", "Va uno.")
         assertNull("la de hace rato ya no se manda", b.ia.pedidos.last().charla!!.pantalla)
-        assertTrue("el historial todavía trae algo de la pantalla", b.voz.soloTelefono)
-        b.charla.cerrar()
-        b.charla.abrir()
-        b.vuelta("cuéntame un chiste", "Va otro.")
-        assertFalse("en una charla nueva ya no", b.voz.soloTelefono)
     }
 
     @Test fun cambiarElBorradorNoLeeLaPantalla() {
@@ -437,14 +456,6 @@ class ConversacionHablarTest {
         assertEquals(1, b.oido.abiertos)
     }
 
-    @Test fun siContestaLaIaDelTelefonoLaVozTampocoSale() {
-        val b = Banco()
-        b.charla.abrir()
-        b.di("hola")
-        b.ia.responder("Hola.", internet = false)
-        assertTrue(b.voz.soloTelefono)
-    }
-
     @Test fun recuerdaLoHabladoYLoOlvidaAlCerrar() {
         val b = Banco()
         b.charla.abrir()
@@ -476,7 +487,6 @@ class ConversacionHablarTest {
         assertEquals("Mañana no puedo ir, te llamo luego", b.charla.vista.borrador)
         assertEquals("Escribe mañana no puedo ir, te llamo luego", b.charla.vista.oido)
         assertNull(b.charla.vista.misPalabras)
-        assertTrue("no sale a la voz de Internet", b.voz.soloTelefono)
         assertTrue("nada se escribe solo", b.insertados.isEmpty())
         b.charla.insertarBorrador()
         assertEquals(listOf("Mañana no puedo ir, te llamo luego"), b.insertados)

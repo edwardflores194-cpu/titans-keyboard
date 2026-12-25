@@ -311,20 +311,6 @@ class ClaveBuscarTest {
         }
     }
 
-    @Test fun laVozMejoradaNoUsaLaDeBuscar() {
-        val b = montar(Red { chat("x") }, buscar = listOf(OPENROUTER))
-        b.ajustes.vozMejorada = true
-        val salieron = ArrayList<PeticionHttp>()
-        val red = TransporteAudio { p, _, _ -> salieron += p; throw IOException() }
-        val voz = VozOpenRouter(b.ajustes, b.claves, red, { it.run() }, { it.run() })
-        assertFalse(voz.vozMejoradaLista())
-        voz.pedirVoz("Hola, confirmo la cita.") {}
-        assertTrue(salieron.isEmpty())
-        b.claves.guardar(OPENROUTER, deTexto)
-        voz.pedirVoz("Hola, confirmo la cita.") {}
-        assertEquals(deTexto, clavesUsadas(salieron.single()))
-    }
-
     /** MotoresAplicacion es la Application y no se puede crear aquí: sin estas líneas valdría lo de fábrica de AyudaNube. */
     @Test fun laAppLePasaAlTecladoLoDeHablar() {
         val app = File("src/main/java/com/titanskeyboard/app/MotoresAplicacion.kt").readText()

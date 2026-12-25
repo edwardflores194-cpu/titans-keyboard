@@ -2,7 +2,7 @@ package com.titanskeyboard.keyboard.guia
 
 import com.titanskeyboard.keyboard.PoliticaAprendizaje
 import com.titanskeyboard.keyboard.PoliticaEditor
-import com.titanskeyboard.keyboard.ReglasVozMejorada
+import com.titanskeyboard.keyboard.ReglasClave
 
 /**
  * v0.2.12 · Guía de pantalla · Qué se puede leer y qué sale hacia la IA, en un solo lugar y sin Android
@@ -18,7 +18,7 @@ import com.titanskeyboard.keyboard.ReglasVozMejorada
  *
  * Modo abierto (apagado de fábrica): quita las listas de apps y de campos, pero SIEMPRE:
  * - nunca lee el contenido de campos de contraseña (isPassword),
- * - nunca manda lo que [ReglasVozMejorada.pareceClave] detecta (claves de API, fichas, códigos largos),
+ * - nunca manda lo que [ReglasClave.pareceClave] detecta (claves de API, fichas, códigos largos),
  * - nunca lee la propia app del teclado (así una pantalla maliciosa no puede guiar a encender el Modo abierto).
  *
  * Android ya impide leer el contenido de lo que él mismo enmascara; FLAG_SECURE NO se puede detectar desde
@@ -147,12 +147,12 @@ object PoliticaPantalla {
 
     /**
      * Limpia el texto que va a la IA. Siempre (los dos modos): cada «palabra» que parece clave o ficha
-     * ([ReglasVozMejorada.pareceClave]) se cambia por [OCULTO_CLAVE]. Modo seguro además: tarjetas y cuentas
+     * ([ReglasClave.pareceClave]) se cambia por [OCULTO_CLAVE]. Modo seguro además: tarjetas y cuentas
      * (13+ cifras), SSN, series de 6+ cifras (códigos) y fechas de nacimiento → [OCULTO_DATO].
      */
     fun limpiar(texto: String, modoAbierto: Boolean): String {
-        var limpio = fragmento.replace(texto) { m -> if (ReglasVozMejorada.pareceClave(m.value)) OCULTO_CLAVE else m.value }
-        if (ReglasVozMejorada.pareceClave(limpio)) limpio = OCULTO_CLAVE // p. ej. una clave partida con espacios raros
+        var limpio = fragmento.replace(texto) { m -> if (ReglasClave.pareceClave(m.value)) OCULTO_CLAVE else m.value }
+        if (ReglasClave.pareceClave(limpio)) limpio = OCULTO_CLAVE // p. ej. una clave partida con espacios raros
         if (modoAbierto) return limpio
         limpio = nacimiento.replace(limpio) { m -> m.groupValues[1] + " " + OCULTO_DATO }
         limpio = numeroLargo.replace(limpio, OCULTO_DATO)
@@ -169,7 +169,7 @@ object PoliticaPantalla {
         if (!editable || campo != Campo.NORMAL) return false
         val t = texto.trim()
         if (t.isEmpty() || t.length > 2_000 || '\n' in t || '\r' in t) return false
-        if (ReglasVozMejorada.pareceClave(t)) return false
+        if (ReglasClave.pareceClave(t)) return false
         if (numeroLargo.containsMatchIn(t) || seguroSocial.containsMatchIn(t) || dichoSecreto.containsMatchIn(t)) return false
         return true
     }

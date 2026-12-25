@@ -1,7 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <!-- v0.2.5: IA y Traducir (solo con una clave o ChatGPT conectado). v0.2.6: «Voz mejorada» (apagada de fábrica) y el regreso local de ChatGPT (127.0.0.1, sin permisos nuevos). Solo HTTPS. -->
+    <!-- v0.2.5: IA y Traducir (solo con una clave o ChatGPT conectado). v0.2.6: el regreso local de ChatGPT (127.0.0.1, sin permisos nuevos). Solo HTTPS. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- 1.4.0: saber si la red es de uso medido, para que una descarga en pausa no siga sola con datos del celular. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -45,9 +45,10 @@
             android:name="com.titanskeyboard.keyboard.TitansInputMethodService"
             android:label="@string/tka_ime_nombre"
             tools:replace="android:label" />
-        <activity android:name=".LaboratorioActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <!-- 1.4.0 · «Voz para Escuchar» (escoger la voz local; sin permisos nuevos). -->
         <activity android:name=".VozActivity" android:exported="false" />
+        <!-- 1.6.0 · Voces Titans sin Internet: el motor corre en su propio proceso; si falla, el teclado no se cierra. -->
+        <service android:name=".voz.ServicioVozTitans" android:exported="false" android:process=":voz" />
         <!-- v0.2.3 · C2: «Escuchar con Titans» en el menú de texto seleccionado. Sin permisos nuevos. -->
         <activity
             android:name=".EscucharActivity"

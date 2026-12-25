@@ -3,6 +3,7 @@ package com.titanskeyboard.app
 import com.titanskeyboard.keyboard.Idioma
 import com.titanskeyboard.keyboard.PedidoNube
 import com.titanskeyboard.keyboard.RespuestaNube
+import com.titanskeyboard.app.nube.Instrucciones
 import com.titanskeyboard.app.nube.AjustesNube
 import com.titanskeyboard.app.nube.AlmacenClaves
 import com.titanskeyboard.app.nube.AlmacenPlan
@@ -288,6 +289,80 @@ class PlanChatGptTest {
         assertEquals("texto del panel", entrada["content"])
     }
 
+    // ---------- 1.6.0 · Pensar poco en la charla ----------
+
+    private val charla = Mensajes("s", "u", pensarPoco = true)
+    private fun Montaje.respuestas() = http.llamadas.filter { it.url.endsWith("/responses") }.map { Json.leer(it.cuerpo) as Map<*, *> }
+    private fun Montaje.contesta(regla: (Map<*, *>) -> RespuestaHttp) {
+        conectar()
+        http.rutas["api.openai.com/v1/responses"] = { regla(Json.leer(http.llamadas.last().cuerpo) as Map<*, *>) }
+    }
+
+    @Test fun soloLaCharlaPideQuePiensePoco() {
+        val m = Montaje()
+        m.contesta { stream("ok") }
+        m.plan.responder("gpt-6-luna", charla, Corte())
+        m.plan.buscar("gpt-6-luna", charla, 45_000, Corte())
+        m.plan.responder("gpt-6-luna", Mensajes("s", "u"), Corte()) // IA, Traducir, dictado
+        m.plan.responder("gpt-4.1", charla, Corte()) // no lo admite
+        assertEquals(listOf(mapOf("effort" to "low"), mapOf("effort" to "low"), null, null), m.respuestas().map { it["reasoning"] })
+        assertEquals(listOf(false, true, false, false), m.respuestas().map { "tools" in it })
+        // Y quién lo pide: la charla y su búsqueda, nadie más.
+        val hablar = com.titanskeyboard.keyboard.hablar.PedidoCharla("hola", Idioma.ES, emptyList(), null, null, "")
+        assertTrue(Instrucciones.de(PedidoNube("hola", Idioma.ES, traducir = false, charla = hablar)).pensarPoco)
+        assertTrue(Instrucciones.paraBuscar(hablar).mensajes.pensarPoco)
+        assertFalse(Instrucciones.de(PedidoNube("hola", Idioma.ES, traducir = true)).pensarPoco)
+        assertFalse(Instrucciones.de(PedidoNube("hola", Idioma.ES, traducir = false, corregirDictado = true)).pensarPoco)
+        assertFalse(Instrucciones.de(PedidoNube("hola", Idioma.ES, traducir = false)).pensarPoco)
+    }
+
+    @Test fun siElPlanNoLoAceptaSeRepiteUnaVezYSeRecuerda() {
+        for (error in listOf("""{"error":{"param":"reasoning.effort","message":"x"}}""", """{"detail":"Unsupported parameter: reasoning"}""", "")) {
+            val m = Montaje()
+            m.contesta { if ("reasoning" in it) RespuestaHttp(400, error) else stream("ok") }
+            assertEquals(200, m.plan.responder("gpt-6-luna", charla, Corte()).codigo)
+            assertEquals(listOf(true, false), m.respuestas().map { "reasoning" in it })
+            m.plan.responder("gpt-6-luna", charla, Corte())
+            m.plan.buscar("gpt-6-luna", charla, 45_000, Corte())
+            assertEquals("ya no lo intenta", 4, m.respuestas().size)
+            m.plan.responder("gpt-6-sol", charla, Corte()) // cada modelo por su lado
+            assertEquals(6, m.respuestas().size)
+        }
+    }
+
+    @Test fun otroErrorNoSeRepiteNiSeRecuerda() {
+        for (r in listOf(RespuestaHttp(400, """{"error":{"param":"tools","message":"x"}}"""), RespuestaHttp(429, ""), RespuestaHttp(503, ""), RespuestaHttp(401, ""))) {
+            val m = Montaje()
+            m.contesta { r }
+            assertEquals(r.codigo, m.plan.buscar("gpt-6-luna", charla, 45_000, Corte()).codigo)
+            assertEquals(1, m.respuestas().size)
+            m.plan.buscar("gpt-6-luna", charla, 45_000, Corte())
+            assertTrue("reasoning" in m.respuestas().last())
+        }
+        // Un 400 que no dice por qué y que tampoco pasa sin el campo: no era por eso.
+        val m = Montaje()
+        m.contesta { RespuestaHttp(400, "") }
+        m.plan.responder("gpt-6-luna", charla, Corte())
+        m.plan.responder("gpt-6-luna", charla, Corte())
+        assertEquals(listOf(true, false, true, false), m.respuestas().map { "reasoning" in it })
+        // Que el error repita la palabra (venía en lo que dijo la persona) no lo hace culpable.
+        val eco = Montaje()
+        eco.contesta { RespuestaHttp(400, """{"error":{"param":"input","message":"… reasoning …"}}""") }
+        eco.plan.responder("gpt-6-luna", charla, Corte())
+        assertEquals(1, eco.respuestas().size)
+        eco.plan.responder("gpt-6-luna", charla, Corte())
+        assertTrue("reasoning" in eco.respuestas().last())
+    }
+
+    @Test fun elModeloQueEscogioLaPersonaNoSeCambiaSolo() {
+        val ajustes = AjustesNube(CajonMemoria())
+        assertTrue(ajustes.fijarModelo(ProveedorNube.CHATGPT, "gpt-6-sol"))
+        assertEquals("gpt-6-sol", ajustes.modelo(ProveedorNube.CHATGPT))
+        // Al conectar solo se escoge uno rápido si sigue el de fábrica.
+        val codigo = File("src/main/java/com/titanskeyboard/app/nube/PlanTeclado.kt").readText()
+        assertTrue(codigo.indexOf("!= ProveedorNube.CHATGPT.modeloFabrica) return") in 1 until codigo.indexOf("ajustes.fijarModelo("))
+    }
+
     @Test fun desconectarBorraTodo() {
         val m = Montaje()
         m.conectar()
@@ -561,7 +636,7 @@ class PlanChatGptTest {
         assertTrue("Experimental: puede que OpenAI no acepte la conexión desde el teléfono" in textos)
         assertTrue("hasta 45 segundos" in textos)
         assertTrue("De fábrica, de las gratis Gemini es la última" in textos)
-        assertTrue("Internet para IA, Traducir y Voz mejorada" in textos)
+        assertTrue("Internet para IA y Traducir" in textos)
         assertFalse("Por eso Gemini va al final" in textos)
         val ajustes = File("src/main/res/values/strings.xml").readText()
         assertTrue("ChatGPT conectado" in ajustes.substringAfter("tka_inicio_info").substringBefore("</string>"))

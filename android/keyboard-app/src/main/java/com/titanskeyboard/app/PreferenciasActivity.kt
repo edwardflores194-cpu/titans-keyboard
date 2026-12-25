@@ -25,7 +25,6 @@ import com.titanskeyboard.keyboard.OpcionEstilo
 import com.titanskeyboard.keyboard.TamanoAtajo
 import com.titanskeyboard.keyboard.TamanoTeclas
 import com.titanskeyboard.keyboard.DeteccionIdiomaVoz
-import com.titanskeyboard.keyboard.MotorEspanol
 import com.titanskeyboard.keyboard.MotorLocal
 import com.titanskeyboard.keyboard.guia.AjustesGuia
 import com.titanskeyboard.keyboard.hablar.AjustesHablar
@@ -143,39 +142,12 @@ class PreferenciasActivity : PantallaTeclado() {
             accion(R.string.tka_permisos_android) { permisosAndroid() }
         }
         ajustes.seccion(R.string.tka_motor_local).apply {
-            // M-3 (v0.2.1): en teléfonos de páginas de 16 KiB, Vosk se ve pero no se puede escoger.
-            val pagina = MotorLocal.pagina()
-            val voskDisponible = MotorLocal.seleccionable(MotorLocal.VOSK, pagina)
-            val elegido = MotorLocal.leer(this@PreferenciasActivity)
-            if (!voskDisponible) {
-                // 1.2.0: si tenías Vosk escogido, el aviso queda a la vista (hay que tocar otro motor); si no, detrás del «?».
-                if (elegido == MotorLocal.VOSK) fijarResumen(getString(R.string.tka_vosk_guardado_no_disponible))
-                else descripcion(R.string.tka_vosk_no_disponible)
-            }
-            val motores = RadioGroup(this@PreferenciasActivity)
-            val etiquetas = linkedMapOf(
-                MotorLocal.VOSK to if (voskDisponible) R.string.tka_motor_vosk else R.string.tka_motor_vosk_no_disponible,
-                MotorLocal.WHISPER to R.string.tka_motor_whisper,
-                MotorLocal.CANARY to R.string.tka_motor_canary,
-            )
-            if (ModeloNemotron.instalado(this@PreferenciasActivity)) etiquetas[MotorLocal.NEMOTRON] = R.string.lab_nemotron
-            val opciones = etiquetas.map { (motor, etiqueta) ->
-                val opcion = RadioButton(this@PreferenciasActivity).apply {
-                    id = View.generateViewId()
-                    setText(etiqueta)
-                    minHeight = dp(48)
-                    // Una elección guardada se conserva marcada, pero no se puede volver a escoger.
-                    isEnabled = MotorLocal.seleccionable(motor, pagina)
-                }
-                motores.addView(opcion)
-                if (motor == elegido) motores.check(opcion.id)
-                opcion.id to motor
-            }.toMap()
-            motores.setOnCheckedChangeListener { _, id -> opciones[id]?.guardar(this@PreferenciasActivity) }
-            addView(motores)
+            // 1.6.0: no hay nada que escoger aquí (Parakeet va aparte, abajo). La línea pequeña dice con qué se dicta.
+            fijarResumen(getString(
+                if (MotorLocal.leer(this@PreferenciasActivity) == MotorLocal.CANARY) R.string.tka_motor_ahora else R.string.tka_motor_liviano,
+            ))
             descripcion(R.string.tka_motor_info)
         }
-        seccionMotorEspanol(ajustes)
         seccionDetectarIdioma(ajustes) // 1.4.0
         seccionParakeet(ajustes) // 1.4.0
         ajustes.seccion(R.string.tka_mano).apply {
@@ -216,8 +188,7 @@ class PreferenciasActivity : PantallaTeclado() {
             descripcion(R.string.tka_autollenado_info)
             accion(R.string.tka_autollenado_gestor) { elegirGestor() }
         }
-        // v0.2.5: Internet para IA y Traducir, con sus claves. v0.2.6: «Voz mejorada» para Escuchar lo copiado.
-        // 1.4.0 · «Voz para Escuchar»: escoger la voz local, escuchar una muestra e instalar voces de Android.
+        // 1.4.0 · «Voz para Escuchar» (1.6.0: solo las voces Titans).
         ajustes.seccion(R.string.tk_voz_seccion).apply {
             descripcion(R.string.tk_voz_seccion_info)
             accion(R.string.tk_voz_abrir) { startActivity(Intent(this@PreferenciasActivity, VozActivity::class.java)) }
@@ -459,48 +430,6 @@ class PreferenciasActivity : PantallaTeclado() {
             })
             descripcion(R.string.tkh_abierto_info)
             resumir()
-        }
-    }
-
-    // ---------- 1.3.0 · Motor para español ----------
-
-    /**
-     * Plegada, con la explicación detrás del «?». La línea pequeña dice qué motor se usará en español con lo
-     * guardado hoy (Canary solo si el teléfono tiene memoria de sobra). No pide «¿Seguro?»: no tiene riesgo
-     * (todo sigue en el teléfono y se puede volver atrás con un toque).
-     */
-    private fun seccionMotorEspanol(ajustes: android.widget.LinearLayout) {
-        ajustes.seccion(R.string.tka_motor_es).apply {
-            descripcion(R.string.tka_motor_es_info)
-            val cuerpo = this
-            val memoria = MotorLocal.memoriaSuficiente(this@PreferenciasActivity)
-            fun resumir(valor: MotorEspanol) {
-                cuerpo.fijarResumen(getString(
-                    if (valor == MotorEspanol.AUTOMATICO && memoria) R.string.tka_motor_es_ahora_canary
-                    else R.string.tka_motor_es_ahora_local,
-                ))
-            }
-            val grupo = RadioGroup(this@PreferenciasActivity)
-            val actual = MotorEspanol.leer(this@PreferenciasActivity)
-            for (valor in MotorEspanol.entries) {
-                val boton = RadioButton(this@PreferenciasActivity).apply {
-                    id = View.generateViewId()
-                    setText(
-                        if (valor == MotorEspanol.AUTOMATICO) R.string.tka_motor_es_auto
-                        else R.string.tka_motor_es_local,
-                    )
-                    minHeight = dp(48)
-                    setOnClickListener {
-                        valor.guardar(this@PreferenciasActivity)
-                        resumir(valor)
-                    }
-                }
-                grupo.addView(boton)
-                if (valor == actual) grupo.check(boton.id)
-            }
-            addView(grupo)
-            if (!memoria) descripcion(R.string.tka_motor_es_sin_memoria)
-            resumir(actual)
         }
     }
 

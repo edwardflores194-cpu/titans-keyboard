@@ -11,9 +11,6 @@ internal enum class FalloDictado {
     /** UnsatisfiedLinkError u otro LinkageError: la biblioteca nativa no carga en este teléfono. */
     MOTOR_NO_FUNCIONA,
 
-    /** Lo mismo, con Vosk en un teléfono de páginas de 16 KiB: se dice el motivo y se sugiere Whisper. */
-    VOSK_PAGINA_16K,
-
     /** El motor anterior todavía se está cerrando (MotorOcupadoException al reservarlo). */
     MOTOR_OCUPADO,
 
@@ -24,12 +21,12 @@ internal enum class FalloDictado {
     OTRO;
 
     companion object {
-        fun de(error: Throwable?, motor: MotorLocal, pagina: Long): FalloDictado? = when (error) {
+        fun de(error: Throwable?): FalloDictado? = when (error) {
             null -> null
             // Los motores por fragmentos trabajan en otro hilo: el error real viene envuelto.
-            is java.util.concurrent.ExecutionException -> de(error.cause, motor, pagina) ?: OTRO
+            is java.util.concurrent.ExecutionException -> de(error.cause) ?: OTRO
             is OutOfMemoryError -> MEMORIA
-            is LinkageError -> if (motor == MotorLocal.VOSK && pagina > 4096L) VOSK_PAGINA_16K else MOTOR_NO_FUNCIONA
+            is LinkageError -> MOTOR_NO_FUNCIONA
             is MotorOcupadoException -> MOTOR_OCUPADO
             is MotorTardaException -> MOTOR_TARDA
             else -> OTRO
@@ -45,21 +42,16 @@ internal object AvisoMotor {
     fun de(causa: FalloDictado?, motor: MotorLocal, canaryYRespaldo: Boolean): Int? = when (causa) {
         FalloDictado.MEMORIA, FalloDictado.MOTOR_NO_FUNCIONA ->
             if (canaryYRespaldo) {
-                if (motor == MotorLocal.VOSK) R.string.tk_fallo_canary_y_vosk else R.string.tk_fallo_canary_y_whisper
+                R.string.tk_fallo_canary_y_whisper
             } else if (causa == FalloDictado.MEMORIA) when (motor) {
-                MotorLocal.VOSK -> R.string.tk_fallo_memoria_vosk
                 MotorLocal.WHISPER -> R.string.tk_fallo_memoria_whisper
                 MotorLocal.CANARY -> R.string.tk_fallo_memoria_canary
-                MotorLocal.NEMOTRON -> R.string.tk_fallo_memoria_nemotron
                 MotorLocal.PARAKEET -> R.string.tk_fallo_memoria_parakeet
             } else when (motor) {
-                MotorLocal.VOSK -> R.string.tk_fallo_motor_vosk
                 MotorLocal.WHISPER -> R.string.tk_fallo_motor_whisper
                 MotorLocal.CANARY -> R.string.tk_fallo_motor_canary
-                MotorLocal.NEMOTRON -> R.string.tk_fallo_motor_nemotron
                 MotorLocal.PARAKEET -> R.string.tk_fallo_motor_parakeet
             }
-        FalloDictado.VOSK_PAGINA_16K -> R.string.tk_fallo_vosk_pagina
         FalloDictado.MOTOR_OCUPADO -> R.string.tk_fallo_motor_ocupado
         FalloDictado.MOTOR_TARDA -> R.string.tk_fallo_motor_tarda
         FalloDictado.OTRO, null -> null

@@ -87,7 +87,6 @@ enum class InterruptorDelicado(
     PROVEEDOR("Internet y claves", R.string.tkn_usar_proveedor, listOf(R.string.tkn_seguro_proveedor, R.string.tkn_gratis_aviso)),
     /** 1.5.0 · «Hablar y buscar»: buscar en la web cuando se pide en «Hablar con la IA». Casi todas lo cobran y puede usar lo que se ve. */
     BUSCAR_INTERNET("Internet y claves", R.string.tkn_buscar, listOf(R.string.tkn_buscar_riesgo)),
-    VOZ_MEJORADA("Internet y claves", R.string.tkn_voz_usar, listOf(R.string.tkn_voz_aviso)),
     ;
 
     companion object {

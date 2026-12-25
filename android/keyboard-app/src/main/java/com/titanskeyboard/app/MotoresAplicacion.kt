@@ -20,9 +20,9 @@ import com.titanskeyboard.keyboard.AyudaNube
 import com.titanskeyboard.keyboard.CancelarNube
 import com.titanskeyboard.keyboard.PedidoNube
 import com.titanskeyboard.keyboard.RespuestaNube
-import com.titanskeyboard.keyboard.AudioVoz
-import com.titanskeyboard.keyboard.VozMejorada
-import com.titanskeyboard.app.nube.VozOpenRouter
+import com.titanskeyboard.keyboard.ConVocesTitans
+import com.titanskeyboard.keyboard.VocesTitans
+import com.titanskeyboard.app.voz.ClienteVozTitans
 import com.titanskeyboard.app.nube.AlmacenPlanCifrado
 import com.titanskeyboard.app.nube.PlanChatGpt
 import com.titanskeyboard.app.nube.PlanTeclado
@@ -44,13 +44,23 @@ private const val MEMORIA_TOTAL_PROPIO = 7L * 1024 * 1024 * 1024
 /** 1.4.0 · Memoria libre mínima justo antes de abrirlo (~1,6 GB del modelo más su caché). */
 private const val MEMORIA_LIBRE_PROPIO = 2L * 1024 * 1024 * 1024
 
-class MotoresAplicacion : Application(), MotoresLocales, AyudaNube, VozMejorada {
+class MotoresAplicacion : Application(), MotoresLocales, AyudaNube, ConVocesTitans {
     private val motorLibre = Semaphore(1)
+
+    /** 1.6.0: el proceso «:voz» también crea esta clase, pero ahí solo vive el motor de voz: nada más se prepara. */
+    private val soloVoz by lazy { getProcessName().endsWith(":voz") }
+
+    /** 1.6.0 · Voces Titans sin Internet (Atlas, Prometeo, Aria y Destinny). */
+    internal val clienteVoz: ClienteVozTitans? by lazy { if (soloVoz) null else ClienteVozTitans(this) }
+    override val vocesTitans: VocesTitans? get() = clienteVoz
 
     /** v0.2.10: los avisos hechos en código siguen el idioma del teléfono (español o inglés). */
     override fun onCreate() {
         super.onCreate()
+        if (soloVoz) return
         com.titanskeyboard.keyboard.Interfaz.actualizar(this)
+        // 1.6.0: aparte, porque borrar los modelos viejos toca el disco. Si algo falla, se repite al volver a arrancar.
+        Thread({ try { LimpiezaVieja.hacer(this) } catch (_: RuntimeException) { } }, "titans-limpieza").apply { isDaemon = true }.start()
     }
 
     override fun onConfigurationChanged(nueva: android.content.res.Configuration) {
@@ -60,7 +70,7 @@ class MotoresAplicacion : Application(), MotoresLocales, AyudaNube, VozMejorada 
 
     /**
      * v0.2.5: IA y Traducir por Internet. v0.2.6: «Usar Internet» encendido si nunca se tocó (sin claves no
-     * sale nada) y «Voz mejorada» apagada. Las claves van cifradas con Android Keystore.
+     * sale nada). Las claves van cifradas con Android Keystore.
      */
     internal val clavesNube by lazy {
         AlmacenClaves(CifradorKeystore(), CajonPreferencias(getSharedPreferences("titans_nube_claves", MODE_PRIVATE)))
@@ -178,21 +188,15 @@ class MotoresAplicacion : Application(), MotoresLocales, AyudaNube, VozMejorada 
     @Suppress("DEPRECATION")
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
+        if (soloVoz) return // 1.6.0: ahí responde ServicioVozTitans
         // 1.4.0: si Android pide memoria (la app pasa al fondo o el sistema anda justo), se suelta el modelo propio.
         // No con TRIM_MEMORY_UI_HIDDEN: se dispara al esconder el teclado y obligaría a abrir el modelo cada vez.
         val falta = level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
             level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
             level >= android.content.ComponentCallbacks2.TRIM_MEMORY_MODERATE
         if (falta) iaModeloLocal.liberar()
+        if (falta) clienteVoz?.soltarSiLibre() // 1.6.0
     }
-
-    /** v0.2.6: «Voz mejorada» para Escuchar lo copiado (apagada de fábrica; usa la clave de OpenRouter). */
-    internal val vozNube: VozOpenRouter by lazy {
-        VozOpenRouter(ajustesNube, clavesNube, TransporteHttps.audio, Executors.newCachedThreadPool()) { mainExecutor.execute(it) }
-    }
-
-    override fun vozMejoradaLista(): Boolean = vozNube.vozMejoradaLista()
-    override fun pedirVoz(texto: String, alTerminar: (AudioVoz?) -> Unit): CancelarNube = vozNube.pedirVoz(texto, alTerminar)
 
     override fun encendida(): Boolean = nube.encendida()
     /** 1.5.0: «Hablar con la IA» también con solo una «Clave solo para buscar». */
@@ -217,12 +221,6 @@ class MotoresAplicacion : Application(), MotoresLocales, AyudaNube, VozMejorada 
         // v0.2.6: ChatGPT pidió volver a conectar (sus tokens se borraron) y no hay otro proveedor listo.
         ajustesNube.usarInternet && ajustesNube.reconectarPlan && !nube.internetListo() -> getString(R.string.tkn_chatgpt_reconectar_panel)
         else -> null
-    }
-
-    /** El cierre nativo puede quedar en cola al devolver el control al teclado. */
-    internal fun esperarCierre() {
-        check(motorLibre.tryAcquire(20, TimeUnit.SECONDS))
-        motorLibre.release()
     }
 
     /**
@@ -268,11 +266,6 @@ class MotoresAplicacion : Application(), MotoresLocales, AyudaNube, VozMejorada 
         try { return ModeloParakeet.borrarTodo(noBackupFilesDir) } finally { motorLibre.release() }
     }
 
-    internal fun retirarNemotron() {
-        check(motorLibre.tryAcquire())
-        try { ModeloNemotron.eliminar(this) } finally { motorLibre.release() }
-    }
-
     override fun abrir(motor: MotorLocal, idioma: String): ReconocedorPcm = abrirCon(motor, idioma, null)
 
     /** 1.4.0: el detector de idioma por voz necesita la biblioteca de Whisper nueva (con `idioma`). */
@@ -309,9 +302,6 @@ class MotoresAplicacion : Application(), MotoresLocales, AyudaNube, VozMejorada 
                     throw error
                 }
             }
-            if (motor == MotorLocal.NEMOTRON) {
-                return ModeloNemotron.abrir(this) { NemotronPcm(it, motorLibre::release) }
-            }
             val detector = DetectorSilero(assets)
             try {
                 val motorSegmentos = when (motor) {
@@ -322,7 +312,6 @@ class MotoresAplicacion : Application(), MotoresLocales, AyudaNube, VozMejorada 
                             throw error
                         }
                     }
-                    MotorLocal.VOSK, MotorLocal.NEMOTRON -> error("Motor continuo")
                     MotorLocal.PARAKEET -> error("Parakeet se abre arriba")
                 }
                 return ReconocedorSegmentado(detector, motorSegmentos, motorLibre::release)

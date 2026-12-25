@@ -26,7 +26,7 @@ internal object Instrucciones {
         val texto = pedido.texto
         // 1.5.0 · «Hablar con la IA»: sus propias instrucciones (conversar y redactar; la pantalla y el borrador son datos).
         pedido.charla?.let { charla ->
-            return Mensajes(PromptHablar.sistema(charla), usuarioCharla(charla), PLAZO_CHARLA_MS)
+            return Mensajes(PromptHablar.sistema(charla), usuarioCharla(charla), PLAZO_CHARLA_MS, pensarPoco = true)
         }
         if (pedido.traducir) {
             val tarea = if (pedido.origen == Idioma.ES) {
@@ -96,7 +96,7 @@ internal object Instrucciones {
         val limpia = PromptHablar.paraBuscar(charla)
         val usuario = usuarioCharla(limpia)
         return PedidoBusqueda(
-            mensajes = Mensajes(PromptHablar.sistema(charla, conBusqueda = true), usuario, PLAZO_BUSQUEDA_MS),
+            mensajes = Mensajes(PromptHablar.sistema(charla, conBusqueda = true), usuario, PLAZO_BUSQUEDA_MS, pensarPoco = true),
             consulta = PromptHablar.consultaDirecta(limpia),
             paraConsulta = Mensajes(PromptHablar.sistemaConsulta(charla), usuario),
             conPaginas = { Mensajes(PromptHablar.sistema(charla, conPaginas = true), PromptHablar.usuarioConPaginas(usuario, it)) },

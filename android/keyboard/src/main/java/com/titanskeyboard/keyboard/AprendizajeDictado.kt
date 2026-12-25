@@ -90,7 +90,7 @@ internal object AprendizajeDictado {
         ) return null
         val origen = DiccionarioEscritura.normalizarOrigen(antes.joinToString(" ") { it.forma }).lowercase(Locale.ROOT)
         val texto = despues.joinToString(" ") { it.forma }
-        if (ReglasVozMejorada.pareceClave(texto) || DatosPrivados.contiene(texto)) return null
+        if (ReglasClave.pareceClave(texto) || DatosPrivados.contiene(texto)) return null
         if (DiccionarioEscritura.riesgoOrigen(origen) != DiccionarioEscritura.RiesgoOrigen.NINGUNO) return null
         val prueba = EntradaEscritura(ClaseEntrada.CORRECCION, "ambos", texto, origen)
         if (!prueba.valida()) return null

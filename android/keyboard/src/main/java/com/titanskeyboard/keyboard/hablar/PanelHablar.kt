@@ -92,6 +92,13 @@ internal class PanelHablar(
         setPadding(dp(14f), 0, dp(14f), dp(8f))
         visibility = GONE
     }
+    /** 1.6.0 · Los segundos de la última vuelta: una línea pequeña al final de la tarjeta, que se desliza con ella. */
+    private val tiempos = TextView(contexto).apply {
+        setTextColor(0xFF8F8570.toInt())
+        textSize = 11f
+        setPadding(dp(14f), 0, dp(14f), dp(8f))
+        visibility = GONE
+    }
     private val tarjeta = ScrollView(contexto).apply {
         overScrollMode = OVER_SCROLL_NEVER
         background = GradientDrawable().apply {
@@ -102,7 +109,7 @@ internal class PanelHablar(
         clipToOutline = true
         addView(LinearLayout(contexto).apply {
             orientation = LinearLayout.VERTICAL
-            for (hijo in listOf(oido, nota, texto, fuentes)) addView(hijo, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+            for (hijo in listOf(oido, nota, texto, fuentes, tiempos)) addView(hijo, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
     }
     private val boton = Button(contexto).apply {
@@ -208,6 +215,7 @@ internal class PanelHablar(
         nota.visibility = if (avisoLargo.isEmpty()) GONE else VISIBLE
         nota.setPadding(nota.paddingLeft, nota.paddingTop, nota.paddingRight, if (contenido.isEmpty()) dp(10f) else 0)
         if (antes.fuentes != nueva.fuentes) ponerFuentes(nueva.fuentes)
+        if (antes.tiempos != nueva.tiempos) ponerTiempos(nueva.tiempos)
         if (antes.mirar != nueva.mirar) pintarMirar(nueva.mirar)
         mirar.visibility = if (conMirar(nueva)) VISIBLE else GONE
         mias.visibility = if (conDos(nueva)) VISIBLE else GONE
@@ -228,6 +236,7 @@ internal class PanelHablar(
         vista = VistaHablar()
         for (t in listOf(titulo, detalle, texto, oido, nota)) t.text = ""
         ponerFuentes(emptyList())
+        ponerTiempos(null)
         pintarMirar(false)
     }
 
@@ -240,6 +249,12 @@ internal class PanelHablar(
             cornerRadius = 18 * densidad
             setStroke(dp(1f), if (encendido) DORADO else 0xFF6B5A33.toInt())
         }, dp(3f), dp(6f), dp(3f), dp(6f))
+    }
+
+    private fun ponerTiempos(t: TiemposCharla?) {
+        tiempos.text = listOf(R.string.tkh_t_pausa to t?.pausa, R.string.tkh_t_entender to t?.entender, R.string.tkh_t_contestar to t?.contestar,
+            R.string.tkh_t_sonar to t?.sonar).mapNotNull { (rotulo, ms) -> ms?.let { context.getString(rotulo, it / 1000f) } }.joinToString(" · ")
+        tiempos.visibility = if (tiempos.text.isEmpty()) GONE else VISIBLE
     }
 
     private fun ponerFuentes(lista: List<FuenteWeb>) {

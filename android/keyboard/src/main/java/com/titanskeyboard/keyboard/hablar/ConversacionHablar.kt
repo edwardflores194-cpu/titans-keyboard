@@ -11,6 +11,15 @@ import com.titanskeyboard.keyboard.guia.OcultarDatos
 /** Qué está haciendo el panel. [LISTO]: micrófono cerrado, espera que toquen el orbe. */
 internal enum class FaseHablar { CERRADO, LISTO, ESCUCHANDO, PENSANDO, HABLANDO }
 
+/**
+ * 1.6.0 · Cuánto tardó cada paso de la última vuelta, en milisegundos. null: ese paso no hubo (o todavía no llega). Solo números.
+ * [pausa]: el silencio que se esperó antes de dejar de oír; va aparte. [entender]: de ahí hasta tener el texto.
+ * [contestar]: hasta tener la respuesta (con la pantalla o la búsqueda, si las hubo). [sonar]: hasta que empieza la voz.
+ */
+internal data class TiemposCharla(
+    val pausa: Long? = null, val entender: Long? = null, val contestar: Long? = null, val sonar: Long? = null,
+)
+
 /** Todo lo que el panel dibuja. */
 internal data class VistaHablar(
     val fase: FaseHablar = FaseHablar.CERRADO,
@@ -38,6 +47,8 @@ internal data class VistaHablar(
     val buscando: Boolean = false,
     /** 1.5.0 · Las páginas que citó la respuesta. */
     val fuentes: List<FuenteWeb> = emptyList(),
+    /** 1.6.0 · Los segundos de la última vuelta, o null si aún no hay ninguna. */
+    val tiempos: TiemposCharla? = null,
 )
 
 /** El micrófono de un turno. Las llamadas de vuelta llegan en el hilo principal. */
@@ -60,8 +71,8 @@ internal interface OidoCharla {
 }
 
 internal interface VozCharla {
-    /** Lee todo [partes], en orden. [soloTelefono]: nunca con la «Voz mejorada» (Internet). [alFin]: null si terminó bien. */
-    fun decir(partes: List<Pair<String, Idioma>>, soloTelefono: Boolean, alFin: (aviso: String?) -> Unit)
+    /** Lee todo [partes], en orden. [alFin]: null si terminó bien. */
+    fun decir(partes: List<Pair<String, Idioma>>, alFin: (aviso: String?) -> Unit)
     fun callar()
 }
 
@@ -113,8 +124,6 @@ internal class ConversacionHablar(
     private val clavesDichas = HashSet<String>()
     private var textoPantalla: String? = null
     private var pantallaHasta = 0L
-    /** Algo de esta charla salió de la pantalla: desde ahí solo habla la voz del teléfono (el historial lo sigue llevando). */
-    private var usoPantalla = false
     private var seguidos = 0
     /** Lo último que entendió el dictado, tal cual (nunca sale de aquí sin pasar por los filtros). */
     private var dicho = ""
@@ -127,6 +136,11 @@ internal class ConversacionHablar(
     private class Peticion(val texto: String, val idioma: Idioma, val mias: String, val conPantalla: Boolean,
         val borrador: String?, val misPalabras: String?, val borradorPropio: Boolean) { var turno: TurnoCharla? = null }
     private var ultima: Peticion? = null
+    /** 1.6.0 · Lo medido en esta vuelta y desde cuándo corre el paso que toca. */
+    private var medida = TiemposCharla()
+    private var callo: Long? = null
+    private var pidio: Long? = null
+    private var contesto: Long? = null
 
     private fun poner(nueva: VistaHablar) {
         vista = nueva
@@ -199,6 +213,7 @@ internal class ConversacionHablar(
         cortar()
         u.turno?.let { t -> historial.removeAll { it === t } }
         borradorPropio = u.borradorPropio
+        medida = TiemposCharla()
         poner(vista.copy(borrador = u.borrador, misPalabras = u.misPalabras, respuesta = "", fuentes = emptyList(), mirar = true))
         atender(u.texto, u.idioma, u.mias)
     }
@@ -230,18 +245,20 @@ internal class ConversacionHablar(
         historial.clear()
         clavesDichas.clear()
         textoPantalla = null
-        usoPantalla = false
         seguidos = 0
         dicho = ""
         ultima = null
         pendiente = null
         borradorPropio = false
+        medida = TiemposCharla()
         poner(VistaHablar())
     }
 
     /** Micrófono, red, voz y lo que estuviera por pasar. */
     private fun cortar() {
         paso++
+        pidio = null
+        contesto = null
         espera?.cancelar()
         espera = null
         pedido?.cancelar()
@@ -255,6 +272,8 @@ internal class ConversacionHablar(
         if (!permitido()) return cerrar()
         seguidos = if (auto) seguidos + 1 else 0
         ultima = null
+        medida = TiemposCharla()
+        callo = null
         val este = paso
         poner(vista.copy(fase = FaseHablar.ESCUCHANDO, oyendo = false, parcial = "", aviso = null, oido = "",
             esperaTexto = pendiente != null))
@@ -270,13 +289,24 @@ internal class ConversacionHablar(
     }
 
     private fun terminarDeOir() {
+        callo = reloj()
         poner(vista.copy(fase = FaseHablar.PENSANDO))
         oido.terminar()
     }
 
     /** El micrófono dejó de oír por la pausa: se nota enseguida, aunque el motor siga escribiendo lo último. */
-    fun dejoDeHablar() {
-        if (vista.fase == FaseHablar.ESCUCHANDO) poner(vista.copy(fase = FaseHablar.PENSANDO))
+    fun dejoDeHablar(pausaMs: Long = 0) {
+        if (vista.fase != FaseHablar.ESCUCHANDO) return
+        callo = reloj()
+        medida = medida.copy(pausa = pausaMs)
+        poner(vista.copy(fase = FaseHablar.PENSANDO))
+    }
+
+    /** 1.6.0 · La voz empezó a oírse. Solo cuenta la primera vez de cada respuesta. */
+    fun empezoASonar() {
+        val desde = contesto ?: return
+        contesto = null
+        if (vista.fase == FaseHablar.HABLANDO) poner(vista.copy(tiempos = vista.tiempos?.copy(sonar = reloj() - desde)))
     }
 
     private fun quieto(aviso: String? = null) = poner(vista.copy(fase = FaseHablar.LISTO, oyendo = false, parcial = "", aviso = aviso, buscando = false))
@@ -284,6 +314,7 @@ internal class ConversacionHablar(
     private fun oyo(texto: String, idioma: Idioma) {
         if (!permitido()) return cerrar()
         val pregunto = vista.preguntaMas
+        medida = medida.copy(entender = callo?.let { reloj() - it })
         if (texto.isBlank()) return quieto(Interfaz.t("No te oí.", "I didn’t hear you."))
         dicho = texto
         pendiente?.let { return completar(it, texto, idioma) }
@@ -320,7 +351,7 @@ internal class ConversacionHablar(
         poner(vista.copy(fase = FaseHablar.HABLANDO, oyendo = false, parcial = "", aviso = pregunta, preguntaMas = false,
             oido = dicho, esperaTexto = true))
         val este = paso
-        voz.decir(listOf(pregunta to if (Interfaz.ingles) Idioma.EN else Idioma.ES), true) { fallo ->
+        voz.decir(listOf(pregunta to if (Interfaz.ingles) Idioma.EN else Idioma.ES)) { fallo ->
             if (este != paso || !abierta) return@decir
             if (!permitido()) return@decir cerrar()
             if (fallo != null) return@decir quieto(pregunta)
@@ -328,14 +359,14 @@ internal class ConversacionHablar(
         }
     }
 
-    /** 1.5.0 · Sin IA y sin salir del teléfono (tampoco a la «Voz mejorada»): exactamente lo dictado. */
+    /** 1.5.0 · Sin IA y sin salir del teléfono: exactamente lo dictado. */
     private fun escribirTalCual(texto: String, idioma: Idioma) {
         borradorPropio = true
         val limpio = OcultarDatos.limpiar(texto)
         // Al historial (que sí puede ir a la IA si sigue la charla) solo llega si no trae nada privado.
         if (!ReglasHablar.pareceDatoPrivado(limpio)) recordar(TurnoCharla(Interfaz.t("escribe esto", "write this"), "$REDACTADO $limpio"))
         poner(vista.copy(misPalabras = null, mirar = false)) // «Mirar» no toca lo literal, y no se queda encendido sin querer
-        contestar(RespuestaCharla("", texto), idioma, soloTelefono = true)
+        contestar(RespuestaCharla("", texto), idioma)
     }
 
     private fun recordar(turno: TurnoCharla) {
@@ -345,6 +376,7 @@ internal class ConversacionHablar(
 
     /** [mias]: lo que dijo la persona, para «Usar mis palabras» si la IA redacta. */
     private fun atender(texto: String, idioma: Idioma, mias: String) {
+        pidio = reloj()
         val limpio = OcultarDatos.limpiar(texto).take(PromptHablar.MAXIMO_PREGUNTA)
         // La pantalla de hace un momento ya va sola con lo que sigue: «este tema» no la vuelve a leer.
         val prohibida = ReglasHablar.prohibePantalla(limpio)
@@ -367,7 +399,6 @@ internal class ConversacionHablar(
             when (lectura) {
                 is PantallaCharla.Lectura.Texto -> {
                     textoPantalla = lectura.texto
-                    usoPantalla = true
                     pantallaHasta = reloj() + PANTALLA_VIGENTE_MS
                     preguntar(limpio, idioma, mias)
                 }
@@ -412,6 +443,7 @@ internal class ConversacionHablar(
         pedido = ia.pedir(PedidoNube(texto = pregunta, origen = idioma, traducir = false, charla = charla)) { r ->
             if (este != paso || !abierta) return@pedir
             pedido = null
+            medida = medida.copy(contestar = pidio?.let { reloj() - it })
             if (!permitido()) return@pedir cerrar()
             val texto = r.texto
             // Lo dice el teclado, no la IA: así nunca parece verificado algo que no se buscó.
@@ -440,7 +472,7 @@ internal class ConversacionHablar(
                     poner(vista.copy(misPalabras = OrdenEscribir.misPalabras(mias).takeIf { redacta && it != leida.borrador }))
                 }
             }
-            contestar(leida, idioma, soloTelefono = !r.porInternet || usoPantalla, aviso = aviso, claveCaida = claveCaida, sinVerificar = sinVerificar,
+            contestar(leida, idioma, aviso = aviso, claveCaida = claveCaida, sinVerificar = sinVerificar,
                 fuentes = r.fuentes.take(FuenteWeb.MAXIMAS))
         }
     }
@@ -460,13 +492,14 @@ internal class ConversacionHablar(
             (fallo?.takeUnless { yaDicho }?.let { " (${it.replaceFirstChar(Char::lowercase)})" } ?: "") + "."
     }
 
-    private fun contestar(r: RespuestaCharla, idioma: Idioma, soloTelefono: Boolean, aviso: String? = null,
+    private fun contestar(r: RespuestaCharla, idioma: Idioma, aviso: String? = null,
         claveCaida: String? = null, sinVerificar: String? = null, fuentes: List<FuenteWeb> = emptyList()) {
         val nuevo = r.borrador
         val mas = nuevo == null
+        contesto = reloj()
         poner(vista.copy(fase = FaseHablar.HABLANDO, parcial = "", oido = dicho, respuesta = r.dicho,
             aviso = listOfNotNull(aviso, sinVerificar).joinToString(" ").ifEmpty { null },
-            borrador = nuevo ?: vista.borrador, preguntaMas = mas, buscando = false, fuentes = fuentes))
+            borrador = nuevo ?: vista.borrador, preguntaMas = mas, buscando = false, fuentes = fuentes, tiempos = medida))
         val pantallas = if (Interfaz.ingles) Idioma.EN else Idioma.ES
         fun lengua(t: String) = DetectorIdioma.de(t, idioma)
         val base = lengua(listOfNotNull(r.dicho.ifBlank { null }, nuevo).first())
@@ -480,19 +513,20 @@ internal class ConversacionHablar(
                 add(Interfaz.t("Toca Insertar, o toca el orbe y dime qué cambio.", "Tap Insert, or tap the orb and tell me what to change.") to pantallas)
             } else add((if (base == Idioma.EN) "Anything else?" else "¿Algo más?") to base)
         }
-        decir(partes, soloTelefono, seguir = true)
+        decir(partes, seguir = true)
     }
 
     /** Algo que hay que decirle y que no es una respuesta: se lee, se deja escrito y nunca abre el micrófono solo. */
     private fun avisarHablando(aviso: String) {
+        contesto = reloj()
         poner(vista.copy(fase = FaseHablar.HABLANDO, oyendo = false, parcial = "", aviso = aviso, preguntaMas = false, oido = dicho,
-            respuesta = "", buscando = false, fuentes = emptyList()))
-        decir(listOf(aviso to if (Interfaz.ingles) Idioma.EN else Idioma.ES), soloTelefono = true, seguir = false)
+            respuesta = "", buscando = false, fuentes = emptyList(), tiempos = medida))
+        decir(listOf(aviso to if (Interfaz.ingles) Idioma.EN else Idioma.ES), seguir = false)
     }
 
-    private fun decir(partes: List<Pair<String, Idioma>>, soloTelefono: Boolean, seguir: Boolean) {
+    private fun decir(partes: List<Pair<String, Idioma>>, seguir: Boolean) {
         val este = paso
-        voz.decir(unir(partes), soloTelefono) { fallo ->
+        voz.decir(unir(partes)) { fallo ->
             if (este != paso || !abierta) return@decir
             if (!permitido()) return@decir cerrar()
             poner(vista.copy(fase = FaseHablar.LISTO, aviso = fallo ?: vista.aviso))

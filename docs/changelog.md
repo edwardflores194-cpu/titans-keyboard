@@ -2,6 +2,34 @@
 
 Only user-visible changes. What leaves the phone is described in [PRIVACY.md](../PRIVACY.md).
 
+## 1.6.0-beta (versionCode 10)
+
+This is a **beta**. Read "Not tested" below.
+
+**Updating from 1.5.0:** *Listen* now reads with Aria, also if you had chosen a voice of your phone. Dictation uses Canary, also if you had chosen Vosk, Whisper or Nemotron. The update deletes from the phone the Vosk model (about 60 MB) and, if you had imported it, Nemotron. The first time a voice speaks, about 80 MB are set up on the phone. As in every minor version, *Open mode* turns off and has to be accepted again.
+
+**Titans voices** (new)
+- Four voices that speak on the phone, without internet: **Aria** (the default), **Destinny**, **Atlas** and **Prometeo**. Choose one in *Settings → Voice for Listen*, or with *Voice* in the Review.
+- They read everything the keyboard says aloud: *Listen*, the Review, "Listen with Titans", the Screen guide and *Talk to the AI*. Normal or Fast speed, besides the reading speed.
+- They speak Spanish. English text is read by your phone's own voice, which also takes over if there is little memory or space, or if the voice fails.
+- They are not under the MIT license and may not be extracted or reused. The engine is NeuTTS, whose license limits commercial use. See [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md#titans-voices-160).
+
+**Dictation**
+- Canary is the only engine that comes in the app and there is nothing to choose. On phones with little memory (less than about 6 GB) or if Canary does not open, the keyboard uses Whisper on its own and tries Canary again after 10 minutes. If you had chosen Canary on a phone with little memory, that is kept. *Parakeet* is still an optional download.
+
+**Talk to the AI**
+- Waits 1.5 seconds of silence instead of 2 before answering, asks ChatGPT to think less so it answers sooner, and shows in small print how long each part took.
+
+**Removed**
+- *Enhanced voice* (OpenRouter) and the choice of phone voice; the Vosk engine; the *Local engine* and *Engine for Spanish* settings; the *Voice Lab* and the Nemotron import.
+
+**Permissions and size:** no new permissions. About 450 MB (about 40 MB more: the voices add about 90 and what was removed took about 50).
+
+**Not tested in this beta**
+- This public version has not been tried on a phone. The voices were heard on one foldable phone in an earlier build; the changes of this version (Aria by default, the new settings screen, the clean-up when updating) have only been checked with automated tests.
+- Phones with little memory, where dictation now uses Whisper instead of Vosk.
+- Speed, heat and battery of the voices on other phones. On a slow phone there can be silences between sentences.
+
 ## 1.5.0-beta (versionCode 9)
 
 This is a **beta**. Read "Not tested" below before relying on the new parts.

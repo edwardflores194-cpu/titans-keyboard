@@ -2,13 +2,10 @@
 
 Titans Keyboard's own source code is MIT ([LICENSE](LICENSE)). The MIT license covers only that code. The components below keep their own licenses; for example, the word lists in `android/keyboard/src/main/assets/diccionario/` are CC BY-SA 4.0. "Repo" = stored in this Git repository. "APK" = packaged inside the app built from it. Large models are **not** stored in the repository; `android/scripts/` downloads them from the official sources and Gradle checks their SHA-256.
 
-Version 1.5.0 adds no third-party libraries, models or data. Checked on 17 December 2026; the components added in 1.4.0, on 21 December 2026 (licenses taken from each Maven POM unless the note says otherwise). "SIN VERIFICAR" (not verified) marks anything that could not be confirmed from a primary source.
+Version 1.6.0 adds the Titans voices (NeuTTS) and removes Vosk, its Spanish model and JNA. Checked on 17 December 2026; the components added in 1.4.0, on 21 December 2026, and those of 1.6.0, on 24 December 2026 (licenses taken from each Maven POM unless the note says otherwise). "SIN VERIFICAR" (not verified) marks anything that could not be confirmed from a primary source.
 
 | Component | Version | License | Source | Repo? | APK? | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
-| Vosk Android library (`com.alphacephei:vosk-android`) | 0.3.47 | Apache-2.0 | https://github.com/alphacep/vosk-api | No (Maven) | Yes | Brings the native `libvosk` library. The licenses of the sub-components compiled inside it (for example Kaldi, OpenFst) were **SIN VERIFICAR** in this pass. |
-| Vosk Spanish model `vosk-model-small-es-0.42` | 0.42 | Apache 2.0 | https://alphacephei.com/vosk/models | No (downloaded) | Yes | The model list on alphacephei.com states "Apache 2.0" for this model. The download host could not be reached from the build environment, so the zip's SHA-256 is **SIN VERIFICAR** (the script accepts `VOSK_ZIP_SHA256`). |
-| JNA (`net.java.dev.jna:jna`) | 5.13.0 | LGPL-2.1-or-later **or** Apache-2.0 (dual) | https://github.com/java-native-access/jna | No (Maven) | Yes | Used under the Apache-2.0 option. |
 | Apache Commons Compress | 1.28.0 | Apache-2.0 | https://commons.apache.org/proper/commons-compress/ | No (Maven) | Yes | Reads `.tar.bz2` packages of optional models. Apache NOTICE text included in `avisos-asr/ATRIBUCION.txt`. |
 | sherpa-onnx (Android AAR) | 2.0.4 | Apache-2.0 | https://github.com/k2-fsa/sherpa-onnx | No (downloaded) | Yes | Kotlin API and JNI for Canary and Silero. License text: `android/keyboard-app/src/main/assets/avisos-asr/sherpa-Apache-2.0.txt`. |
 | ONNX Runtime (inside the sherpa-onnx AAR) | Probably 1.28.2 (version string found in the library; **SIN VERIFICAR**) | MIT, plus Microsoft's third-party notices | https://github.com/microsoft/onnxruntime | No | Yes | `avisos-asr/onnxruntime-MIT.txt` and `avisos-asr/onnxruntime-avisos.txt` (ThirdPartyNotices) are packaged. |
@@ -24,13 +21,28 @@ Version 1.5.0 adds no third-party libraries, models or data. Checked on 17 Decem
 | datatransport, Firebase components/encoders, AndroidX (appcompat, core, fragment, lifecycle, emoji2…), Kotlin coroutines, Guava, Error Prone and J2ObjC annotations, JSR-305, `javax.inject`, Commons Codec/IO/Lang (1.4.0 unless already present) | See `android/gradle/verification-metadata.xml` | Apache-2.0 (not checked one by one for every artifact) | Google Maven and Maven Central | No (Maven) | Yes | Brought by ML Kit, MediaPipe and Commons Compress. The datatransport "cct" sender is removed in the app's manifest (see PRIVACY.md). |
 | Checker Framework qualifiers (`checker-qual`) (1.4.0) | 3.12.0 | MIT | https://checkerframework.org | No (Maven) | Yes | Annotations only, brought by Guava. |
 | Protocol Buffers Lite (`protobuf-javalite`) (1.4.0) | 4.26.1 | BSD-3-Clause | https://github.com/protocolbuffers/protobuf | No (Maven) | Yes | Brought by MediaPipe. |
-| NVIDIA Nemotron 3.5 ASR Streaming 0.6B (optional) | `…-int8-2026-06-11` | OpenMDW-1.1 | https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b | No | **No** | Not included anywhere. The voice lab only opens the official download page; the user imports it. Terms of OpenMDW-1.1 not reviewed in detail (not needed while it is not redistributed). |
 | Word lists `palabras-es.txt`, `palabras-en.txt` (40,000 words each), derived from wordfreq data | wordfreq 3.1.1 | **CC BY-SA 4.0** (data) | https://github.com/rspeer/wordfreq · https://pypi.org/project/wordfreq/3.1.1/ | Yes | Yes | Regenerated in this pass with `keyboard/tools/generar_diccionario.py` from the official wordfreq 3.1.1 package: both files are byte-identical, so no personal words were added. Attribution and credits: `keyboard/src/main/assets/diccionario/LICENCIA.txt` (also shown in the app). ShareAlike applies to these lists only, not to the app code. wordfreq's own code is Apache-2.0 and is not shipped. |
 | Kotlin standard library | 2.0.21 | Apache-2.0 | https://github.com/JetBrains/kotlin | No (Maven) | Yes | |
 | Gradle wrapper (`gradlew`, `gradle-wrapper.jar`) | 8.14.3 | Apache-2.0 | https://gradle.org (license stated in the `gradlew` header) | Yes | No | |
 | Emojis | — | — | — | — | — | The app shows Unicode emoji characters with the phone's own font. No emoji font or image set is bundled. The search keywords in `CatalogoEmojis.kt` were written for this project. |
 | Icons | — | MIT (project's own) | — | Yes | Yes | Vector icons in `res/drawable*` were drawn for this project according to its design notes. Not independently audited. |
 | App logo (`tk_launcher_dibujo.webp`) and the orb shader (`ShaderOrbe.kt`) (1.5.0) | — | MIT (project's own) | — | Yes | Yes | The logo was supplied by the project's author. The orb shader was written for this project with AI assistance, from a visual reference generated with an AI tool; it uses common value-noise and fbm functions. No third-party source is known; not independently audited. |
+
+## Titans voices (1.6.0)
+
+The voices of *Listen* run on the phone with NeuTTS. **None of this is covered by this project's MIT license, and none of it is stored in this repository**; it is only inside the APK published in Releases.
+
+| Component | Version | License | Source | Notes |
+| --- | --- | --- | --- | --- |
+| NeuTTS runtime (`libneutts.so`), the backbone and decoder models (`neutts-*.gguf`) and its text data | 2.0.0 | **NeuTTS Open License 1.0** (Neuphonic Limited). Not an open source license | https://github.com/neuphonic/neutts | **Commercial use has a limit:** the license does not cover commercial use of NeuTTS, or of the audio made with it, by a person or company with **5 million US dollars or more of annual revenue** (section 5); they need a license from Neuphonic. The full text is in the APK. The usage-report library (`libneutts_telemetry.so`) is not included and reports are turned off in code. The Chinese dictionary (`zh_g2p.bin`) and the Japanese one are not included. |
+| Third-party parts inside NeuTTS (ggml, llama.cpp, SentencePiece, Arm Optimized Routines, ICU, jieba, pypinyin, pypinyin-dict, Open JTalk, MeCab and its dictionary) | As listed by NeuTTS 2.0.0 | MIT, Apache-2.0, BSD-3-Clause, Unicode License v3 | Notices of NeuTTS 2.0.0 | The notices (`AVISOS.md`) and the text of each license are in the APK, and the texts are also in `android/keyboard-app/licencias-neutts/`. |
+| The four voices: Aria, Destinny, Atlas and Prometeo (`*.mtv`, `voces.json`) and the bridge to the app (`libtitansneutts.so`) | — | **All rights reserved** | This project | See below. |
+
+**The four voices are not free to reuse.** The project's author states that they are authorized to include them in this app. They are given to you only as part of Titans Keyboard, to listen with it. You may not extract them from the APK, copy or publish them separately, use them in another app or product, use them to imitate or impersonate anyone, or use them (or audio made with them) to train or clone another voice.
+
+*En español:* las cuatro voces no están bajo la licencia MIT ni se pueden reutilizar. Vienen solo como parte de Titans Keyboard. No puedes sacarlas de la APK, copiarlas ni publicarlas aparte, usarlas en otra app o producto, usarlas para imitar o hacerte pasar por alguien, ni usarlas (o el audio hecho con ellas) para entrenar o clonar otra voz. El motor NeuTTS tiene su propia licencia, con límite para el uso comercial: 5 millones de dólares de ingresos al año.
+
+In the app: Settings → *Voice for Listen* → *Voice licenses*.
 
 ## Online services (not included, no code of theirs in the APK)
 
@@ -42,4 +54,6 @@ The optional internet features call the services of Groq, Cloudflare, OpenRouter
 - **Parakeet TDT 0.6B v3** (CC-BY-4.0; optional download, not in the APK): "Parakeet TDT 0.6B v3, NVIDIA Corporation, licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). ONNX INT8 conversion by the sherpa-onnx project (k2-fsa)."
 - **Word lists** (CC BY-SA 4.0): "Adapted from wordfreq 3.1.1 data by Robyn Speer, CC BY-SA 4.0", plus the data credits listed in `LICENCIA.txt` (Google Books Ngrams, Leeds Internet Corpus, Wikipedia, ParaCrawl, OPUS OpenSubtitles 2018, SUBTLEX).
 
-These notices are inside the APK (`assets/avisos-asr/` and `assets/diccionario/LICENCIA.txt`) and in this repository.
+- **NeuTTS**: "NeuTTS, Copyright 2025-2026 Neuphonic Limited, under the NeuTTS Open License 1.0".
+
+These notices are inside the APK (`assets/avisos-asr/`, `assets/neutts/` and `assets/diccionario/LICENCIA.txt`) and in this repository.

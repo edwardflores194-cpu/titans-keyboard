@@ -16,8 +16,6 @@ The APK packages offline speech engines that weigh several hundred MB, so they a
 ```bash
 cd android
 bash scripts/descargar-motores.sh   # -> models/asr-inputs/{sherpa-onnx-2.0.4.aar, asr/ggml-base-q5_1.bin, asr/silero_vad.onnx, asr/canary/*}
-bash scripts/modelo-vosk.sh         # -> models/vosk-es/ (vosk-model-small-es-0.42 from alphacephei.com)
-                                    #    optional but recommended: VOSK_ZIP_SHA256=<hash you trust> to check the zip
 ANDROID_NDK=/path/to/ndk/28.2.13676358 bash scripts/compilar-whisper.sh
                                     # -> models/asr-inputs/jni/arm64-v8a/libtitans_whisper.so + whisper-jni.sha256
 ```
@@ -29,15 +27,20 @@ ANDROID_NDK=/path/to/ndk/28.2.13676358 bash scripts/compilar-whisper.sh
 | `asr/silero_vad.onnx` | https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx |
 | `asr/canary/{encoder.int8.onnx, decoder.int8.onnx, tokens.txt}` | `sherpa-onnx-nemo-canary-180m-flash-en-es-de-fr-int8.tar.bz2` from the same `asr-models` release |
 | `jni/arm64-v8a/libtitans_whisper.so` | Built from whisper.cpp 1.8.4 + `keyboard-app/src/main/cpp/whisper-jni.cpp` |
-| `vosk-es/` | https://alphacephei.com/vosk/models/vosk-model-small-es-0.42.zip |
 
 The optional models that the app downloads on request (Parakeet, Qwen2.5) are **not** build inputs and must not be packaged. `scripts/modelo-propio-sha256.ps1` checks the pinned size and SHA-256 of the Qwen file on a Windows PC.
 
 Since 1.4.0 the Whisper library must include the language functions (`versionIdioma`, `idioma`): build it again with `compilar-whisper.sh`. With an older `libtitans_whisper.so` everything works except *Detect language when dictating*, and Settings says so.
 
-Other locations: `-PtitansAsrInputs=/abs/path` and `-PtitansVoskModel=/abs/path`, or `TITANS_MODELS_DIR` for the scripts. On Windows, `keyboard-app/preparar-whisper.ps1` does the same as `compilar-whisper.sh`.
+Other locations: `-PtitansAsrInputs=/abs/path`, or `TITANS_MODELS_DIR` for the scripts. On Windows, `keyboard-app/preparar-whisper.ps1` does the same as `compilar-whisper.sh`.
 
-The Gradle build checks the hashes of everything above (except the Vosk folder, which is checked for its required files). Without these inputs the `:keyboard-app` build stops with a clear message. **Do not ship an APK built without the models: dictation would not work.**
+The Gradle build checks the hashes of everything above. Without these inputs the `:keyboard-app` build stops with a clear message. **Do not ship an APK built without the models: dictation would not work.**
+
+## Titans voices (1.6.0, optional input)
+
+The four voices, the NeuTTS models and their native libraries are **not** in this repository and there is no script to get them: they are not under this project's license (see [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md#titans-voices-160)). The official APK is built with `-PtitansVocesInputs=/abs/path`, a folder with `assets/neutts/` and `jniLibs/arm64-v8a/`; Gradle checks the SHA-256 of every file and that the usage-report library is not there. Without it the build prints a warning and the app works, reading with the phone's voice. Do not commit those files (`.gitignore` and `VocesTitansTest` guard against it).
+
+`titans.voz.Neutts` and `titans.voz.Oido` must keep their names and signatures: the compiled bridge looks them up.
 
 ## Tests and lint
 
@@ -47,7 +50,7 @@ cd android
 ./gradlew :keyboard-app:testDebugUnitTest :keyboard-app:lintDebug
 ```
 
-`:core` and `:keyboard` do not need the models. **`:keyboard-app` (tests and lint included) needs all three inputs**, because its build runs `verificarModeloVosk` and `verificarMotoresLocales` first: run `modelo-vosk.sh` (Vosk model), `descargar-motores.sh` (`models/asr-inputs`, including the sherpa-onnx AAR it compiles against) and `compilar-whisper.sh` (`libtitans_whisper.so`). The unit tests themselves do not load the models. Two optional tests use real packages: `-PtitansPruebaNemotron=/path/to/package.tar.bz2` (Nemotron) and `-PtitansPruebaParakeet=/path/to/package.tar.bz2` (checks the pinned Parakeet hashes end to end).
+`:core` and `:keyboard` do not need the models. **`:keyboard-app` (tests and lint included) needs both inputs**, because its build runs `verificarMotoresLocales` first: run `descargar-motores.sh` (`models/asr-inputs`, including the sherpa-onnx AAR it compiles against) and `compilar-whisper.sh` (`libtitans_whisper.so`). The unit tests themselves do not load the models. One optional test uses a real package: `-PtitansPruebaParakeet=/path/to/package.tar.bz2` (checks the pinned Parakeet hashes end to end).
 
 ## APK
 
